@@ -1963,6 +1963,29 @@ mvn -o test          # 预期 766 例全过，BUILD SUCCESS
 python3 scripts/check-all.py --strict   # 预期 EXIT=0（no-procedure 检查确认动态 SQL 合规）
 ```
 
+### 3.6ch 清理遗留工作流死表
+
+**目标**：`wf_definition_ext` / `wf_node_config` 两张被 `wf_workflow_design` 取代的死表
+从 DDL 与 `SqlTables` 移除；存量库提供带守卫的清理脚本。
+
+**验收标准**：`LegacyWorkflowTablesRemovalDdlTest` 3 例全过；后端累计 769 例、
+前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| DDL 收敛 | 新库 DDL 不再声明两张死表；接代表 `wf_workflow_design`（含 `uk_tenant_key`）完整保留 |
+| 常量移除 | `SqlTables` 删除 `WF_DEFINITION_EXT` / `WF_NODE_CONFIG`，编译通过即证明无引用残留 |
+| 存量库 | `upgrade_drop_legacy_workflow_tables.sql` 按 `information_schema.TABLES` 精确守卫，可安全重复执行，空库双双跳过 |
+| 防御保留 | `TenantIsolationAuditService` 的「无 tenant_id 列跳过租户过滤」守卫语义不变，注释示例泛化 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-admin -am test -Dtest='LegacyWorkflowTablesRemovalDdlTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 3, Failures: 0, Errors: 0
+mvn -o test          # 预期 769 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
 ---
 
 ## 3.7 组件库（已移除）

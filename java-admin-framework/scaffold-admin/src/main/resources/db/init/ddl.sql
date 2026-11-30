@@ -265,38 +265,6 @@ CREATE TABLE `sys_operation_log` (
     `occurred_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE `wf_definition_ext` (
-    `id` BIGINT UNSIGNED NOT NULL,
-    `tenant_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    `process_key` VARCHAR(128) NOT NULL,
-    `process_name` VARCHAR(200) NOT NULL,
-    `version` INT UNSIGNED NOT NULL,
-    `deployment_id` VARCHAR(64) NOT NULL,
-    `process_definition_id` VARCHAR(128) NOT NULL,
-    `form_schema` JSON NULL,
-    `status` VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
-    `published_by` BIGINT UNSIGNED NULL,
-    `published_at` DATETIME(3) NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
-CREATE TABLE `wf_node_config` (
-    `id` BIGINT UNSIGNED NOT NULL,
-    `definition_ext_id` BIGINT UNSIGNED NOT NULL,
-    `activity_id` VARCHAR(128) NOT NULL,
-    `node_name` VARCHAR(200) NOT NULL,
-    `approval_mode` VARCHAR(20) NOT NULL DEFAULT 'ANY',
-    `approval_ratio` DECIMAL(5,2) NULL,
-    `assignee_type` VARCHAR(32) NOT NULL,
-    `assignee_expression` VARCHAR(1000) NOT NULL,
-    `reject_policy` VARCHAR(32) NOT NULL DEFAULT 'PREVIOUS',
-    `reject_target_activity_id` VARCHAR(128) NULL,
-    `allow_transfer` TINYINT UNSIGNED NOT NULL DEFAULT 1,
-    `allow_delegate` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-    `timeout_minutes` INT UNSIGNED NULL,
-    `config_json` JSON NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-
 CREATE TABLE `wf_instance_ext` (
     `id` BIGINT UNSIGNED NOT NULL,
     `tenant_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,

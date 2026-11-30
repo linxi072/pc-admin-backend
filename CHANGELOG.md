@@ -4,6 +4,27 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 清理遗留工作流死表
+
+- **背景**：`wf_definition_ext`（设计器单行旧方案）与 `wf_node_config`（节点配置子表）为
+  「自定义工作流设计」早期结构，已被 `wf_workflow_design`（`nodes_json` / `edges_json`
+  单一可信源）完全取代。全仓无任何读写路径：`SqlTables` 仅剩常量定义，
+  `TenantIsolationAuditService` 仅在注释中以其举例（且该表无 `tenant_id` 列），
+  属纯遗留噪音——租户治理遍历（`TenantTables.businessTableRefs` 反射收集）与
+  隔离自检白名单中各多一张无效表。
+- **实现**：新库 `ddl.sql` 删除两张死表的 `CREATE TABLE`；`SqlTables` 删除
+  `WF_DEFINITION_EXT` / `WF_NODE_CONFIG` 常量（编译通过即证明无引用残留）；
+  `TenantIsolationAuditService` D1 注释示例泛化（防御逻辑保留——表无 `tenant_id` 列
+  跳过租户过滤的守卫语义不变）；存量库提供 `upgrade_drop_legacy_workflow_tables.sql`
+  （带 `information_schema` 存在性守卫的 `DROP TABLE`，可安全重复执行，脚本在空库上
+  双双跳过）。
+- **测试**：新增 `LegacyWorkflowTablesRemovalDdlTest`（3 例）：DDL 不再声明死表、
+  清理脚本按表名精确守卫且可重复执行、接代表 `wf_workflow_design`（含 `uk_tenant_key`）
+  完整保留。后端测试 766 → 769 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：存量库执行清理脚本前请确认两表数据无需留存审计（脚本头部已提示导出归档）；
+  该清理不影响任何运行时行为——两表自「设计器单行方案」下线后即无数据写入路径。
+
 ### 升级脚本统一存在性守卫
 
 - **背景**：`db/init/` 下 15 个 `upgrade_*.sql` 存量库升级脚本的加列与建索引均为裸 DDL，

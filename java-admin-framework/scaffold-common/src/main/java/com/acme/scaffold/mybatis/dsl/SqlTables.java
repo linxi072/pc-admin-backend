@@ -338,16 +338,6 @@ public final class SqlTables {
 
     // ---------------- 工作流扩展 ----------------
 
-    public static final TableRef WF_DEFINITION_EXT = new TableRef("wf_definition_ext",
-            "id", "tenant_id", "process_key", "process_name", "version", "deployment_id",
-            "process_definition_id", "form_schema", "status", "published_by", "published_at",
-            "created_at");
-
-    public static final TableRef WF_NODE_CONFIG = new TableRef("wf_node_config",
-            "id", "definition_ext_id", "activity_id", "node_name", "approval_mode", "approval_ratio",
-            "assignee_type", "assignee_expression", "reject_policy", "reject_target_activity_id",
-            "allow_transfer", "allow_delegate", "timeout_minutes", "config_json");
-
     public static final TableRef WF_INSTANCE_EXT = new TableRef("wf_instance_ext",
             "id", "tenant_id", "process_instance_id", "process_definition_id", "business_type",
             "business_id", "title", "starter_user_id", "starter_org_id", "current_activity_id",
