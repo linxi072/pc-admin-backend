@@ -2315,6 +2315,32 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cu 基础组件回归（雪花 ID/本地密钥源/JWT 转换器）
+
+**目标**：`IdGenerator`（主键生成入口）、`LocalSecretProvider`（密钥源默认实现）、
+`JwtAuthConverter`（鉴权 principal 装配点）的直接回归。
+
+**验收标准**：3 个测试类 9 例全过；后端累计 954 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 雪花 ID | workerId 10 位边界；位段结构（worker 12–21 位、时间戳近当前、符号位 0）；批量 1000 唯一且严格递增 |
+| 密钥源 | 逻辑键命中/未命中/null 键 empty |
+| JWT 转换 | 数字 subject → 交互式用户全声明映射（数值按 Number 防转型异常）；tokenVersion 缺失回落 1、tenantId 缺失保留 null（禁硬编码 0）；非数字 subject → OAuth2 客户端（scope→SCOPE_ 权限）；clientId/client_id 双声明 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common,scaffold-security -am test -Dtest='IdGeneratorTest,LocalSecretProviderTest,JwtAuthConverterTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 9, Failures: 0, Errors: 0
+mvn -o test          # 预期 954 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`IdGenerator` 为静态单例，测试 `@AfterEach` 须复位 workerId=1；
+`JwtAuthConverter` 的「租户声明缺失保留 null」口径与多租户隔离强相关，禁止改为 0。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

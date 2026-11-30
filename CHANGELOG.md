@@ -4,6 +4,28 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 基础组件回归（雪花 ID/本地密钥源/JWT 转换器）
+
+- **背景**：扩大注册类组件扫描后，锁定 3 个无直接回归的基础组件：
+  `IdGenerator`（轻量雪花 ID，主键生成单一入口）、`LocalSecretProvider`（本地密钥源
+  默认实现）、`JwtAuthConverter`（JWT → Authentication，鉴权链路的 principal 装配点，
+  曾修复数值声明 ClassCastException 500）。
+- **实现**：新增 3 个测试类共 9 例，均为不依赖 Spring 上下文的离线单测：
+  - `IdGeneratorTest`（3 例）：workerId 10 位边界（0/1023 合法，-1/1024 拒绝）、
+    ID 位段结构（workerId 占 12–21 位、时间戳位段接近当前时间、符号位恒 0）、
+    批量 1000 例唯一且严格递增。
+  - `LocalSecretProviderTest`（2 例）：逻辑键命中/未命中、null 键返回 empty 不抛。
+  - `JwtAuthConverterTest`（4 例）：数字 subject → 交互式用户（userId/username/
+    tenantId/clientId/tokenVersion/roles/permissions 全声明映射，数值声明按 Number
+    取值防 ClassCastException）、缺失 tokenVersion 回落 1 且无租户声明保留 null
+    （禁硬编码 0）、非数字 subject → OAuth2 客户端令牌（scope 映射 SCOPE_ 权限）、
+    标准 `client_id` 与交互式 `clientId` 双声明兼容。
+- **测试**：新增 9 例；后端测试 945 → 954 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：`IdGenerator` 为静态单例（workerId/lastTimestamp/sequence 静态态），
+  测试须在 `@AfterEach` 复位 workerId=1 防跨测试污染；`JwtAuthConverter` 对租户 ID
+  的口径是「声明缺失保留 null，禁硬编码 0」，与多租户隔离强相关。
+
 ### BPMN 编译器回归
 
 - **背景**：`BpmnWorkflowBuilder`（设计图 → BPMN 2.0 XML，经 Flowable 部署为流程
