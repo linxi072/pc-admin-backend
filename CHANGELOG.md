@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 参数分组与运营总览规则链纯函数回归（配置分组/仪表盘/短信记录/租户开通）
+
+- **背景**：收官规则类覆盖缺口——最后 4 个无直接回归的纯函数规则类：系统参数分组
+  （`ConfigGroupRules`，M36）、运营总览与趋势（`DashboardRules`，M27）、短信发送记录
+  （`SmsRecordRules`，存/查口径同源）、租户开通管理员校验（`TenantProvisioningRules`）。
+- **实现**：新增 4 个测试类共 20 例，均为不依赖 Spring 上下文的离线单测：
+  - `ConfigGroupRulesTest`（3 例）：按 config_key 首个 `.` 派生分组（无前缀归 other）、
+    已知分组中文展示名（import/export 同组）、未知分组回退前缀本体、
+    分组字典导出不可变视图（11 个已知分组）。
+  - `DashboardRulesTest`（7 例）：非负钳制与趋势天数收敛 [1,90]、总览计数负值归零、
+    可观测快照脏数据经 `clampNonNegative` 归零、稀疏趋势点补齐连续日期（缺失计 0、
+    重复日期取首个、null 点与 null 日期跳过、负值钳制）、六序列趋势组装、
+    `metricOrder` 15 字段稳定序。
+  - `SmsRecordRulesTest`（6 例）：号码掩码与 trim、保序逗号拼接、正文摘要控制符折叠
+    +截 200 追加省略号、结果码仅 SUCCESS/FAILED、网关筛选按 Provider 枚举名匹配
+    （未知忽略）、`truncate` 纯截断委托 TextUtils。
+  - `TenantProvisioningRulesTest`（4 例）：角色/部门编码大写租户码派生、管理员结构
+    校验五项错误并列聚合、用户名空白回落默认 admin、密码复杂度策略在结构通过后兜底
+    （逐条拦截，首条失败即返回）、结构不通过时短路不触发策略。
+- **测试**：新增 20 例；后端测试 864 → 884 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：测试经验第三次确认 `List.of` 不接受 null 元素（含 null 入参须用
+  `Arrays.asList`）；`PasswordPolicy.validate` 逐条校验（长度→大小写→数字→特殊字符→
+  弱口令库），首条失败即抛出，断言须按拦截顺序取首条文案。
+
 ### 已读回执与在线会话规则链纯函数回归（公告/站内信/在线会话/登录限制）
 
 - **背景**：已读回执与在线治理 5 个纯函数规则类无直接回归：催办批量收敛共享规则

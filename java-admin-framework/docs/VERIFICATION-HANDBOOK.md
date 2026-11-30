@@ -2152,6 +2152,34 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6co 参数分组与运营总览规则链纯函数回归
+
+**目标**：收官规则类覆盖缺口——配置分组、运营总览/趋势、短信记录、租户开通管理员
+校验四个纯函数规则类的直接回归。
+
+**验收标准**：4 个测试类 20 例全过；后端累计 884 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 配置分组 | 首个 `.` 前缀派生分组，无前缀归 other；import/export 同组；分组字典不可变视图 |
+| 运营总览 | 计数与可观测快照负值归零；趋势天数收敛 [1,90]；稀疏点补齐连续日期（缺失 0、重复取首个、null 跳过）；metricOrder 稳定序 |
+| 短信记录 | 号码掩码/保序拼接；摘要控制符折叠 + 截 200 省略号；状态仅 SUCCESS/FAILED；网关按枚举名匹配未知忽略 |
+| 租户开通 | 角色/部门编码大写派生；管理员五项结构错误聚合；用户名空白回落 admin；密码复杂度结构通过后兜底、结构不通过短路 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='ConfigGroupRulesTest,DashboardRulesTest,SmsRecordRulesTest,TenantProvisioningRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 20, Failures: 0, Errors: 0
+mvn -o test          # 预期 884 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`PasswordPolicy.validate` 逐条校验（长度→大小写→数字→特殊字符→弱口令库），
+首条失败即抛出，断言按拦截顺序取首条文案；`List.of` 不接受 null 元素（含 null 入参
+须用 `Arrays.asList`）。至此全仓 `*Rules` 纯函数规则类均已具备直接回归。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
