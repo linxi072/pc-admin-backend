@@ -22,9 +22,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,13 +55,20 @@ public class DashboardTemplateService {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    /** 模板状态白名单：发布态流转 DRAFT（草稿）/ PUBLISHED（已发布）/ OFFLINE（已下线）。 */
+    private static final Set<String> TEMPLATE_STATUSES = Set.of("DRAFT", "PUBLISHED", "OFFLINE");
+
     private final DSLContext dsl;
     private final SecurityContextFacade securityContextFacade;
 
-    /** 创建模板；默认进入 DRAFT 草稿态。 */
+    /** 创建模板；状态须在白名单内（缺省 DRAFT 草稿态），编码租户内唯一。 */
     @Transactional
     public Long create(TemplateSaveRequest req) {
         validateLayoutJson(req.getLayoutJson());
+        validateStatus(req.getStatus());
+        if (existsByCode(req.getTemplateCode())) {
+            throw BusinessException.of(CommonErrorCode.CONFLICT, "看板模板编码已存在: " + req.getTemplateCode());
+        }
         DashboardTemplate entity = new DashboardTemplate();
         entity.setTemplateCode(req.getTemplateCode());
         entity.setTemplateName(req.getTemplateName());
@@ -69,15 +78,30 @@ public class DashboardTemplateService {
         entity.setViewCount(0L);
         entity.setCreatedBy(currentOperator());
         entity.setUpdatedBy(currentOperator());
-        SqlWriters.insert(dsl, T, entity);
+        try {
+            SqlWriters.insert(dsl, T, entity);
+        } catch (DataIntegrityViolationException e) {
+            // 并发同编码创建：应用层查重与插入的时间窗由唯一键
+            // uk_dashboard_template_code_active(tenant_id, template_code_active) 兜底裁决，
+            // 转换为与预校验一致的清晰 409。
+            throw BusinessException.of(CommonErrorCode.CONFLICT,
+                    "看板模板编码已存在: " + req.getTemplateCode());
+        }
         return entity.getId();
     }
 
-    /** 更新模板（按 id 选择性更新，null 字段不覆盖）。 */
+    /** 更新模板（按 id 选择性更新，null 字段不覆盖）；状态须在白名单内，改码时编码仍须租户内唯一。 */
     @Transactional
     public void update(TemplateUpdateRequest req) {
         DashboardTemplate existing = requireExisting(req.getId());
         validateLayoutJson(req.getLayoutJson());
+        validateStatus(req.getStatus());
+        boolean codeChanged = req.getTemplateCode() != null
+                && !req.getTemplateCode().equals(existing.getTemplateCode());
+        if (codeChanged && existsByCodeOther(req.getTemplateCode(), existing.getId())) {
+            throw BusinessException.of(CommonErrorCode.CONFLICT,
+                    "看板模板编码已存在: " + req.getTemplateCode());
+        }
         existing.setTemplateCode(req.getTemplateCode());
         existing.setTemplateName(req.getTemplateName());
         existing.setDescription(req.getDescription());
@@ -88,7 +112,12 @@ public class DashboardTemplateService {
             existing.setStatus(req.getStatus());
         }
         existing.setUpdatedBy(currentOperator());
-        SqlWriters.updateById(dsl, T, existing.getId(), existing);
+        try {
+            SqlWriters.updateById(dsl, T, existing.getId(), existing);
+        } catch (DataIntegrityViolationException e) {
+            throw BusinessException.of(CommonErrorCode.CONFLICT,
+                    "看板模板编码已存在: " + existing.getTemplateCode());
+        }
     }
 
     /**
@@ -178,6 +207,29 @@ public class DashboardTemplateService {
             throw BusinessException.of(CommonErrorCode.NOT_FOUND, "看板模板不存在: " + id);
         }
         return entity;
+    }
+
+    /** 状态白名单校验：create/update 的 status 入参须为 DRAFT/PUBLISHED/OFFLINE（null 表示不改动/缺省）。 */
+    private static void validateStatus(String status) {
+        if (status != null && !TEMPLATE_STATUSES.contains(status)) {
+            throw BusinessException.badRequest(
+                    "非法的模板状态: " + status + "（允许: DRAFT/PUBLISHED/OFFLINE）");
+        }
+    }
+
+    /** 编码是否已被未删除模板占用（租户隔离口径，与唯一键 uk_dashboard_template_code_active 一致）。 */
+    private boolean existsByCode(String templateCode) {
+        return SqlWriters.count(dsl, T, DSL.and(
+                SqlWriters.notDeleted(T),
+                T.field("template_code", String.class).eq(templateCode))) > 0;
+    }
+
+    /** 编码是否被其他未删除模板占用（改码预校验，排除自身）。 */
+    private boolean existsByCodeOther(String templateCode, Long selfId) {
+        return SqlWriters.count(dsl, T, DSL.and(
+                SqlWriters.notDeleted(T),
+                T.field("template_code", String.class).eq(templateCode),
+                T.field("id", Long.class).ne(selfId))) > 0;
     }
 
     /** 若传入 layout_json，则校验其为合法 JSON（语义交由前端约定，后端仅做语法校验）。 */

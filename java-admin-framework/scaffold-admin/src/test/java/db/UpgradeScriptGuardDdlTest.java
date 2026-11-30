@@ -19,6 +19,7 @@ class UpgradeScriptGuardDdlTest {
 
     private static final List<String> SCRIPTS = List.of(
             "upgrade_config_key_unique_index.sql",
+            "upgrade_dashboard_template_code_unique_index.sql",
             "upgrade_dict_code_unique_index.sql",
             "upgrade_dict_data_value_unique_index.sql",
             "upgrade_form_code_unique_index.sql",

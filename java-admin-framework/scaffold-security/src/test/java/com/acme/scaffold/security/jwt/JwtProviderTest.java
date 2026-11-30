@@ -45,9 +45,14 @@ class JwtProviderTest {
     }
 
     private static CurrentPrincipal principal(Integer tokenVersion) {
+        Set<String> roles = new LinkedHashSet<>();
+        roles.add("ADMIN");
+        roles.add("OPS");
+        Set<String> permissions = new LinkedHashSet<>();
+        permissions.add("user:read");
+        permissions.add("user:write");
         return new CurrentPrincipal(1001L, "zhangsan", "张三", 5L, "admin-web", tokenVersion,
-                new LinkedHashSet<>(Set.of("ADMIN", "OPS")),
-                new LinkedHashSet<>(Set.of("user:read", "user:write")));
+                roles, permissions);
     }
 
     private static String headerJson(String token) {

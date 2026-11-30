@@ -2421,6 +2421,31 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 由外部目标自身持久化 eventId（Kafka 适配器）；`replicate` 持锁仅做内存登记与淘汰，
 投递在锁外；并发去重依赖 `synchronized(seen)`，勿拆散登记与淘汰。
 
+### 3.6cy 看板模板编码唯一约束与状态白名单回归
+
+**目标**：`sys_dashboard_template.template_code` 数据库唯一约束（租户维度生成列模式）与
+`DashboardTemplateService` 编码查重/唯一键冲突转 409/状态白名单校验的直接回归。
+
+**验收标准**：2 个测试类 13 例 + 守卫登记全过；后端累计 1019 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| DDL | 生成列 `template_code_active`（deleted=0 取编码否则 NULL）+ `uk_dashboard_template_code_active(tenant_id, template_code_active)`；被覆盖的普通索引从新库移除；升级脚本加列→去重(PARTITION BY tenant_id)→建索引→守卫式移除旧索引 |
+| 编码查重 | create 重复 409「看板模板编码已存在」且不走插入；update 改码查重（排除自身）、未改码跳过查重；并发窗口唯一键冲突统一转 409（DataIntegrityViolationException 捕获） |
+| 状态白名单 | create/update 的 status 须为 DRAFT/PUBLISHED/OFFLINE 精确匹配；非法值 400 且不触发查重；白名单内显式指定放行；409 错误码断言 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-admin,scaffold-workbench -am test -Dtest='DashboardTemplateCodeUniqueIndexDdlTest,DashboardTemplateConflictStatusTest,UpgradeScriptGuardDdlTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期全过（3 + 10 + 3）
+mvn -o test          # 预期 1019 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：存量库执行升级脚本前须备份并在停写窗口执行；被去重模板的外发引用须先归并；
+`template_code_active` 为生成列，业务无需感知；`JwtProviderTest` 的顺序断言依赖显式
+`LinkedHashSet.add` 构造（`Set.of` 哈希序跨 JVM 不稳定），勿改回集合拷贝构造。
+
 ---
 
 ## 3.7 组件库（已移除）

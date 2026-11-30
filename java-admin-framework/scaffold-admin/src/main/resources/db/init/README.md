@@ -25,6 +25,7 @@
 | `upgrade_workflow_process_key_unique_index.sql` | 存量库升级（可选） | 仅升级时 | 工作流设计表补生成列 `process_key_active` 与 `(tenant_id, process_key_active)` 唯一索引 `uk_tenant_key`；新库无需执行 |
 | `upgrade_post_code_unique_index.sql` | 存量库升级（可选） | 仅升级时 | 岗位表补生成列 `post_code_active` 与 `(tenant_id, post_code_active)` 唯一索引；新库无需执行 |
 | `upgrade_dict_data_value_unique_index.sql` | 存量库升级（可选） | 仅升级时 | 字典数据表补生成列 `dict_value_active` 与 `(tenant_id, dict_type_code, dict_value_active)` 唯一索引；新库无需执行 |
+| `upgrade_dashboard_template_code_unique_index.sql` | 存量库升级（可选） | 仅升级时 | 看板模板表补生成列 `template_code_active` 与 `(tenant_id, template_code_active)` 唯一索引，并移除被其覆盖的普通索引 `idx_dashboard_template_tenant_code`；新库无需执行 |
 | `upgrade_drop_legacy_workflow_tables.sql` | 存量库清理（可选） | 仅升级时 | 清理遗留死表 `wf_definition_ext` / `wf_node_config`（已被 `wf_workflow_design` 取代，带存在性守卫可重复执行）；新库 DDL 已不含这两张表 |
 
 原 `00_create_database.sql`、`01_full_schema.sql`、`02_backfill_tenant_id.sql`，以及

@@ -1076,6 +1076,8 @@ CREATE TABLE `sys_dashboard_template` (
     `id`             BIGINT        NOT NULL,
     `tenant_id`      BIGINT        NOT NULL DEFAULT 0,
     `template_code`  VARCHAR(64)   NOT NULL,
+    -- 逻辑删除行不参与唯一性：deleted=0 时取 template_code，否则为 NULL（MySQL 唯一索引忽略多行 NULL）。
+    `template_code_active` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN `deleted` = 0 THEN `template_code` ELSE NULL END) STORED,
     `template_name`  VARCHAR(128)  NOT NULL,
     `description`    VARCHAR(512)  NULL,
     `layout_json`    TEXT          NULL,
@@ -1109,7 +1111,10 @@ CREATE INDEX `idx_im_member_tenant_conv` ON `im_conversation_member` (`tenant_id
 CREATE INDEX `idx_im_member_tenant_user` ON `im_conversation_member` (`tenant_id`, `user_id`);
 CREATE INDEX `idx_im_message_tenant_conv` ON `im_message` (`tenant_id`, `conversation_id`);
 CREATE INDEX `idx_im_message_created` ON `im_message` (`tenant_id`, `conversation_id`, `created_at`);
-CREATE INDEX `idx_dashboard_template_tenant_code` ON `sys_dashboard_template` (`tenant_id`, `template_code`);
+-- sys_dashboard_template 为业务表：模板编码租户内唯一（前端按 code 取布局模板），
+-- 唯一键含 tenant 维度，与 DashboardTemplateService 的租户隔离查重口径一致；
+-- 原普通索引 idx_dashboard_template_tenant_code 被该唯一索引左前缀覆盖，随之移除。
+CREATE UNIQUE INDEX `uk_dashboard_template_code_active` ON `sys_dashboard_template` (`tenant_id`, `template_code_active`);
 CREATE INDEX `idx_dashboard_template_status` ON `sys_dashboard_template` (`tenant_id`, `status`);
 CREATE INDEX `idx_dashboard_template_name` ON `sys_dashboard_template` (`tenant_id`, `template_name`);
 CREATE INDEX `idx_operator_occurred` ON `sys_operation_log` (`operator_id`, `occurred_at`, `id`);

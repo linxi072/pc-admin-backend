@@ -4,6 +4,37 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 看板模板编码补齐数据库唯一约束与状态白名单
+
+- **背景**：审计发现 `sys_dashboard_template` 两个缺口：
+  1. `template_code` 无唯一约束（V1.1.0 编码唯一约束系列遗漏本表）——同租户可并发创建
+     重复编码模板，前端按编码取布局模板命中哪条取决于返回顺序，渲染错乱；
+  2. `create`/`update` 的 `status` 入参无白名单校验——客户端可写入任意状态字符串绕过
+     DRAFT/PUBLISHED/OFFLINE 状态机；`update` 允许改码且无查重，与唯一键改造后冲突面扩大。
+- **实现**：
+  - DDL：`sys_dashboard_template` 补生成列 `template_code_active`（deleted=0 时取
+    template_code，否则 NULL）与唯一索引 `uk_dashboard_template_code_active(tenant_id,
+    template_code_active)`（模板为租户资源，编码租户内唯一）；被唯一索引左前缀覆盖的
+    普通索引 `idx_dashboard_template_tenant_code` 从新库 DDL 移除。存量库新增
+    `upgrade_dashboard_template_code_unique_index.sql`（加列 → 去重[PARTITION BY
+    tenant_id, template_code_active，保留高版本/最新 id] → 建索引 → 守卫式移除旧普通索引，
+    全程存在性守卫可重复执行），并登记进 `UpgradeScriptGuardDdlTest` 与 db/init/README.md。
+  - 服务：`create`/`update` 增加状态白名单校验（精确匹配，拒绝空白/大小写变体，错误消息
+    列出允许值）；create 预校验编码租户内重复、update 改码预校验（排除自身），并发时间窗
+    内的唯一键冲突经 `DataIntegrityViolationException` 捕获统一转换为 409「看板模板编码
+    已存在」（与 RoleService 同一口径）。
+- **测试**：新增 `DashboardTemplateCodeUniqueIndexDdlTest`（3 例：生成列/租户维度唯一索引、
+  旧索引移除、升级脚本顺序与分区口径）与 `DashboardTemplateConflictStatusTest`（10 例：
+  创建/改码预校验 409、并发唯一键冲突转 409、非法状态拒绝且不触发查重、白名单内状态
+  显式指定放行、编码未改动跳过查重、409 错误码断言）；顺带修复 `JwtProviderTest` 一处
+  不稳定断言（`new LinkedHashSet<>(Set.of(...))` 的迭代序取决于 Set.of 哈希序，跨 JVM
+  不保证「保持传入顺序」，改为显式 add 顺序构造）。后端测试 1006 → 1019 例。
+- **验证**：前端 161 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：存量库须在停写窗口备份后执行升级脚本；被去重模板若有外发引用（菜单/看板
+  配置指向其编码）须先归并到保留模板再执行；`template_code_active` 为生成列，业务逻辑
+  无需感知；HTTP 端点、请求字段与权限码不变；`publish`/`unpublish` 行为不变。
+
 ### 复制总线去重表补齐 FIFO 有界淘汰与原子登记
 
 - **背景**：`ReplicationBus`（R4 多区域复制，E7）的去重表为 `ConcurrentHashMap`，
