@@ -2235,6 +2235,32 @@ params；`QuartzCron.SMALLEST_SCHEDULE_IN_SECONDS = 5` 为 SIMPLE 与
 
 ---
 
+### 3.6cr 密钥解析与租户启动护栏回归
+
+**目标**：`SecretResolver`（JWT 密钥轮换入口）与 `TenantEnforcementValidator`
+（M19 启动护栏 fail-fast）的直接回归。
+
+**验收标准**：2 个测试类 6 例全过；后端累计 927 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 密钥解析 | 双键覆盖写入；部分提供仅覆盖提供键；空密钥源不动原值（轮换初值/随机临时密钥保持） |
+| 启动护栏 | 默认 enforce=false 零回归放行 + run 时防御性注入快照；合法配置通过；platform-tables 为空抛「应用启动中止」含修正建议 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-security,scaffold-framework -am test -Dtest='SecretResolverTest,TenantEnforcementValidatorTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 6, Failures: 0, Errors: 0
+mvn -o test          # 预期 927 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`SecretResolver` 仅应在 `resolveSigningKey()` 首次调用前执行（经
+`@DependsOn` 保证顺序）；`TenantEnforcementValidator` 依赖静态快照，测试结束须
+`configure(null)` 复位防跨测试残留。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

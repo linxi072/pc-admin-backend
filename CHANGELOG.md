@@ -4,6 +4,25 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 密钥解析与租户启动护栏回归
+
+- **背景**：纯逻辑覆盖扫描剩余候选中锁定 2 个无直接回归的关键组件：
+  `SecretResolver`（外部密钥源 → JWT 配置写入，轮换链路入口）与
+  `TenantEnforcementValidator`（M19 启动护栏，fail-fast 阻止「配置不全却开启强制
+  隔离」带病上线）。
+- **实现**：新增 2 个测试类共 6 例，均为不依赖 Spring 上下文的离线单测：
+  - `SecretResolverTest`（3 例）：双键写入（jwt-secret / previous-jwt-secret）、
+    部分提供时仅覆盖提供键、空密钥源完全不动原值（环境变量/随机临时密钥逻辑不变）。
+  - `TenantEnforcementValidatorTest`（3 例）：默认 enforce=false 启动零回归放行且
+    run 时防御性注入快照、合法 enforce=true 配置通过、platform-tables 为空时抛
+    「多租户强制隔离配置校验失败，应用启动中止」fail-fast（含可操作修正建议）；
+    `@AfterEach` 复位静态快照。
+- **测试**：新增 6 例；后端测试 921 → 927 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：`SecretResolver` 仅在 `JwtProperties.resolveSigningKey()` 首次调用前执行
+  （建议经 `@DependsOn` 保证顺序）；`TenantEnforcementValidator` 依赖
+  `TenantEnforcement` 静态快照，测试结束须 `configure(null)` 复位防跨测试残留。
+
 ### 校验器原语回归（导入字段/领域校验/定时任务参数）
 
 - **背景**：扩大纯逻辑覆盖扫描后，锁定 3 个无直接回归的校验器：
