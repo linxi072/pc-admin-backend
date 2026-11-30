@@ -4,6 +4,34 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 审批受让人解析回归（AssigneeResolver）
+
+- **背景**：工作流域最后一个无直接回归的核心组件 `AssigneeResolver`（审批节点受让人
+  解析：USER/ROLE/ORG/INITIATOR/INITIATOR_MANAGER 五分支 + 发布期配置校验），此前
+  仅经服务层间接覆盖。至此测试缺口消减系列收尾：全部核心纯逻辑/适配器组件均有直接回归。
+- **实现**：新增 `AssigneeResolverTest` 共 23 例。桩策略：Mockito 打桩自研 DSL 末端
+  `DynamicMapper`，按渲染后的 SQL 目标表路由返回罐头数据（`sys_role` 角色存在性、
+  `sys_user_role`/`sys_user_org` 多对多成员、`sys_user_org.is_primary` 主部门、
+  `sys_org` 存在性），真实 DSL 渲染/绑定/Record 转换链路全程参与，仅替换 MyBatis
+  执行末端。覆盖点：
+  - resolve：USER 逗号分隔解析（去空白、跳过空片段）；assigneeType 缺省按 USER；
+    USER 空表达式返回空列表；INITIATOR 返回发起人（大小写不敏感）；ROLE 按角色码
+    → 角色ID → 成员用户；ROLE 空表达式/未知角色码 fail-fast；ORG 按部门ID解析
+    成员、非数字表达式抛 NumberFormatException（resolve 路径不吞，发布期由
+    validateConfig 拦截为业务异常）；INITIATOR_MANAGER 经主部门 + MANAGER 角色
+    组合解析，主部门未知抛 NOT_FOUND、未配置主管角色抛 VALIDATION_ERROR。
+  - validateConfig：ROLE 空表达式/角色不存在拒绝、合法通过；ORG 空表达式/非数字
+    /不存在拒绝、存在通过；USER 空表达式/含非数字片段拒绝、数字列表（含空白片段）
+    通过；INITIATOR/INITIATOR_MANAGER 运行时推导类型零查库通过。
+- **测试**：后端 `mvn -o test` 1004 例全过（981 + 23），BUILD SUCCESS；前端 lint
+  0 errors / 161 例 / build 通过；门禁 `--strict` 全绿；`git diff --check` 干净。
+- **注意**：org+role 组合查询（`userIdsByRoleInOrg`）外层表是 `sys_user_role`
+  （内嵌 `sys_user_org` 子查询），SQL 路由判桩必须先判 `sys_user_role` 再判
+  `sys_user_org`，否则子查询干扰路由；`Record` 结果按裸列名（如 `user_id`/`id`）
+  匹配罐头行，罐头 Map 键须与投影列名一致；resolve 对 ORG 非数字表达式抛原生
+  NumberFormatException 属既有行为，发布期防御由 validateConfig 承担，测试按
+  实际行为断言。
+
 ### 编解码原语与 JWT 密钥轮换回归（Varint/JwtKeyRotationService/JwtProvider）
 
 - **背景**：实时通道自建二进制帧依赖 `Varint`（LEB128 无符号变长编码 + ZigZag 映射 +

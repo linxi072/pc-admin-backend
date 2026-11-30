@@ -2369,6 +2369,34 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cw 审批受让人解析回归（AssigneeResolver）
+
+**目标**：工作流审批节点受让人解析（USER/ROLE/ORG/INITIATOR/INITIATOR_MANAGER）
+与发布期配置校验（validateConfig）的直接回归。测试缺口消减系列至此收尾。
+
+**验收标准**：1 个测试类 23 例全过；后端累计 1004 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| resolve | USER 逗号解析（去空白/跳空片段/空表达式→空列表）；assigneeType 缺省 USER、大小写不敏感；INITIATOR 返回发起人；ROLE 角色码→角色ID→成员用户（空表达式/未知角色 fail-fast）；ORG 部门成员解析；INITIATOR_MANAGER 主部门+MANAGER 角色组合（主部门未知 NOT_FOUND/无主管角色 VALIDATION_ERROR） |
+| validateConfig | ROLE/ORG/USER 空表达式与非法/不存在引用全部拒绝且错误消息含节点定位；合法配置通过；运行时推导类型零查库 |
+| 桩策略 | Mockito 打桩 DynamicMapper 按 SQL 目标表路由罐头数据，真实 DSL 渲染/绑定/Record 转换链路全程参与 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='AssigneeResolverTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 23, Failures: 0, Errors: 0
+mvn -o test          # 预期 1004 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：org+role 组合查询外层表是 `sys_user_role`（内嵌 `sys_user_org` 子查询），
+SQL 路由必须先判 `sys_user_role`；罐头行键须与投影裸列名一致（`user_id`/`id`）；
+resolve 对 ORG 非数字表达式抛原生 NumberFormatException 为既有行为（发布期由
+validateConfig 拦截），测试按实际行为断言。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
