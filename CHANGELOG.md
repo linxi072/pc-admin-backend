@@ -4,6 +4,22 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### SqlTables ↔ DDL 结构一致性回归
+
+- **背景**：`SqlTables` 的 `TableRef` 常量与 `db/init/ddl.sql` 的建表声明此前无一致性守护，
+  「删表忘删常量 / 加常量忘建表」的口径漂移只能靠人工发现（上一轮清理
+  `wf_definition_ext` / `wf_node_config` 死表时即发现该风险）。
+- **实现**：新增 `SqlTablesDdlConsistencyDdlTest` 结构回归——从 `SqlTables.java` 源码提取
+  全部 `TableRef` 表名、从 `ddl.sql` 提取全部 `CREATE TABLE`，双向断言一致
+  （白名单：`schema_baseline` 为部署校验读取的版本快照元数据表，不经 TableRef 访问）；
+  并抽样锚定接代表 `wf_workflow_design` 的常量与列集完整。
+- **现状核实**：全量扫描结果为「无漂移、无死常量」——上一轮死表清理后两侧已完全一致；
+  本轮将该事实固化为回归测试，后续任何一侧单独改动都会被测试拦截。
+- **测试**：新增 2 例；后端测试 769 → 771 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：测试以仓库相对路径读取 `SqlTables.java` 源码（依赖多模块标准布局，
+  surefire 工作目录为模块 basedir）；若目录布局调整，报错信息已注明排查方向。
+
 ### 清理遗留工作流死表
 
 - **背景**：`wf_definition_ext`（设计器单行旧方案）与 `wf_node_config`（节点配置子表）为

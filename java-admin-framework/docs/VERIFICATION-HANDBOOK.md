@@ -1986,6 +1986,28 @@ mvn -o test          # 预期 769 例全过，BUILD SUCCESS
 python3 scripts/check-all.py --strict   # 预期 EXIT=0
 ```
 
+### 3.6ci SqlTables ↔ DDL 结构一致性回归
+
+**目标**：`SqlTables` 的 `TableRef` 常量与 `db/init/ddl.sql` 建表声明双向一致，
+防止「删表忘删常量 / 加常量忘建表」复发。
+
+**验收标准**：`SqlTablesDdlConsistencyDdlTest` 2 例全过；后端累计 771 例、前端 161 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 双向一致 | TableRef 表名集合 == DDL CREATE TABLE 集合 − 白名单（`schema_baseline` 部署校验元数据表） |
+| 抽样锚点 | 接代表 `wf_workflow_design` 必须有常量且列集含 `process_key` |
+| 漂移报错 | 断言消息区分两个方向（缺 DDL / 缺常量），并提示排查路径 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-admin -am test -Dtest='SqlTablesDdlConsistencyDdlTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 2, Failures: 0, Errors: 0
+mvn -o test          # 预期 771 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
 ---
 
 ## 3.7 组件库（已移除）
