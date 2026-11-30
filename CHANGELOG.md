@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 通知治理规则链纯函数回归（退订追加/聚合摘要/通知中心/模板）
+
+- **背景**：通知治理链 4 个纯函数规则类无直接回归：退订链接尾注追加
+  （`UnsubscribeAppendRules`，短信/邮件适配器同源口径）、聚合摘要
+  （`NotificationDigestRules`，M17 配置匹配与条目渲染）、通知中心近期条目合并
+  （`NotificationCenterRules`）、通知模板变量提取与渲染（`NotificationTemplateRules`）。
+- **实现**：新增 4 个测试类共 20 例，均为不依赖 Spring 上下文的离线单测：
+  - `UnsubscribeAppendRulesTest`（4 例）：null 链接原样返回、正常追加尾注、
+    追加后超长整体回落原正文（不因注入链接把消息拦在长度门外）、恰不超长正常追加。
+  - `NotificationDigestRulesTest`（5 例）：聚合白名单大小写不敏感且空白 msgType 归一
+    NOTICE、空白候选元素忽略、单行摘要标题优先/正文回退/空白折叠/截 80 无省略号、
+    条目保留最新 N 条且不改入参（maxItems≤0 按 1）、渲染编号行与「…共N条」补偿后缀。
+  - `NotificationCenterRulesTest`（5 例）：近期条目数收敛而非拒绝（null→10、越界钳制
+    [1,50]）、未读合计、公告+站内信合并按 occurredAt 倒序截断、null 沉底、
+    空输入容错、相同时间戳保持合并次序。
+  - `NotificationTemplateRulesTest`（6 例）：渠道归一匹配枚举名、`${var}` 提取保序去重
+    且容忍变量名前后空白、非法变量名（数字开头/含连字符）不提取、渲染未提供变量原样
+    保留（预览安全）、替换值 `quoteReplacement` 防正则注入、业务校验错误聚合
+    （编码 2–64 位大写开头/名称/渠道/内容 4000）。
+- **测试**：新增 20 例；后端测试 826 → 846 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：`UnsubscribeAppendRules` 以 null 为「不追加」信号（调用方经
+  `links.get(...)` 取链接、缺省即 null）；空白链接不在铸造产物中出现，
+  本轮锁定该口径为回归。
+
 ### 基础层规则链纯函数回归（分页护栏/消息信封/网关窗口/租户规则）
 
 - **背景**：基础层（scaffold-common / scaffold-framework）5 个纯函数规则类无直接回归：

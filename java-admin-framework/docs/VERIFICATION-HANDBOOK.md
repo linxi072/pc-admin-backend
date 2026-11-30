@@ -2096,6 +2096,33 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cm 通知治理规则链纯函数回归
+
+**目标**：通知治理链 4 个纯函数规则类（退订追加 / 聚合摘要 / 通知中心 / 模板）的
+直接回归，锁定「退订尾注回落、聚合补洞保留、条目合并排序、模板变量安全渲染」口径。
+
+**验收标准**：4 个测试类 20 例全过；后端累计 846 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 退订追加 | null 链接原样返回；正常追加尾注；追加后超长整体回落原正文（不拦长度门） |
+| 聚合摘要 | 白名单大小写不敏感、空白 msgType 归一 NOTICE；单行摘要标题优先/截 80 无省略号；保留最新 N 条不改入参；渲染「…共N条」补偿后缀 |
+| 通知中心 | 条目数收敛 [1,50] 而非拒绝；公告+站内信合并 occurredAt 倒序、null 沉底、稳定同序 |
+| 模板 | `${var}` 提取保序去重、非法变量名不提取；渲染缺变量原样保留、quoteReplacement 防注入；编码/名称/渠道/内容错误聚合 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='UnsubscribeAppendRulesTest,NotificationDigestRulesTest,NotificationCenterRulesTest,NotificationTemplateRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 20, Failures: 0, Errors: 0
+mvn -o test          # 预期 846 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`UnsubscribeAppendRules` 以 null 为「不追加」信号（调用方 `links.get(...)`
+缺省即 null），空白链接不在铸造产物中出现，回归锁定该口径。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
