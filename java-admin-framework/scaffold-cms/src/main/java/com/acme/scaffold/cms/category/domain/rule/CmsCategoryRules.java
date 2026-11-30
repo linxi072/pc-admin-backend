@@ -30,6 +30,24 @@ public final class CmsCategoryRules {
         return parentId == null || parentId == 0L ? null : parentId;
     }
 
+    /** 栏目启用态白名单字面量（与 {@code CmsStatus.CATEGORY_*} 一致）。 */
+    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_DISABLED = "DISABLED";
+
+    /**
+     * 栏目状态规范化：null/空白 → {@code ACTIVE}（create 缺省语义，行为与历史
+     * {@code status == null ? CATEGORY_ACTIVE : status} 一致）；否则 trim + 大写。
+     */
+    public static String normalizeStatus(String status) {
+        return status == null || status.isBlank() ? STATUS_ACTIVE
+                : status.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /** 是否为合法栏目状态（规范化后比对，垃圾字符串不得落库）。 */
+    public static boolean validStatus(String status) {
+        return STATUS_ACTIVE.equals(status) || STATUS_DISABLED.equals(status);
+    }
+
     /** 自引用防护：parentId 不能等于自身 id。 */
     public static boolean isSelfParent(Long id, Long parentId) {
         return id != null && parentId != null && id.equals(parentId);

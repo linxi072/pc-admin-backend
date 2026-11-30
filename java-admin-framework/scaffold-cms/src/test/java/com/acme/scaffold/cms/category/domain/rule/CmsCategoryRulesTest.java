@@ -63,4 +63,22 @@ class CmsCategoryRulesTest {
         assertNull(CmsCategoryRules.normalizeParentId(0L));
         assertFalse(CmsCategoryRules.isSelfParent(null, null));
     }
+
+    @Test
+    void shouldNormalizeStatusWithDefaultActive() {
+        assertEquals("ACTIVE", CmsCategoryRules.normalizeStatus(null));
+        assertEquals("ACTIVE", CmsCategoryRules.normalizeStatus("  "));
+        assertEquals("ACTIVE", CmsCategoryRules.normalizeStatus("active"));
+        assertEquals("DISABLED", CmsCategoryRules.normalizeStatus(" disabled "));
+        assertEquals("DISABLED", CmsCategoryRules.normalizeStatus("DISABLED"));
+    }
+
+    @Test
+    void shouldRejectIllegalStatus() {
+        assertTrue(CmsCategoryRules.validStatus("ACTIVE"));
+        assertTrue(CmsCategoryRules.validStatus("DISABLED"));
+        assertFalse(CmsCategoryRules.validStatus("GARBAGE"));
+        assertFalse(CmsCategoryRules.validStatus("DRAFT"), "文章发布态不适用于栏目启用态");
+        assertFalse(CmsCategoryRules.validStatus(""));
+    }
 }

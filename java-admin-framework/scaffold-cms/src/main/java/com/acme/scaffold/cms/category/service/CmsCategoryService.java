@@ -72,7 +72,7 @@ public class CmsCategoryService {
         entity.setDescription(req.getDescription());
         entity.setParentId(normalizeParentId(req.getParentId()));
         entity.setSortNo(req.getSortNo() == null ? 0 : req.getSortNo());
-        entity.setStatus(req.getStatus() == null ? CmsStatus.CATEGORY_ACTIVE : req.getStatus());
+        entity.setStatus(normalizedStatus(req.getStatus()));
         entity.setCreatedBy(currentOperator());
         entity.setUpdatedBy(currentOperator());
         SqlWriters.insert(dsl, CATEGORY, entity);
@@ -94,7 +94,7 @@ public class CmsCategoryService {
         existing.setDescription(req.getDescription());
         existing.setParentId(normalizeParentId(req.getParentId()));
         existing.setSortNo(req.getSortNo() == null ? 0 : req.getSortNo());
-        existing.setStatus(req.getStatus() == null ? CmsStatus.CATEGORY_ACTIVE : req.getStatus());
+        existing.setStatus(normalizedStatus(req.getStatus()));
         existing.setUpdatedBy(currentOperator());
         SqlWriters.updateById(dsl, CATEGORY, existing.getId(), existing);
     }
@@ -207,6 +207,15 @@ public class CmsCategoryService {
 
     private Long normalizeParentId(Long parentId) {
         return CmsCategoryRules.normalizeParentId(parentId);
+    }
+
+    /** 栏目状态规范化 + 白名单校验：非法字符串 400 拒绝（垃圾值不得落库为永久数据噪声）。 */
+    private static String normalizedStatus(String status) {
+        String normalized = CmsCategoryRules.normalizeStatus(status);
+        if (!CmsCategoryRules.validStatus(normalized)) {
+            throw BusinessException.badRequest("栏目状态仅支持 ACTIVE / DISABLED");
+        }
+        return normalized;
     }
 
     private CategoryView toView(CmsCategory e) {

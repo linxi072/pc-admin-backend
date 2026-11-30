@@ -2469,6 +2469,30 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 **注意**：存量库执行升级脚本前须备份并在停写窗口执行；`sys_role_menu` 按菜单 id 绑定，
 被去重菜单的绑定须先归并；`sys_menu` 无 version 列，去重保留最新 id。
 
+### 3.6da 栏目状态白名单回归
+
+**目标**：`CmsCategoryService.create/update` 状态字段白名单校验（ACTIVE/DISABLED）与
+`CmsCategoryRules` 状态规范化纯函数的直接回归。全仓记录型实体状态字段白名单收口至此完成。
+
+**验收标准**：2 个测试类 7 例全过；后端累计 1036 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 状态规范化 | null/空白 → ACTIVE 缺省（与历史语义一致）；trim + 大写归一（大小写/空白变体 → 规范大写名）；DRAFT 等文章发布态不适用栏目（反例） |
+| 服务校验 | create/update 非法状态 400 且不触发查重/写入；缺省落库 ACTIVE；显式 DISABLED 保持；合法路径不受影响 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-cms -am test -Dtest='CmsCategoryRulesTest,CmsCategoryServiceStatusValidationTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期全过（既有 + 新增 2 例 / 5 例）
+mvn -o test          # 预期 1036 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：行为变化仅限「非法字符串落库」这一非法路径；状态白名单口径为
+`RecordStatus`（通用记录）/`CmsStatusRules`（文章发布态）/`CmsCategoryRules`
+（栏目启用态）/看板模板白名单四套并存，新增实体状态字段时须并入对应口径。
+
 ---
 
 ## 3.7 组件库（已移除）

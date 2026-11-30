@@ -4,6 +4,28 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 栏目状态补齐白名单校验
+
+- **背景**：全仓状态机审计收官（用户/看板模板/菜单此前已治理）发现最后一个缺口：
+  `CmsCategoryService.create/update` 把请求的 `status` 原样落库，无白名单校验——任意
+  字符串（含文章发布态 DRAFT/PUBLISHED 等语义错位值）可写入栏目启用态字段，成为永久
+  数据噪声，前端启用态渲染与筛选结果不可预期。合法值域应为 ACTIVE/DISABLED。
+- **实现**：`CmsCategoryRules`（既有纯函数规则类）新增 `normalizeStatus`（null/空白 →
+  ACTIVE 缺省语义与历史行为一致；否则 trim + 大写）与 `validStatus`（ACTIVE/DISABLED
+  白名单）；服务 `create/update` 统一经 `normalizedStatus` 规范化 + 校验，非法值 400
+  拒绝且不触发查重/写入。大小写与空白变体规范化为规范大写名（与 `RecordStatus` 口径
+  一致），垃圾字符串不再落库。
+- **测试**：`CmsCategoryRulesTest` 新增 2 例（缺省 ACTIVE、大小写/空白规范化、白名单
+  判定含「文章发布态不适用栏目」反例）；新增 `CmsCategoryServiceStatusValidationTest`
+  共 5 例（create/update 非法状态 400 且不触发写入、缺省状态回落 ACTIVE 落库断言、
+  小写/空白变体规范化为规范大写、update 显式 DISABLED 保持）。后端测试 1029 → 1036 例。
+- **验证**：前端 161 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：行为变化仅限「非法字符串落库」这一非法路径——此前已存在的合法数据与请求
+  （null 缺省、ACTIVE/DISABLED 及其大小写变体）语义不变；HTTP 端点、请求字段与权限码
+  不变。至此全仓记录型实体的状态字段均已收口白名单（RecordStatus / CmsStatusRules /
+  CmsCategoryRules / 看板模板白名单）。
+
 ### 菜单编码补齐数据库唯一约束
 
 - **背景**：审计发现 `sys_menu.menu_code` 无唯一约束（V1.1.0 编码唯一约束系列遗漏本表）——
