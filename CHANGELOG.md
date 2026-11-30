@@ -4,6 +4,28 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### BPMN 编译器回归
+
+- **背景**：`BpmnWorkflowBuilder`（设计图 → BPMN 2.0 XML，经 Flowable 部署为流程
+  定义版本）无直接回归——节点映射（START/END/APPROVAL/SERVICE/CC/GATEWAY）、
+  驳回网关自动插入与改源、条件/默认流写法均无锁定，改动易静默破坏部署。
+- **实现**：新增 `BpmnWorkflowBuilderTest` 共 7 例，离线单测（Flowable 转换器直出 XML）：
+  - SERVICE/CC → serviceTask 并绑定 GenericStepDelegate/CcStepDelegate 委托；
+    START 固定 id `start`；flow id 取自设计边 id；无分支图不产生网关；
+  - 审批节点 → userTask 多实例（受让人变量 `node_<id>_assignees` 注入、完成条件以
+    阈值变量表达）；rejectPolicy 缺省 NONE 不插驳回网关；
+  - 带驳回策略的审批节点自动插 `<id>_rejectgw` 网关：出边改源到网关、驳回流转由
+    `${rejected_<id> == true}` 条件边承担、无上一审批落统一驳回终点 `rejectedEnd`；
+  - 驳回策略分派：END → 统一驳回终点、SPECIFIC → 指定节点（指向 START 回落）、
+    PREVIOUS → 上一审批节点；
+  - GATEWAY 出边条件经 `${}` 包裹（设计边存裸表达式）、默认边写为 `default` 属性；
+  - RATIO 比例会签经阈值变量实现；非法图直接透传校验器 400。
+- **测试**：新增 7 例；后端测试 938 → 945 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：BPMN XML 序列化细节——比较运算符 `>=` 在文本中转义为 `&gt;=`（断言锚定
+  变量名而非完整表达式）；`rejectedEnd` 终点恒存在（所有驳回策略的兜底汇点），断言
+  「未配置驳回策略」时锚定 `_rejectgw` 而非 `rejectedEnd`。
+
 ### 工作流设计图校验回归
 
 - **背景**：`WorkflowDesignValidator`（发布前图结构校验，保证生成的 BPMN 合法、

@@ -2288,6 +2288,33 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ct BPMN 编译器回归
+
+**目标**：`BpmnWorkflowBuilder`（设计图 → BPMN XML）的直接回归，锁定节点映射、
+驳回网关自动插入、条件/默认流写法——防改动静默破坏 Flowable 部署。
+
+**验收标准**：1 个测试类 7 例全过；后端累计 945 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 节点映射 | SERVICE/CC → serviceTask + 委托类；START 固定 `start`；flow id = 设计边 id；审批 → userTask 多实例（assignees 变量注入 + 阈值完成条件） |
+| 驳回机制 | 带策略审批自动插 `<id>_rejectgw`；出边改源网关；条件边 `${rejected_<id> == true}`；END/SPECIFIC/PREVIOUS 分派；SPECIFIC 指向 START 回落 |
+| 分支 | 设计边裸表达式经 `${}` 包裹；默认边写网关 `default` 属性 |
+| 防御 | 构建前先经结构校验，非法图 400 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='BpmnWorkflowBuilderTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 7, Failures: 0, Errors: 0
+mvn -o test          # 预期 945 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：XML 序列化转义——`>=` 在文本中为 `&gt;=`（断言锚定变量名）；`rejectedEnd`
+终点恒存在（兜底汇点），「未配置驳回策略」断言锚定 `_rejectgw`。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
