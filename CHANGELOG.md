@@ -4,6 +4,27 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 复制总线去重表补齐 FIFO 有界淘汰与原子登记
+
+- **背景**：`ReplicationBus`（R4 多区域复制，E7）的去重表为 `ConcurrentHashMap`，
+  满载时「随机清空一半」——`ConcurrentHashMap` 无顺序，可能淘汰刚登记的新事件而保留
+  最旧事件，幂等窗口长度不确定；且 `putIfAbsent` 登记与淘汰分离执行，语义上无原子
+  保证。跨单元重放依赖该表幂等，淘汰策略不确定即可能造成重复投递或窗口不可预期。
+- **实现**：去重表改为 `LinkedHashMap` + `synchronized(seen)`：登记、重复判定与
+  FIFO 淘汰（满时移除最早登记条目）在同一锁内原子完成，近期事件始终保留完整幂等
+  窗口；`stats()`/`reset()` 同步读取保证一致快照。容量上限 `MAX_SEEN`（10_000）与
+  对外 API（replicate/configure/register/stats/reset）不变，投递仍在锁外执行。
+- **测试**：`ReplicationBusTest` 新增 2 例（FIFO 淘汰顺序与并发登记原子性）：
+  - FIFO 淘汰：填满 MAX_SEEN+1 条后最旧事件被淘汰（重放按新事件处理、不重复计数、
+    重新登记挤出下一最旧条目），最新事件与窗口内事件重放仍去重。
+  - 并发原子性：16 线程 × 50 次并发 replicate 同一 eventId，交付恰好 1 次、
+    duplicates = 799、replicated = 1。
+  后端测试 1004 → 1006 例。
+- **验证**：前端 161 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：单条 `replicate` 现持锁做登记与淘汰（微秒级内存操作，复制链路低频），
+  吞吐敏感场景可后续改为分片锁；「满载重放最旧事件按新事件处理」是有界去重的固有
+  语义，依赖长窗口幂等的外部目标应在自身持久化 eventId（Kafka 适配器已如此）。
+
 ### 审批受让人解析回归（AssigneeResolver）
 
 - **背景**：工作流域最后一个无直接回归的核心组件 `AssigneeResolver`（审批节点受让人

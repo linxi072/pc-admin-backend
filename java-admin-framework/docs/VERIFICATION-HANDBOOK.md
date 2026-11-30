@@ -2395,6 +2395,32 @@ SQL 路由必须先判 `sys_user_role`；罐头行键须与投影裸列名一致
 resolve 对 ORG 非数字表达式抛原生 NumberFormatException 为既有行为（发布期由
 validateConfig 拦截），测试按实际行为断言。
 
+### 3.6cx 复制总线去重表 FIFO 有界淘汰回归（ReplicationBus）
+
+**目标**：`ReplicationBus`（R4 多区域复制）去重表的 FIFO 有界淘汰与并发登记原子性回归
+（配合修复：原 `ConcurrentHashMap` 随机清空一半的淘汰策略改为 `LinkedHashMap` FIFO + 锁内原子登记）。
+
+**验收标准**：1 个测试类 6 例全过；后端累计 1006 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 幂等去重 | 同 eventId 仅扇出一次并计入 duplicates；无拓扑/无目标时空返回但仍登记 |
+| FIFO 有界 | 填满 MAX_SEEN+1 后最旧事件淘汰（重放按新事件、tracked 恒为 MAX_SEEN）；最新/窗口内事件重放仍去重 |
+| 并发原子性 | 16 线程 × 50 并发 replicate 同一 eventId：交付恰好 1 次、duplicates=799 |
+| 拓扑扇出 | 在线对端、排除源单元、离线/未知单元跳过 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common -am test -Dtest='ReplicationBusTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 6, Failures: 0, Errors: 0
+mvn -o test          # 预期 1006 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：满载后重放已淘汰的最旧事件按新事件处理是有界去重的固有语义，长窗口幂等
+由外部目标自身持久化 eventId（Kafka 适配器）；`replicate` 持锁仅做内存登记与淘汰，
+投递在锁外；并发去重依赖 `synchronized(seen)`，勿拆散登记与淘汰。
+
 ---
 
 ## 3.7 组件库（已移除）

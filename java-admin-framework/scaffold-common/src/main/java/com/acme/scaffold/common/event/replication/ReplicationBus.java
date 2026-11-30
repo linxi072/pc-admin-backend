@@ -1,9 +1,9 @@
 package com.acme.scaffold.common.event.replication;
 
 import com.acme.scaffold.common.event.DomainEvent;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
@@ -16,7 +16,8 @@ import org.springframework.stereotype.Component;
  * 未配置拓扑/目标时 {@link #replicate} 返回空目标列表且仅做幂等登记，不影响本地同步事件语义。</p>
  *
  * <p>去重口径：同 eventId 仅投递一次（幂等），重复投递计入统计但不重复扇出；
- * 目标列表由 {@link ReplicationTopology} 计算（排除源单元与离线单元）。</p>
+ * 去重表 FIFO 有界（{@link #MAX_SEEN}，满时淘汰最早登记事件，近期事件始终保留幂等窗口）；
+ * 登记与淘汰在同一锁内原子完成；目标列表由 {@link ReplicationTopology} 计算（排除源单元与离线单元）。</p>
  */
 @Component
 public class ReplicationBus {
@@ -27,9 +28,10 @@ public class ReplicationBus {
         void deliver(ReplicationEnvelope envelope, String targetUnit);
     }
 
-    /** 去重表：eventId → 版本号；只保留近期事件（有界，避免无界增长）。 */
-    private static final int MAX_SEEN = 10_000;
-    private final ConcurrentHashMap<String, Long> seen = new ConcurrentHashMap<>();
+    /** 去重表：eventId → 版本号；FIFO 有界（满时淘汰最早登记的事件，近期幂等窗口确定）。 */
+    public static final int MAX_SEEN = 10_000;
+    /** 读写均在 {@code synchronized(seen)} 内进行：登记 + 淘汰原子，避免并发登记与淘汰交错导致重复投递窗口不确定。 */
+    private final Map<String, Long> seen = new LinkedHashMap<>();
     private final CopyOnWriteArrayList<ReplicationTarget> targets = new CopyOnWriteArrayList<>();
     private final AtomicLong replicatedCount = new AtomicLong();
     private final AtomicLong duplicateCount = new AtomicLong();
@@ -56,12 +58,18 @@ public class ReplicationBus {
         if (event == null) {
             return List.of();
         }
-        Long previous = seen.putIfAbsent(event.getEventId(), version);
-        if (previous != null) {
-            duplicateCount.incrementAndGet();
-            return List.of();
+        synchronized (seen) {
+            if (seen.containsKey(event.getEventId())) {
+                duplicateCount.incrementAndGet();
+                return List.of();
+            }
+            seen.put(event.getEventId(), version);
+            while (seen.size() > MAX_SEEN) {
+                var eldest = seen.entrySet().iterator();
+                eldest.next();
+                eldest.remove();
+            }
         }
-        evictIfNeeded();
         List<String> targetUnits = topology.targetsFrom(sourceUnit);
         if (targetUnits.isEmpty()) {
             return List.of();
@@ -78,27 +86,18 @@ public class ReplicationBus {
 
     /** 复制统计快照（供运维/测试断言）。 */
     public Stats stats() {
-        return new Stats(replicatedCount.get(), duplicateCount.get(), seen.size(), targets.size());
+        synchronized (seen) {
+            return new Stats(replicatedCount.get(), duplicateCount.get(), seen.size(), targets.size());
+        }
     }
 
     /** 清空去重表与统计（仅供测试/重建拓扑时调用）。 */
     public void reset() {
-        seen.clear();
+        synchronized (seen) {
+            seen.clear();
+        }
         replicatedCount.set(0);
         duplicateCount.set(0);
-    }
-
-    private void evictIfNeeded() {
-        if (seen.size() > MAX_SEEN) {
-            // 简单有界：清空最老的一半（ConcurrentHashMap 无顺序，按插入近似淘汰）
-            int toRemove = seen.size() / 2;
-            int removed = 0;
-            var it = seen.keySet().iterator();
-            while (it.hasNext() && removed++ < toRemove) {
-                it.next();
-                it.remove();
-            }
-        }
     }
 
     public record Stats(long replicated, long duplicates, int trackedEvents, int registeredTargets) {
