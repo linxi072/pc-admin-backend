@@ -2067,6 +2067,35 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cl 基础层规则链纯函数回归
+
+**目标**：scaffold-common / scaffold-framework 5 个纯函数规则类（分页护栏 / 消息信封 /
+网关窗口 / 租户校验 / 租户隔离态势）的直接回归，锁定「前后端阈值同源、幂等补洞口径、
+静态快照组装」三处易漂移点。
+
+**验收标准**：5 个测试类 22 例全过；后端累计 826 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 分页护栏 | page<1 归 1、size 钳制 [1,100]；负页码 long 防溢出；OFFSET 上限 5000 严格大于；文案逐字模板（与前端 keyset 阈值同源） |
+| 消息信封 | `seq > lastAcked+1` 补洞计数；重复/滞后幂等丢弃；水位单调不减防回退 |
+| 网关窗口 | 窗口长度非正归一 1s（防取模除零）；起点对齐窗口整数倍 |
+| 租户校验 | ID 非负 + 0 号平台租户；归一拒绝负数/非数字（不静默回落）；编码 3–64 大写白名单；联系人空值视为未填；全字段错误聚合 |
+| 隔离态势 | DISABLED（enforce=false 或快照未注入）/ OK（自洽+作用域字段）/ INVALID（platform-tables 空，含修正建议）；`@AfterEach` 复位静态快照防残留 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common,scaffold-framework -am test -Dtest='PagingRulesTest,EnvelopeRulesTest,GatewayWindowRulesTest,TenantRulesTest,TenantIsolationRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 22, Failures: 0, Errors: 0
+mvn -o test          # 预期 826 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`TenantIsolationRules` 依赖 `TenantEnforcement` 静态快照与 `TenantContext`
+线程作用域，测试结束必须复位（`configure(null)` + `clear()`），否则静态态会跨测试残留。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

@@ -4,6 +4,35 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 基础层规则链纯函数回归（分页护栏/消息信封/网关窗口/租户规则）
+
+- **背景**：基础层（scaffold-common / scaffold-framework）5 个纯函数规则类无直接回归：
+  OFFSET 深翻页护栏（`PagingRules`，前后端阈值对齐的单一事实来源）、消息信封补洞判定
+  （`EnvelopeRules`，重连恢复口径）、网关固定窗口对齐（`GatewayWindowRules`）、
+  租户 ID/编码/联系人结构校验（`TenantRules`）与租户隔离态势快照组装
+  （`TenantIsolationRules`，M28 只读诊断）。
+- **实现**：新增 5 个测试类共 22 例，均为不依赖 Spring 上下文的离线单测：
+  - `PagingRulesTest`（4 例）：page/size 归一钳制（page<1 归 1、size ∈ [1,100]）、
+    极小负页码 long 运算防溢出、上限 5000 行「严格大于」边界（恰 5000 不越限）、
+    护栏文案逐字模板。
+  - `EnvelopeRulesTest`（4 例）：seq 补洞缺口计数（连续/缺失/首条即空洞）、重复与
+    滞后不视为空洞（幂等丢弃）、去重判定、水位单调不减（防回退）。
+  - `GatewayWindowRulesTest`（2 例）：窗口长度非正归一 1 秒（防取模除零）、
+    窗口起点按窗口长度整数倍对齐（恰为整数倍即自身）。
+  - `TenantRulesTest`（7 例）：租户 ID 非负校验与 0 号平台租户判定、Number/数字串
+    归一（负数/非数字/空串返 null 不静默回落）、编码 3–64 位大写白名单边界、
+    名称 trim 后 1–128、全字段校验错误聚合（编码/名称/状态/电话/邮箱/过期时间）、
+    联系人空值视为未填、状态归一大小写不敏感。
+  - `TenantIsolationRulesTest`（5 例）：enforce=false → DISABLED、开启且配置自洽 →
+    OK（含作用域字段：租户/平台管理员/旁路标记）、platform-tables 为空 → INVALID
+    （说明含修正建议）、配置快照未注入 → DISABLED；测试后重置静态快照与线程作用域，
+    防跨测试残留。
+- **测试**：新增 22 例；后端测试 804 → 826 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：`TenantIsolationRules` 依赖 `TenantEnforcement` 静态快照与 `TenantContext`
+  线程作用域，测试须在 `@AfterEach` 中 `configure(null)` + `clear()` 复位，
+  避免静态态污染同模块其他测试。
+
 ### 安全域规则链纯函数回归（忘记密码/密码历史/OAuth2 自省/列权限）
 
 - **背景**：安全域 4 个纯函数规则类无直接回归：忘记密码身份核验
