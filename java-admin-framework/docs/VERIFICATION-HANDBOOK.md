@@ -2123,6 +2123,35 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cn 已读回执与在线会话规则链纯函数回归
+
+**目标**：催办收敛共享规则、公告/站内信已读回执（两种投递模型的分母口径）、
+在线会话展示状态优先级与心跳节流、登录限制白名单与生效判定的直接回归。
+
+**验收标准**：5 个测试类 18 例全过；后端累计 864 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 催办收敛 | null 取默认 100；越界收敛 [1,500] 而非报错（公告/站内信委托同一共享规则） |
+| 公告回执 | 分母缺失返回 0 不造分母；已读率一位小数、分子钳制；仅 PUBLISHED 可催办 |
+| 站内信回执 | eager 模型分母天然存在；`hasUnread` 门控无未读不催办 |
+| 会话状态 | RESTRICTED > IDLE > ONLINE 优先级；null 活跃时间显示 ONLINE；空闲「严格大于」阈值；心跳恰等间隔视为到点 |
+| 登录限制 | 时长白名单 7 档拒绝任意数值；长期(0) 不到期；生效判定 ACTIVE 且未过期（isAfter 严格），到期未扫到亦放行 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='RemindLimitRulesTest,AnnouncementReadRulesTest,MessageReadRulesTest,OnlineSessionRulesTest,RestrictionRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 18, Failures: 0, Errors: 0
+mvn -o test          # 预期 864 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：公告（懒插入，分母为发布时活跃用户快照）与站内信（eager 投递，分母为回执
+行数）分母口径不同，测试分别锁定防互串；`RestrictionRules.isActive` 与
+`OnlineSessionRules.displayStatus` 共用同一限制生效判定来源，防口径分裂。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 已读回执与在线会话规则链纯函数回归（公告/站内信/在线会话/登录限制）
+
+- **背景**：已读回执与在线治理 5 个纯函数规则类无直接回归：催办批量收敛共享规则
+  （`RemindLimitRules`）、公告已读回执（`AnnouncementReadRules`，懒插入模型分母口径）、
+  站内信已读回执（`MessageReadRules`，eager 投递模型）、在线会话展示状态与心跳节流
+  （`OnlineSessionRules`）、登录限制时长白名单与生效判定（`RestrictionRules`）。
+- **实现**：新增 5 个测试类共 18 例，均为不依赖 Spring 上下文的离线单测：
+  - `RemindLimitRulesTest`（1 例）：null 取默认 100、越界收敛 [1,500] 而非报错。
+  - `AnnouncementReadRulesTest`（5 例）：分母缺失（audience_count=0）返回 0.0 不造分母
+    避免假精确、已读率保留一位小数且分子钳制 [0, 分母]、未读同源推导不为负、
+    催办批量委托共享规则、仅 PUBLISHED 可催办。
+  - `MessageReadRulesTest`（5 例）：eager 模型分母天然存在、已读率/未读同上口径、
+    `hasUnread` 门控无未读不催办（避免空发打扰）、催办批量委托共享规则。
+  - `OnlineSessionRulesTest`（4 例）：展示状态优先级 RESTRICTED > IDLE > ONLINE
+    （被限制用户即使会话存活也标记已限制）、null 活跃时间显示 ONLINE、
+    空闲判定「严格大于」阈值（恰在阈值仍 ONLINE）、心跳节流「恰等于间隔视为到点」。
+  - `RestrictionRulesTest`（3 例）：时长白名单 7 档拒绝任意数值（防误配置超长期限）、
+    长期(0) 到期时间为 null、生效判定须 ACTIVE 且（长期 或 未过期）——恰到期不生效
+    （isAfter 严格判定），到期未扫到的记录同样放行（与定时任务互为兜底）。
+- **测试**：新增 18 例；后端测试 846 → 864 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：公告（懒插入，分母用发布时活跃用户快照）与站内信（eager 投递，
+  分母为回执行数）分母口径不同，两组测试分别锁定，防口径互串；
+  `RestrictionRules.isActive` 与 `OnlineSessionRules.displayStatus` 共用同一限制
+  生效判定来源，避免「页面显示生效中、登录却放行」的口径分裂。
+
 ### 通知治理规则链纯函数回归（退订追加/聚合摘要/通知中心/模板）
 
 - **背景**：通知治理链 4 个纯函数规则类无直接回归：退订链接尾注追加
