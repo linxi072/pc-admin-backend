@@ -4,6 +4,28 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 校验器原语回归（导入字段/领域校验/定时任务参数）
+
+- **背景**：扩大纯逻辑覆盖扫描后，锁定 3 个无直接回归的校验器：
+  `ImportValidators`（导入场景「一次收集全部字段错误」范式）、`DomainValidators`
+  （F1 修复基础组件，Service 入口校验统一原语）、`JobValidator`（定时任务三触发
+  类型分支校验，复用 Quartz 解析器保证「校验通过即可被调度」）。
+- **实现**：新增 3 个测试类共 16 例，均为不依赖 Spring 上下文的离线单测：
+  - `ImportValidatorsTest`（6 例）：`collect` 过滤 null/空白并返回不可变列表、必填/
+    最大长度（附当前长度）、整数范围（可空语义/解析失败/闭区间边界）、枚举取值
+    （大小写不敏感 + 错误信息列出合法值）、正则整体匹配（trim、hint 拼接）。
+  - `DomainValidatorsTest`（4 例）：泛型白名单通过返回原值、枚举名精确匹配
+    （大小写敏感，语义优于 `Enum#valueOf`）、long/int 闭区间范围、非负校验。
+  - `JobValidatorTest`（6 例）：公共字段守卫顺序（名称/taskKey/触发类型）、
+    CRON 分支复用 Quartz 解析器（业务 5 段与非法表达式）、SIMPLE 分支正值与
+    5 秒下界、ONE_TIME 分支须晚于当前时间、参数 JSON 合法性与 2048 上限、
+    `parseCron` 返回 Quartz 原生对象。
+- **测试**：新增 16 例；后端测试 905 → 921 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：`JobValidator.validate` 公共字段先于分支校验（名称→taskKey→触发类型→
+  分支→params）；`QuartzCron.SMALLEST_SCHEDULE_IN_SECONDS = 5` 为 SIMPLE 与
+  JobIntervalUnit 共享的下界；业务侧 5 段分钟精度 cron 在注册时归一化为 Quartz 6 段。
+
 ### 基础件纯逻辑回归（文本截断/客户端 IP 解析/消息编解码）
 
 - **背景**：扩大纯逻辑覆盖扫描（`*Utils`/`*Codec`/`*Resolver` 等模式）后，锁定 4 个

@@ -2208,6 +2208,33 @@ XFF；客户端取倒数第 k 段。双级代理下 XFF 末段亦为可信代理
 
 ---
 
+### 3.6cq 校验器原语回归（导入字段/领域校验/定时任务参数）
+
+**目标**：`ImportValidators`（错误收集式导入校验）、`DomainValidators`（Service 入口
+校验原语）、`JobValidator`（定时任务三触发类型分支）的直接回归。
+
+**验收标准**：3 个测试类 16 例全过；后端累计 921 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 导入校验 | `collect` 过滤 null/空白、不可变返回；必填/长度/整数范围/枚举/正则五原语的可空语义与错误文案（附当前长度、列出合法值） |
+| 领域校验 | 白名单通过返回原值；枚举名精确匹配（优于 valueOf）；闭区间范围与非负，统一抛 400 |
+| 任务校验 | 公共字段守卫顺序；CRON 复用 Quartz 解析器（5 段归一 6 段）；SIMPLE 5 秒下界；ONE_TIME 须未来；params JSON 上限 2048 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common,scaffold-job -am test -Dtest='ImportValidatorsTest,DomainValidatorsTest,JobValidatorTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 16, Failures: 0, Errors: 0
+mvn -o test          # 预期 921 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`JobValidator.validate` 校验顺序为 名称 → taskKey → 触发类型 → 分支 →
+params；`QuartzCron.SMALLEST_SCHEDULE_IN_SECONDS = 5` 为 SIMPLE 与
+`JobIntervalUnit` 共享下界。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
