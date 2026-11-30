@@ -4,6 +4,29 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 基础件纯逻辑回归（文本截断/客户端 IP 解析/消息编解码）
+
+- **背景**：扩大纯逻辑覆盖扫描（`*Utils`/`*Codec`/`*Resolver` 等模式）后，锁定 4 个
+  无直接回归的基础件：`TextUtils`（四处规则类收敛的截断单一事实来源）、
+  `ClientIpResolver`（可信跳数取值，防限流键绕过与审计污染）、实时通道二进制协议
+  `ControlCodec` / `FrameCodec`（设计稿 §1.1/§3.3 线编码契约）。
+- **实现**：新增 4 个测试类共 21 例，均为不依赖 Spring 上下文的离线单测：
+  - `TextUtilsTest`（3 例）：短文本原样、纯截断无省略号、null/非正 max/空串退化归一。
+  - `ClientIpResolverTest`（7 例）：null 请求回落 unknown、可信跳数 0 完全不采信 XFF、
+    单/双级代理自右向左取值、伪造超长 XFF 判定链路不可信回落 remoteAddr、
+    IPv4 端口剥离 / IPv6 方括号与原文多冒号保持、空段丢弃、负跳数按 0 处理。
+  - `ControlCodecTest`（5 例）：ACK seq 经 zigzag64 全值域往返（含 Long.MIN/MAX）、
+    帧头布局（魔数 'A'/版本/flags bit0）、PING/PONG 恒 4 字节裸帧、decodeAck 严格
+    类型校验、魔数/版本/未知类型/帧尾残留四种协议违规拒绝。
+  - `FrameCodecTest`（6 例）：Envelope 往返（含/缺省 traceId 对称、UTF-8 中文载荷、
+    二进制载荷）、帧头魔数 'W'、payload 声明超 1MB 拒绝（防恶意大帧）、魔数/版本
+    校验、`looksComplete` 预检（null/短帧/魔数错）。
+- **测试**：新增 21 例；后端测试 884 → 905 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：XFF 链路语义——右侧 trustedProxyCount 跳为可信代理，remoteAddr 本身不入
+  XFF，客户端取倒数第 k 段（k=跳数）；测试修正了一处对双级代理取值的理解偏差
+  （末段亦为可信代理，客户端为首段），实现行为正确未改动。
+
 ### 参数分组与运营总览规则链纯函数回归（配置分组/仪表盘/短信记录/租户开通）
 
 - **背景**：收官规则类覆盖缺口——最后 4 个无直接回归的纯函数规则类：系统参数分组

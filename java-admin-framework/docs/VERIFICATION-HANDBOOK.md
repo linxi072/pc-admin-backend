@@ -2180,6 +2180,34 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cp 基础件纯逻辑回归（文本/客户端 IP/消息编解码）
+
+**目标**：`TextUtils`（截断单一事实来源）、`ClientIpResolver`（可信跳数取值）、
+实时通道二进制协议 `ControlCodec` / `FrameCodec` 的直接回归，锁定线编码契约与
+防伪造/防恶意大帧的协议防御。
+
+**验收标准**：4 个测试类 21 例全过；后端累计 905 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 文本截断 | 纯截断无省略号；null 原样；max≤0 空串（四处规则类收敛来源） |
+| 客户端 IP | 跳数 0 不采信 XFF；自右向左取倒数第 k 段；伪造超长链路回落 remoteAddr；IPv4 端口/IPv6 方括号剥离、IPv6 原文不动 |
+| 控制帧 | ACK zigzag64 全值域往返；PING/PONG 4 字节裸帧；魔数/版本/类型/帧尾残留四类违规拒绝 |
+| 数据帧 | Envelope 含/缺 traceId 对称往返；UTF-8 载荷无损；payload 声明 >1MB 拒绝；looksComplete 预检 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common -am test -Dtest='TextUtilsTest,ClientIpResolverTest,ControlCodecTest,FrameCodecTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 21, Failures: 0, Errors: 0
+mvn -o test          # 预期 905 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：XFF 链路语义——右侧 `trustedProxyCount` 跳为可信代理，remoteAddr 本身不入
+XFF；客户端取倒数第 k 段。双级代理下 XFF 末段亦为可信代理，客户端即首段。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
