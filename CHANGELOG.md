@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 安全域规则链纯函数回归（忘记密码/密码历史/OAuth2 自省/列权限）
+
+- **背景**：安全域 4 个纯函数规则类无直接回归：忘记密码身份核验
+  （`ForgotPasswordRules`）、密码历史复用判定与裁剪（`PasswordHistoryRules`）、
+  OAuth2 令牌自省响应拼装（`OAuth2IntrospectRules`）、字段级数据权限码派生与校验
+  （`ColumnPermissionRules`）——其边界（null 安全、防账号枚举、裁剪排序、码解析拒绝、
+  注解结构错误聚合）此前只被上层服务间接覆盖。
+- **实现**：新增 4 个测试类共 17 例，均为不依赖 Spring 上下文的离线单测：
+  - `ForgotPasswordRulesTest`（4 例）：凭据提供判定、trim 后相等匹配与空值永不匹配、
+    二选一核验通过、库中字段全空与凭据错误同口径拒绝（防账号枚举，不泄漏账号存在性）。
+  - `PasswordHistoryRulesTest`（4 例）：任一历史哈希命中即复用、候选/列表/null 项容错、
+    按 createdAt 降序保留最近 N 条、恰等于上限不裁剪、createdAt 为 null 视为最旧优先裁剪。
+  - `OAuth2IntrospectRulesTest`（3 例）：RFC 7662 标准声明映射（scope/client_id/username/
+    sub/aud/iss/exp/iat/authorities）、username 缺省回退 sub 且可选声明不进入响应体、
+    失效令牌最小响应 `{active:false}`。
+  - `ColumnPermissionRulesTest`（6 例）：权限码 `<resourceCode>:column:<field>` 派生与
+    非法码解析拒绝（缺分隔符/段为空/段纯空白）、资源与字段展示名回退、字段合并按名去重
+    保留首次声明且 strategy 回退 MASK、注解结构校验错误聚合与合法声明通过。
+- **测试**：新增 17 例；后端测试 787 → 804 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：`PasswordHistoryRules.idsToPrune` 的 javadoc 原写「待删除 id 从旧到新」，
+  实现为按 createdAt 降序遍历（从新到旧），本轮已修正文档口径与实现对齐（删除顺序对
+  调用方无语义影响，不改动行为）；测试经验再次确认 `List.of` 不接受 null 元素
+  （含 null 入参场景须用 `Arrays.asList`）。
+
 ### 通知多渠道规则链纯函数回归
 
 - **背景**：通知链路的「存什么」与「发什么」两端纯函数此前只有上层服务间接覆盖：

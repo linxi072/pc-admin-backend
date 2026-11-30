@@ -50,7 +50,8 @@
 
 > 第二批累计新增 61 例纯单元测试（12 个测试类），后端累计 138 例全绿。集成测试采用「纯单测 + 内存 fake」
 > 形态（Q4 决策，零新增依赖）；JaCoCo 插件离线不可用，CI 阈值维持起步线 0.10/0.05（Q3 决策）。
-> T1 剩余：`SessionCleanupRulesTest`（5 例：会话空闲回收，last_used 优先/issued 兜底/禁用与边界）。
+> T1 已收口：`SessionCleanupRulesTest`（会话空闲回收）已落地于
+> `scaffold-security/src/test/.../token/rules/`（计划文档此前滞后，2026-11-30 核实修正）。
 
 ## 3.5 目标线推进（E6，1.3.0 预研）
 

@@ -2040,6 +2040,33 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ck 安全域规则链纯函数回归
+
+**目标**：安全域 4 个纯函数规则类（忘记密码核验 / 密码历史复用与裁剪 / OAuth2 自省
+响应 / 列权限码与校验）的直接回归，锁定防账号枚举、null 安全、裁剪排序与非法码拒绝口径。
+
+**验收标准**：4 个测试类 17 例全过；后端累计 804 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 防账号枚举 | 库中字段全空与凭据错误同口径拒绝；空值永不匹配（防空串撞空库）；失败原因不区分 |
+| 密码历史 | 任一历史哈希命中即复用；null 候选/空列表/null 项容错不误报；按 createdAt 降序保留最近 N 条，createdAt null 视为最旧优先裁剪 |
+| OAuth2 自省 | RFC 7662 标准声明映射；username 缺省回退 sub；可选声明缺省不进响应体；失效令牌仅 `{active:false}` |
+| 列权限 | `<resourceCode>:column:<field>` 派生/解析互逆；非法码（缺分隔符/段空/段纯空白）返回 null；合并去重保留首次声明、strategy 回退 MASK；注解校验错误聚合 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-security -am test -Dtest='ForgotPasswordRulesTest,PasswordHistoryRulesTest,OAuth2IntrospectRulesTest,ColumnPermissionRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 17, Failures: 0, Errors: 0
+mvn -o test          # 预期 804 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`idsToPrune` 返回待删 id 的顺序为「从新到旧」（javadoc 已由「从旧到新」修正
+对齐实现，删除顺序对调用方无语义影响）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

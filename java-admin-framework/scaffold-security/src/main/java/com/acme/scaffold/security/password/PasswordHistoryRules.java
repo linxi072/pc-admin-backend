@@ -40,7 +40,7 @@ public final class PasswordHistoryRules {
 
     /**
      * 计算超出保留上限、需物理删除的历史记录 id。
-     * 按 {@code createdAt} 降序保留最近 {@code limit} 条，其余返回待删除 id（从旧到新）。
+     * 按 {@code createdAt} 降序保留最近 {@code limit} 条，其余返回待删除 id（从新到旧）。
      *
      * @param all   该用户的全部历史记录（无序，轻量快照）
      * @param limit 保留条数上限（设计文档约定 5）
