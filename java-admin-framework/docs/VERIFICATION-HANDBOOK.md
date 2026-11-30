@@ -2261,6 +2261,33 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cs 工作流设计图校验回归
+
+**目标**：`WorkflowDesignValidator`（发布前图结构校验）的直接回归，锁定
+「BPMN 合法、可部署、可流转到底」的全部校验分支。
+
+**验收标准**：1 个测试类 11 例全过；后端累计 938 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 图完整性 | 唯一 START、至少一个 END、连线非 null、节点 id 唯一且标识符形态（友好 400 优先于 NPE） |
+| 审批配置 | 审批模式/受让人类型/驳回策略白名单；RATIO 比例 ∈ (0,1]；USER 必填表达式 |
+| 拓扑约束 | 连线引用存在性；END 无出边；非分支节点单出边（带驳回策略审批豁免）；START 恰一出边；无死路；自环必须可达 END |
+| 分支约束 | GATEWAY 出边须有条件或单条默认边；默认边至多一条 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='WorkflowDesignValidatorTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 11, Failures: 0, Errors: 0
+mvn -o test          # 预期 938 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：校验顺序固定（key → 节点 → 起止 → 审批配置 → 连线 → 出度 → 默认边 →
+可达性），断言按该顺序取首个错误。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
