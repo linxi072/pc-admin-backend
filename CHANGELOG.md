@@ -4,6 +4,35 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 菜单编码补齐数据库唯一约束
+
+- **背景**：审计发现 `sys_menu.menu_code` 无唯一约束（V1.1.0 编码唯一约束系列遗漏本表）——
+  menu_code 是种子数据、功能门控与前端路由按编码定位菜单的绑定键，`MenuService.create`
+  与 `update`（改码）均无查重，并发创建/改码可产生重复编码，按编码取菜单命中哪条取决于
+  返回顺序，路由与功能门控可能错乱。
+- **实现**：
+  - DDL：`sys_menu` 补生成列 `menu_code_active`（deleted=0 时取 menu_code，否则 NULL）
+    与唯一索引 `uk_menu_code_active(menu_code_active)`——**全局单列口径**：`sys_menu` 为
+    平台表（租户豁免隔离，全站共享一套菜单），与 `sys_role`/`sys_dict_type` 口径一致；
+    去重保留最新 id（`sys_menu` 无 version 列）。
+  - 升级脚本：新增 `upgrade_menu_code_unique_index.sql`（加列 → 去重 → 建索引，全程
+    存在性守卫可重复执行），并提示被去重菜单的 `sys_role_menu` 角色绑定须先归并
+    （绑定按菜单 id，无法自动归并）。登记进 `UpgradeScriptGuardDdlTest` 与
+    db/init/README.md。
+  - 服务：`create` 预校验编码全局重复（`countGlobal` 显式全局口径，与唯一索引一致，避免
+    强隔离收窄导致口径漂移）；`update` 改码时预校验（排除自身，编码未改动跳过查重）；
+    并发时间窗内唯一键冲突经 `DataIntegrityViolationException` 捕获统一转换为 409
+    「菜单编码已存在」（与 RoleService/DashboardTemplateService 同一口径）。
+- **测试**：新增 `MenuCodeUniqueIndexDdlTest`（3 例：生成列/全局单列口径与反例断言、
+  升级脚本顺序与保留最新 id 口径、角色绑定归并提示）与 `MenuServiceCodeConflictTest`
+  （7 例：创建/改码预校验 409 且不走写入、并发冲突转 409、正常路径不受影响、
+  编码未改动跳过查重、409 错误码断言）。后端测试 1019 → 1029 例。
+- **验证**：前端 161 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：存量库须在停写窗口备份后执行升级脚本；`sys_role_menu` 按菜单 id 绑定，
+  被去重菜单的绑定须先归并到保留菜单再执行；`menu_code_active` 为生成列，业务逻辑
+  无需感知；HTTP 端点、请求字段与权限码不变；菜单树/缓存驱逐行为不变。
+
 ### 看板模板编码补齐数据库唯一约束与状态白名单
 
 - **背景**：审计发现 `sys_dashboard_template` 两个缺口：

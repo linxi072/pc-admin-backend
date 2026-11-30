@@ -139,6 +139,8 @@ CREATE TABLE `sys_menu` (
     `tenant_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,
     `parent_id` BIGINT UNSIGNED NOT NULL DEFAULT 0,
     `menu_code` VARCHAR(64) NOT NULL,
+    -- 逻辑删除行不参与唯一性：deleted=0 时取 menu_code，否则为 NULL（MySQL 唯一索引忽略多行 NULL）。
+    `menu_code_active` VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN `deleted` = 0 THEN `menu_code` ELSE NULL END) STORED,
     `menu_name` VARCHAR(100) NOT NULL,
     `menu_type` VARCHAR(20) NOT NULL,
     `route_path` VARCHAR(255) NULL,
@@ -1093,6 +1095,9 @@ CREATE TABLE `sys_dashboard_template` (
 
 -- ---------- 索引（独立 CREATE INDEX） ----------
 
+-- sys_menu 为平台表（租户豁免隔离，全站共享一套菜单），menu_code 是种子数据/功能门控/
+-- 前端路由按编码定位的绑定键，按全局唯一口径（与 sys_role/sys_dict_type 一致）。
+CREATE UNIQUE INDEX `uk_menu_code_active` ON `sys_menu` (`menu_code_active`);
 CREATE INDEX `idx_user_revoked` ON `sys_refresh_token` (`user_id`, `revoked_at`);
 CREATE INDEX `idx_tenant_status_deleted` ON `wf_workflow_design` (tenant_id, status, deleted);
 CREATE INDEX `idx_content_hash` ON `sys_file` (`content_hash`);

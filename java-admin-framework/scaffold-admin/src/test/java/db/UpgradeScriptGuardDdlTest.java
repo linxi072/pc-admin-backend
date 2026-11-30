@@ -25,6 +25,7 @@ class UpgradeScriptGuardDdlTest {
             "upgrade_form_code_unique_index.sql",
             "upgrade_idempotency_unique_index.sql",
             "upgrade_mask_strategy_code_unique_index.sql",
+            "upgrade_menu_code_unique_index.sql",
             "upgrade_notification_template_code_unique_index.sql",
             "upgrade_openapi_client_id_unique_index.sql",
             "upgrade_org_code_unique_index.sql",

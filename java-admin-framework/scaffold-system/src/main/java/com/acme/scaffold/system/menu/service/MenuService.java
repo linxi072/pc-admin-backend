@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -170,10 +171,32 @@ public class MenuService {
         return menuType;
     }
 
-    /** 创建菜单。写入后两个菜单缓存均整缓存驱逐（新菜单可能进入任意用户的可见集合）。 */
+    /**
+     * 菜单编码是否已被未删除菜单占用（显式全局口径：sys_menu 为平台表，租户豁免隔离，
+     * 编码全站唯一，与唯一索引 uk_menu_code_active 一致；避免强隔离开启时被隐式收窄）。
+     */
+    private boolean existsByCode(String menuCode) {
+        return SqlWriters.countGlobal(dsl, MENU,
+                DSL.and(SqlWriters.notDeleted(MENU),
+                        MENU.field("menu_code", String.class).eq(menuCode))) > 0;
+    }
+
+    /** 编码是否被其他未删除菜单占用（改码预校验，排除自身）。 */
+    private boolean existsByCodeOther(String menuCode, Long selfId) {
+        return SqlWriters.countGlobal(dsl, MENU,
+                DSL.and(SqlWriters.notDeleted(MENU),
+                        MENU.field("menu_code", String.class).eq(menuCode),
+                        MENU.field("id", Long.class).ne(selfId))) > 0;
+    }
+
+    /** 创建菜单。写入前按全局口径查重 menu_code（sys_menu 为平台表，编码全站唯一）；
+     * 写入后两个菜单缓存均整缓存驱逐（新菜单可能进入任意用户的可见集合）。 */
     @CacheEvict(cacheNames = {MENU_TREE_CACHE, USER_MENUS_CACHE}, allEntries = true)
     @Transactional
     public Long create(CreateMenuRequest request) {
+        if (existsByCode(request.menuCode())) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "菜单编码已存在: " + request.menuCode());
+        }
         SysMenu menu = new SysMenu();
         menu.setParentId(request.parentId() == null ? 0L : request.parentId());
         menu.setMenuCode(request.menuCode());
@@ -188,7 +211,13 @@ public class MenuService {
         menu.setStatus(RecordStatus.normalize(request.status()));
         // V83 审计列：写入当前登录用户；未认证的内部调用保持 NULL，不阻断写入
         menu.setCreatedBy(CurrentUserSupport.currentUserId(securityContextFacade));
-        SqlWriters.insert(dsl, MENU, menu);
+        try {
+            SqlWriters.insert(dsl, MENU, menu);
+        } catch (DataIntegrityViolationException e) {
+            // 并发同编码创建：应用层查重与插入的时间窗由唯一键 uk_menu_code_active 兜底裁决，
+            // 转换为与预校验一致的清晰 409。
+            throw new BusinessException(CommonErrorCode.CONFLICT, "菜单编码已存在: " + request.menuCode());
+        }
         return menu.getId();
     }
 
@@ -211,6 +240,7 @@ public class MenuService {
 
     /**
      * 更新菜单。可见性 / 状态 / 层级变更都会改变用户菜单树，故整缓存驱逐。
+     * 改码时按全局口径查重（排除自身），并发时间窗由唯一键 uk_menu_code_active 兜底。
      */
     @CacheEvict(cacheNames = {MENU_TREE_CACHE, USER_MENUS_CACHE}, allEntries = true)
     @Transactional
@@ -231,6 +261,11 @@ public class MenuService {
                 }
             }
         }
+        boolean codeChanged = !request.menuCode().equals(existing.getMenuCode());
+        if (codeChanged && existsByCodeOther(request.menuCode(), id)) {
+            throw new BusinessException(CommonErrorCode.CONFLICT,
+                    "菜单编码已存在: " + request.menuCode());
+        }
         // version、tenant_id 维持原值（避免乐观锁重置 / 跨租户串改），其余字段按请求覆盖
         SysMenu menu = new SysMenu();
         menu.setParentId(newParentId);
@@ -246,7 +281,12 @@ public class MenuService {
         menu.setVisible(request.visible() == null ? existing.getVisible() : request.visible());
         menu.setSortNo(request.sortNo() == null ? existing.getSortNo() : request.sortNo());
         menu.setStatus(RecordStatus.mergeOrKeep(request.status(), existing.getStatus()));
-        SqlWriters.updateById(dsl, MENU, id, menu);
+        try {
+            SqlWriters.updateById(dsl, MENU, id, menu);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(CommonErrorCode.CONFLICT,
+                    "菜单编码已存在: " + request.menuCode());
+        }
     }
 
     /**

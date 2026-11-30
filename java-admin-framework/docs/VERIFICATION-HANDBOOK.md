@@ -2446,6 +2446,29 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 `template_code_active` 为生成列，业务无需感知；`JwtProviderTest` 的顺序断言依赖显式
 `LinkedHashSet.add` 构造（`Set.of` 哈希序跨 JVM 不稳定），勿改回集合拷贝构造。
 
+### 3.6cz 菜单编码唯一约束回归
+
+**目标**：`sys_menu.menu_code` 数据库唯一约束（平台表全局单列生成列模式）与
+`MenuService` 编码查重/唯一键冲突转 409 的直接回归。
+
+**验收标准**：2 个测试类 10 例 + 守卫登记全过；后端累计 1029 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| DDL | 生成列 `menu_code_active`（deleted=0 取编码否则 NULL）+ 全局单列唯一索引 `uk_menu_code_active`（平台表口径，含反例断言禁租户维度键）；升级脚本加列→去重(保留最新 id，无 version 列)→建索引，并提示 sys_role_menu 绑定先归并 |
+| 编码查重 | create 重复 409「菜单编码已存在」且不走插入；update 改码查重（排除自身）、未改码跳过查重；并发窗口唯一键冲突统一转 409；409 错误码断言 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-admin,scaffold-system -am test -Dtest='MenuCodeUniqueIndexDdlTest,MenuServiceCodeConflictTest,UpgradeScriptGuardDdlTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期全过（3 + 7 + 3）
+mvn -o test          # 预期 1029 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：存量库执行升级脚本前须备份并在停写窗口执行；`sys_role_menu` 按菜单 id 绑定，
+被去重菜单的绑定须先归并；`sys_menu` 无 version 列，去重保留最新 id。
+
 ---
 
 ## 3.7 组件库（已移除）
