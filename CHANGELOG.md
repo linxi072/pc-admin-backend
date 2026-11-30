@@ -4,6 +4,36 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 编解码原语与 JWT 密钥轮换回归（Varint/JwtKeyRotationService/JwtProvider）
+
+- **背景**：实时通道自建二进制帧依赖 `Varint`（LEB128 无符号变长编码 + ZigZag 映射 +
+  `Reader` 游标）承担协议序列化，但无直接回归；安全域 `JwtKeyRotationService`（密钥
+  轮换 kid 路由）与 `JwtProvider`（Access Token 签发/解析）同样只有间接覆盖。本轮
+  继续测试缺口消减，为三者的协议防御与轮换兼容语义补离线单测。
+- **实现**：新增 3 个测试类共 27 例，均不依赖 Spring 上下文：
+  - `VarintTest`（15 例）：ZigZag 32/64 边界值往返（含 Long.MIN/MAX，负值位模式
+    语义）；varintSize 与实际写入长度一致性（0/127/128/Long.MAX/-1 → 1~10 字节）；
+    写读往返（无符号与 zigzag64）；写入偏移顺序编码；缓冲区不足 IllegalArgumentException；
+    Reader 窗口校验（null/负 offset/负 length/越界）与 position/remaining/hasRemaining；
+    截断延续序列、第 10 字节越界（数据位 >1 或再带延续位）抛 CorruptFrameException；
+    readByte 无符号语义；readBytes 负长度/越界防御；readString UTF-8 往返、长度上限
+    与长度前缀解码为负值拒绝；expectEnd 帧尾残留拒绝。
+  - `JwtKeyRotationServiceTest`（5 例）：keyFor 四分支（null kid 回退当前密钥兼容
+    旧 token / 当前 kid 命中 activeKey 同实例 / 上一版 kid 解析 resolvePreviousSigningKey
+    且与当前密钥不同 / 未知 kid 返回 empty）；previousKey 未配置 previousJwtSecret
+    时为 empty 且不影响当前密钥路径。
+  - `JwtProviderTest`（7 例）：generate→parse 声明无损往返（subject/issuer/username/
+    authorities/roles/tokenVersion/clientId/tenantId/aud）；签发写入当前 kid 头；
+    tokenVersion 缺省回落 1；roles/permissions 为 null 序列化为空串；上一版密钥签发
+    的旧 token（带上一版 kid 头）在轮换过渡期仍可解析；未知 kid 与「kid 合法但签名
+    密钥外来」两种伪造 token 均被拒绝。
+- **测试**：后端 `mvn -o test` 981 例全过（954 + 27），BUILD SUCCESS；前端 lint
+  0 errors / 161 例 / build 通过；门禁 `--strict` 全绿；`git diff --check` 干净。
+- **注意**：jjwt 0.12 解析侧将 `aud` 声明规范化为集合，断言须用 `claims.getAudience()`
+  而非 `get("aud", String.class)`；`Varint.Reader(null)` 单参构造因先取 `buf.length`
+  抛 NPE 而非 IllegalArgumentException（防御分支在双参构造内），测试按实际行为断言；
+  HS256 密钥必须 ≥256 位，测试用 32 字节确定性密钥。
+
 ### 基础组件回归（雪花 ID/本地密钥源/JWT 转换器）
 
 - **背景**：扩大注册类组件扫描后，锁定 3 个无直接回归的基础组件：

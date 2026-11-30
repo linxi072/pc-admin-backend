@@ -2341,6 +2341,34 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cv 编解码原语与 JWT 密钥轮换回归（Varint/JwtKeyRotationService/JwtProvider）
+
+**目标**：`Varint`（LEB128 + ZigZag + `Reader` 游标，实时通道协议序列化）、
+`JwtKeyRotationService`（kid 密钥路由）、`JwtProvider`（Access Token 签发/解析）的直接回归。
+
+**验收标准**：3 个测试类 27 例全过；后端累计 981 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| Varint 编码 | ZigZag 32/64 边界往返（Long.MIN/MAX）；varintSize 与实际写入长度一致（1~10 字节）；无符号/zigzag 写读往返；偏移顺序编码 |
+| Varint 防御 | 缓冲区不足 IAE；Reader 窗口校验；截断延续序列、第 10 字节越界（数据位 >1 或延续位残留）CE；readBytes 负长度/越界；readString 长度上限与负长度前缀；expectEnd 帧尾残留 |
+| 密钥轮换 | keyFor 四分支：null kid 回退当前（兼容旧 token）/ 当前 kid 同实例 / 上一版 kid 命中 previousKey 且与当前不同 / 未知 kid empty；未配 previousJwtSecret 时 previousKey empty |
+| Token 签发解析 | generate→parse 声明无损（含 tenantId 下发防跨租户隔离失效）；kid 头写入；tokenVersion 缺省 1；null 集合序列化空串；上一版密钥签发旧 token 轮换期可解析；未知 kid 与外来签名密钥均拒绝 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common,scaffold-security -am test -Dtest='VarintTest,JwtKeyRotationServiceTest,JwtProviderTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 27, Failures: 0, Errors: 0
+mvn -o test          # 预期 981 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：jjwt 0.12 解析侧将 `aud` 规范化为集合，断言用 `claims.getAudience()`；
+`Varint.Reader(null)` 抛 NPE（单参构造先取 `buf.length`）；HS256 密钥 ≥256 位，
+测试用 32 字节确定性密钥。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
