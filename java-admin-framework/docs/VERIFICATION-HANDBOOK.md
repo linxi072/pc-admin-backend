@@ -2010,6 +2010,36 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6cj 通知多渠道规则链纯函数回归
+
+**目标**：通知链路两端纯函数的直接回归——发送记录摘要/脱敏口径
+（`NotificationRecordRules`）与短信/邮件发送前校验（`SmsRules` / `EmailRules`）——
+确保掩码、截断、注入净化与上限拒绝不静默漂移。
+
+**验收标准**：3 个测试类 16 例全过；后端累计 787 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 筛选归一 | 渠道/结果值大小写不敏感；非法或空白返回 null（调用方忽略该条件，不带入 SQL） |
+| 摘要口径 | 控制符折叠 + 连续空格合并 + 截断省略号；extra 最多 5 键、单值 32 字符 |
+| 脱敏同源 | 手机 `138****8000` / 邮箱 `z***@example.com` / webhook 抹 query 为 `?***`；IN_APP 按用户/角色/机构维度（全空「未知」）；WEBSOCKET 空为「广播」；接收数与摘要同源（广播 0、WEBHOOK 1） |
+| 短信约束 | 号码容忍 +86/86 前缀与分隔符；批量保序去重、超 100 拒绝；签名剔除控制符按含括号总长 32 截断；内容含签名超 500 拒绝 |
+| 邮件约束 | 地址须点号后缀且 ≤254；报文头 CRLF/TAB 净化折叠（防邮件头注入）；收件人超 50 拒绝；发件人/收件人/主题/正文逐项 400 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='NotificationRecordRulesTest,SmsRulesTest,EmailRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 16, Failures: 0, Errors: 0
+mvn -o test          # 预期 787 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：断言须与实现精确对齐——`TextUtils.truncate` 为纯截断（省略号由 `summarize`
+流水线拼接）；`appendSignature` 控制符为剔除而非替换空格；`List.of` 不接受 null
+（含 null 入参须用 `Arrays.asList`）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

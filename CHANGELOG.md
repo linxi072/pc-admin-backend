@@ -4,6 +4,29 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 通知多渠道规则链纯函数回归
+
+- **背景**：通知链路的「存什么」与「发什么」两端纯函数此前只有上层服务间接覆盖：
+  发送记录摘要/接收方脱敏（`NotificationRecordRules`）与短信/邮件发送前校验
+  （`SmsRules` / `EmailRules`）的边界行为——掩码口径、截断省略、控制符注入净化、
+  上限拒绝——无直接回归，改动易静默漂移。
+- **实现**：新增 3 个测试类共 16 例，均为不依赖 Spring 上下文的离线单测：
+  - `NotificationRecordRulesTest`（8 例）：渠道/结果筛选值归一（大小写不敏感、非法返 null）、
+    标题/正文摘要控制符折叠与省略号截断、extra 键值限长、手机/邮箱/webhook 三类掩码、
+    ID 折叠（超 5 个「…共N个」）、接收方摘要按渠道分发（SMS/EMAIL/IN_APP/WEBHOOK/WEBSOCKET，
+    广播与未知维度口径）、接收数与摘要同源推导（广播记 0、WEBHOOK 记 1）。
+  - `SmsRulesTest`（4 例）：号码归一容忍 +86/86 前缀与分隔符、归一批量保序去重与
+    空/非法/超 100 上限拒绝、签名剔除控制符并按含括号总长 32 截断、草稿组装对空内容与
+    含签名超长（500）的 400 拒绝。
+  - `EmailRulesTest`（4 例）：地址形态校验（域名点号后缀、空白、254 上限）、报文头
+    CRLF/TAB 注入净化折叠、收件人保序去重与超 50 上限拒绝、草稿组装对发件人/收件人/
+    主题/正文的逐项 400 拒绝。
+- **测试**：新增 16 例；后端测试 771 → 787 例。
+- **验证**：前端 161 例、门禁 --strict 全过、Lint（0 errors）与 Vite 生产构建均通过。
+- **注意**：断言与实现精确对齐——`TextUtils.truncate` 为纯截断（不追加省略号，摘要的
+  省略号由 `summarize` 流水线自行拼接）；`SmsRules.appendSignature` 的控制符为剔除而非
+  替换空格；`List.of` 不接受 null 元素（含 null 入参场景须用 `Arrays.asList`）。
+
 ### SqlTables ↔ DDL 结构一致性回归
 
 - **背景**：`SqlTables` 的 `TableRef` 常量与 `db/init/ddl.sql` 的建表声明此前无一致性守护，
