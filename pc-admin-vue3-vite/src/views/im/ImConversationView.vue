@@ -106,7 +106,7 @@
 
 <script setup>
 
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { formatDateTime } from '@/utils/datetime'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -119,6 +119,7 @@ import {
   markConversationRead,
   unreadCount
 } from '@/api/im'
+import { initRealtime, onRealtime } from '@/api/realtime'
 import { getProfile } from '@/api/profile'
 
 const route = useRoute()
@@ -233,6 +234,19 @@ async function onRecall(msg) {
   await loadMessages()
 }
 
+// 撤回实时回收：会话打开期间收到 IM_RECALL 推送，本地即时置灰对应消息并同步
+// 左侧会话预览——撤回不再依赖下一次 REST 拉取才可见（R48）
+let offRecallRealtime = null
+function handleRecallRealtime(msg) {
+  if (!msg || msg.type !== 'IM_RECALL') return
+  const p = msg.payload || {}
+  if (Number(p.conversationId) !== Number(activeConversationId.value)) return
+  messages.value = messages.value.map((m) =>
+    Number(m.id) === Number(p.messageId) ? { ...m, status: 'RECALLED', content: null } : m
+  )
+  loadConversations().catch(() => {})
+}
+
 onMounted(async () => {
   await Promise.all([loadMyId(), loadConversations()])
   // 支持从会话管理页跳转定位：/im/message?conversationId=x
@@ -243,6 +257,13 @@ onMounted(async () => {
   }
   // 顶部总未读（失败静默，不影响主流程）
   unreadCount().catch(() => {})
+  // 实时通道：单例幂等；订阅撤回推送（推送失败不影响 REST 主路径）
+  initRealtime()
+  offRecallRealtime = onRealtime(handleRecallRealtime)
+})
+
+onBeforeUnmount(() => {
+  if (offRecallRealtime) offRecallRealtime()
 })
 </script>
 

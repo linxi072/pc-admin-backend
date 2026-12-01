@@ -6,6 +6,7 @@ import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.event.EventPublisher;
+import com.acme.scaffold.common.event.domain.ImMessageRecalledEvent;
 import com.acme.scaffold.common.event.domain.ImMessageSentEvent;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.im.conversation.domain.model.ImConversation;
@@ -128,7 +129,7 @@ public class ImMessageService {
         return toView(msg);
     }
 
-    /** 撤回消息：仅本人、仅 SENT 态可撤回，撤回后正文清空。 */
+    /** 撤回消息：仅本人、仅 SENT 态可撤回，撤回后正文清空并发布撤回事件（实时置灰回收）。 */
     @Transactional
     public void recall(Long id) {
         Long userId = currentUserId();
@@ -146,6 +147,19 @@ public class ImMessageService {
         msg.setContent(null);
         msg.setUpdatedBy(currentOperator());
         SqlWriters.updateByIdWithNulls(dsl, MESSAGE, id, msg, Set.of("content"));
+
+        // 撤回实时回收：通知会话全体 ACTIVE 成员（含发送者本人——多端登录场景下其他端
+        // 也需即时置灰，重复置灰幂等无害），经 realtime 订阅推送 IM_RECALL
+        ImConversation conv = requireConversation(msg.getConversationId());
+        List<Long> memberIds = SqlWriters.fetchList(dsl, MEMBER, ImConversationMember.class,
+                MEMBER.field("conversation_id", Long.class).eq(msg.getConversationId())
+                        .and(SqlWriters.notDeleted(MEMBER))
+                        .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE)))
+                .stream().map(ImConversationMember::getUserId).toList();
+        eventPublisher.publish(new ImMessageRecalledEvent(conv.getTenantId(), "im",
+                msg.getConversationId(), id, userId, memberIds));
+        log.info("消息已撤回并发布回收事件 messageId={} conversationId={} memberCount={}",
+                id, msg.getConversationId(), memberIds.size());
     }
 
     /** 标记会话已读（当前用户）：把已读游标推进到会话内最大消息 id，且只前进不回退。 */

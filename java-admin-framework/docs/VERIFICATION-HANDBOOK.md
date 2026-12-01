@@ -2871,6 +2871,35 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6do 站内消息撤回实时回收回归（ImMessageRecalledEvent / IM_RECALL）
+
+**目标**：撤回消息此前只清空落库正文，接收端界面直到下一次 REST 拉取才可见撤回态
+（R47 遗留）。补撤回事件契约 → realtime 推送（IM_RECALL）→ 前端订阅即时置灰的
+完整链路，撤回语义即时生效。
+
+**验收标准**：`ImMessageServiceTest` 补 2 例 + `ImMessageRecallPushListenerTest` 新增
+3 例全过；后端累计 1142 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 事件契约 | ImMessageRecalledEvent 与 ImMessageSentEvent 同构轻量摘要；memberIds = 全体 ACTIVE 成员（含发送者本人，多端幂等置灰） |
+| realtime 推送 | IM_RECALL + payload（conversationId/messageId/senderId）精确推送；网关缺失静默跳过；全员离线 delivered=0 不抛 |
+| 失败隔离 | 推送失败被事件总线错误隔离，不影响撤回落库 |
+| 前端回收 | IM 视图订阅 onRealtime：当前会话对应消息本地置灰（复用撤回态渲染）+ 会话预览同步；卸载取消订阅；REST 主路径不变 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-im,scaffold-realtime -am test -Dtest='ImMessageServiceTest,ImMessageRecallPushListenerTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 12, Failures: 0, Errors: 0
+mvn -o test          # 预期 1142 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：在线才即时可见，离线成员登录后经既有 REST 拉取看到撤回态（拉取口径本就以
+落库为准）；`IM_RECALL` 为新增实时消息类型，旧前端忽略未知类型不影响其他通道。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

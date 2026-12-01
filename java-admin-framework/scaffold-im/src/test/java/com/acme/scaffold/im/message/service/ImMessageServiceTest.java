@@ -13,6 +13,7 @@ import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.event.EventPublisher;
+import com.acme.scaffold.common.event.domain.ImMessageRecalledEvent;
 import com.acme.scaffold.common.event.domain.ImMessageSentEvent;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.im.conversation.domain.model.ImConversation;
@@ -192,5 +193,44 @@ class ImMessageServiceTest {
                 eq(ImMessage.class), eq(REPLY_ID))).thenReturn(recalled);
         BusinessException ex = assertThrows(BusinessException.class, () -> service.recall(REPLY_ID));
         org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("已撤回"));
+    }
+
+    @Test
+    void recallShouldPublishRecallEventToAllActiveMembers() {
+        ImMessage sent = replyMessage(CONV_ID, ImStatus.MSG_STATUS_SENT);
+        sent.setSenderId(SENDER_ID);
+        writers.when(() -> SqlWriters.fetchById(any(DSLContext.class), eq(SqlTables.IM_MESSAGE),
+                eq(ImMessage.class), eq(REPLY_ID))).thenReturn(sent);
+        // 会话全体 ACTIVE 成员：发送者本人 + 两名接收方
+        ImConversationMember other = new ImConversationMember();
+        other.setConversationId(CONV_ID);
+        other.setUserId(2L);
+        other.setStatus(ImStatus.STATUS_ACTIVE);
+        writers.when(() -> SqlWriters.fetchList(any(DSLContext.class), eq(SqlTables.IM_CONVERSATION_MEMBER),
+                eq(ImConversationMember.class), any()))
+                .thenReturn(java.util.List.of(activeMember(), other));
+
+        service.recall(REPLY_ID);
+
+        ArgumentCaptor<ImMessageRecalledEvent> captor =
+                ArgumentCaptor.forClass(ImMessageRecalledEvent.class);
+        verify(eventPublisher).publish(captor.capture());
+        assertEquals(CONV_ID, captor.getValue().getConversationId());
+        assertEquals(REPLY_ID, captor.getValue().getMessageId());
+        assertEquals(SENDER_ID, captor.getValue().getSenderId());
+        // 含发送者本人（多端场景幂等置灰）
+        assertEquals(java.util.List.of(SENDER_ID, 2L), captor.getValue().getMemberIds());
+    }
+
+    @Test
+    void recallByNonSenderShouldBeForbidden() {
+        ImMessage othersMsg = replyMessage(CONV_ID, ImStatus.MSG_STATUS_SENT);
+        othersMsg.setSenderId(2L);
+        writers.when(() -> SqlWriters.fetchById(any(DSLContext.class), eq(SqlTables.IM_MESSAGE),
+                eq(ImMessage.class), eq(REPLY_ID))).thenReturn(othersMsg);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.recall(REPLY_ID));
+
+        assertEquals(CommonErrorCode.FORBIDDEN, ex.getErrorCode());
     }
 }

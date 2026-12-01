@@ -4,6 +4,28 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 站内消息撤回实时回收（ImMessageRecalledEvent / IM_RECALL 推送）
+
+- **背景**：撤回消息此前只清空落库正文，接收端界面上消息仍显示原文，直到下一次 REST
+  拉取才可见撤回态——R47 遗留说明中记录的功能缺口。撤回语义应即时生效。
+- **实现**：
+  - 新事件 `ImMessageRecalledEvent`（common 事件契约，与 `ImMessageSentEvent` 同构轻量
+    摘要）：撤回落库后由 `ImMessageService.recall` 发布，接收方为会话全体 ACTIVE 成员
+    （含发送者本人——多端登录场景下其他端也需即时置灰，重复置灰幂等无害）。
+  - realtime 新订阅者 `ImMessageRecallPushListener`：经既有 `RealtimePushService` 以
+    `IM_RECALL` 类型推给在线成员（payload 仅 conversationId/messageId/senderId），
+    推送失败被事件总线错误隔离，不影响撤回落库；网关未启用时静默跳过。
+  - 前端 `ImConversationView.vue` 订阅 `onRealtime`：会话打开期间收到 `IM_RECALL`
+    即把当前会话对应消息本地置灰（status=RECALLED/content 置空，复用既有撤回态渲染），
+    并同步左侧会话预览；组件卸载时取消订阅。REST 主路径不变，推送失败不影响功能。
+- **测试**：`ImMessageServiceTest` 补 2 例（撤回发布事件且 memberIds 含发送者本人、
+  他人消息不可撤回 403）；新增 `ImMessageRecallPushListenerTest` 3 例（事件推送
+  memberIds/类型/payload 精确、网关缺失静默跳过、全员离线 delivered=0 不抛）。
+  后端 1137 → 1142 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：在线才即时可见，离线成员登录后经既有 REST 拉取看到撤回态（拉取口径本就
+  以落库为准）；`IM_RECALL` 是新实时消息类型，旧前端忽略未知类型不影响其他通道。
+
 ### 站内消息回复引用与成员有效性一致性补强（ImRules / ImMessageService）
 
 - **背景**：IM 消息域审计发现两处一致性问题：①发送回复消息不校验 `replyToId`——
