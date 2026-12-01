@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 异步通知派发传播租户上下文（NotificationService.dispatchAsync）
+
+- **背景**：R63 注意项确认的遗留缺陷——`dispatchAsync` 在 `notificationExecutor`
+  线程池执行且未传递租户上下文：强隔离开启时异步线程无作用域，偏好行/免打扰/渠道
+  总开关/地址反查等自动装饰读按默认租户过滤无行，M13/M14 两道接收侧过滤链路在异步
+  派发下整体降级为默认放行（退订与免打扰失效）。同步派发不受影响；重试退避在调用
+  线程内等待，无需额外传播。
+- **实现**：
+  - `TenantContext` 新增 `callWith(scope, Supplier<T>)`：与 `runWith` 同语义的有返回值
+    重载（独立命名避免 lambda 在 Runnable/Supplier 间的编译歧义）——进入快照作用域、
+    结束后恢复线程原作用域（无原作用域则清除），支持嵌套与异常路径恢复。
+  - `dispatchAsync` 提交前在调用线程快照 `TenantContext.current()`，异步线程内经
+    `callWith` 恢复后执行完整 `dispatch` 链路；调用线程无作用域（系统级触发）时保持
+    既有行为不变（不伪造作用域）。无前端改动、无 API 变更。
+- **测试**：新增 `NotificationDispatchContextPropagationTest` 4 例（先例
+  `ExportContextPropagationTest`）：异步投递继承调用线程租户作用域（含平台管理员
+  标记）；旁路作用域经 `runWithBypass` 提交后随快照传播且不回写调用线程；无作用域
+  提交保持既有行为；单线程池复用场景下 `callWith` 结束后无作用域残留。
+  `TenantContextTest` 增 2 例（callWith 返回值/作用域切换/平台管理员标记生效、
+  无原作用域清除与异常路径恢复）。后端 1210 → 1216 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：快照语义为「提交时刻的调用线程作用域」——提交后调用线程切换作用域不影响
+  在途任务；认证主体（SecurityContext）不随本传播走，异步派发内的审计留痕仍以消息
+  载体为准（与既有 M12 语义一致）。若其他 `@Async`/线程池路径存在同类缺省，可复用
+  `callWith` 快照模式（导出任务、通知派发两处先例）。
+
 ### 通知偏好与地址反查裸 USER 读取补租户装饰（NotificationPreferenceService / NotificationSupport）
 
 - **背景**：审计候选复核中确认两处裸投影查询逃逸租户作用域——①

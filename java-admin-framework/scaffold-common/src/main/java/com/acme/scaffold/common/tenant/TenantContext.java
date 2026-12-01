@@ -86,6 +86,26 @@ public final class TenantContext {
         }
     }
 
+    /**
+     * 在指定作用域下执行有返回值动作，结束后恢复调用前的作用域（支持嵌套）。
+     * 调用前未设置时，结束后清除（不残留空作用域）。与 {@link #runWith(TenantScope, Runnable)}
+     * 仅返回值不同——独立命名以避免 lambda 在 Runnable/Supplier 重载间的编译歧义。
+     * 典型用途：异步任务提交前快照 {@link #current()}，工作线程内以本方法恢复调用方作用域。
+     */
+    public static <T> T callWith(TenantScope scope, Supplier<T> action) {
+        TenantScope prev = HOLDER.get();
+        HOLDER.set(scope);
+        try {
+            return action.get();
+        } finally {
+            if (prev == null) {
+                HOLDER.remove();
+            } else {
+                HOLDER.set(prev);
+            }
+        }
+    }
+
     /** 清除当前线程的租户作用域（务必在请求/任务结束时调用）。 */
     public static void clear() {
         HOLDER.remove();

@@ -88,6 +88,39 @@ class TenantContextTest {
     }
 
     @Test
+    void callWithShouldReturnActionResultAndRestoreScope() {
+        TenantContext.set(1L, false);
+        TenantContext.TenantScope scope = new TenantContext.TenantScope(9L, true, false);
+        Long result = TenantContext.callWith(scope, () -> {
+            assertEquals(9L, TenantContext.requireTenantId(), "callWith 内应切换到快照作用域");
+            assertTrue(TenantContext.isPlatformAdmin(), "快照的平台管理员标记应生效");
+            return TenantContext.requireTenantId();
+        });
+        assertEquals(9L, result);
+        assertEquals(1L, TenantContext.requireTenantId(), "结束后应恢复调用前作用域");
+        assertFalse(TenantContext.isPlatformAdmin());
+    }
+
+    @Test
+    void callWithShouldClearWhenNoPreviousScopeAndRestoreOnThrow() {
+        TenantContext.clear();
+        Long result = TenantContext.callWith(new TenantContext.TenantScope(7L, false, true),
+                () -> {
+                    assertTrue(TenantContext.isBypass(), "快照含旁路标记时应生效");
+                    return 7L;
+                });
+        assertEquals(7L, result);
+        assertFalse(TenantContext.isSet(), "调用前无作用域，结束后应清除而非残留");
+
+        TenantContext.set(2L, false);
+        assertThrows(RuntimeException.class, () -> TenantContext.callWith(
+                new TenantContext.TenantScope(3L, false, false), () -> {
+                    throw new RuntimeException("boom");
+                }));
+        assertEquals(2L, TenantContext.requireTenantId(), "异常路径同样恢复作用域");
+    }
+
+    @Test
     void clearShouldRemoveScope() {
         TenantContext.set(3L, true);
         TenantContext.clear();

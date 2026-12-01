@@ -3376,6 +3376,43 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ee 异步通知派发租户上下文传播回归（NotificationService.dispatchAsync）
+
+**目标**：`dispatchAsync` 在 `notificationExecutor` 线程池执行且不传递租户上下文——
+强隔离开启时异步线程无作用域，偏好/免打扰/总开关/地址反查等自动装饰读按默认租户
+过滤无行，M13/M14 接收侧过滤在异步派发下整体降级为默认放行。修复：`TenantContext`
+新增 `callWith(scope, Supplier<T>)`（runWith 的有返回值重载，命名区分避免 lambda
+重载歧义）；`dispatchAsync` 提交前快照 `TenantContext.current()`，异步线程内经
+`callWith` 恢复后执行完整 dispatch 链路，结束后不污染池线程；调用线程无作用域时
+保持既有行为。
+
+**验收标准**：新增 `NotificationDispatchContextPropagationTest` 4 例 +
+`TenantContextTest` 增 2 例全过（继承租户/平台管理员标记、旁路作用域传播且不回写
+调用线程、无作用域保持既有行为、池线程无残留）；后端累计 1216 例、前端 165 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 作用域继承 | 异步线程内 `TenantContext.current()` 等于提交时刻调用线程快照（tenantId + platformAdmin） |
+| 旁路传播 | `runWithBypass` 内提交 → 异步线程 bypass=true，且不回写调用线程 |
+| 无作用域语义 | 调用线程无作用域时异步派发不伪造作用域（系统级触发既有行为） |
+| 线程池卫生 | callWith 结束后恢复线程原作用域（无残留），池复用不串台 |
+| 异常路径恢复 | callWith 在动作抛出时同样恢复/清除作用域 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system,scaffold-common -am test -Dtest='NotificationDispatchContextPropagationTest,TenantContextTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 15, Failures: 0, Errors: 0（NotificationDispatchContextPropagationTest 4 + TenantContextTest 11）
+mvn -o test          # 预期 1216 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：快照语义为「提交时刻的调用线程作用域」，提交后调用线程切换作用域不影响
+在途任务；SecurityContext 不随本传播走，异步派发审计仍以消息载体为准（M12 语义）。
+其他异步线程池如存在同类缺省，可复用 callWith 快照模式（导出任务、通知派发两处先例）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

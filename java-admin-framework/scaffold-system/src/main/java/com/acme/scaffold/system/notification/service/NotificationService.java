@@ -7,6 +7,7 @@ import com.acme.scaffold.common.notification.NotificationMessage;
 import com.acme.scaffold.common.notification.NotificationPort;
 import com.acme.scaffold.common.notification.NotificationRouter;
 import com.acme.scaffold.common.resilience.CircuitBreaker;
+import com.acme.scaffold.common.tenant.TenantContext;
 import com.acme.scaffold.common.validation.DomainValidators;
 import com.acme.scaffold.system.notification.config.NotificationFailoverProperties;
 import com.acme.scaffold.system.notification.config.NotificationRetryProperties;
@@ -367,17 +368,31 @@ public class NotificationService {
     }
 
     public CompletableFuture<Integer> dispatchAsync(NotificationMessage message, String templateCode) {
+        // 租户上下文传播：提交前在调用线程快照作用域，异步线程内经 TenantContext.callWith 恢复。
+        // 历史行为（无传播）：异步线程无作用域，强隔离开启时偏好/免打扰/总开关/地址反查等
+        // 自动装饰读按默认租户过滤无行 → 过滤链路整体降级为默认放行。调用线程无作用域
+        // （系统级触发）时保持既有行为不变；callWith 结束后恢复线程原作用域，不污染池线程。
+        TenantContext.TenantScope captured = TenantContext.current();
         CompletableFuture<Integer> future = CompletableFuture.supplyAsync(() -> {
             if (dispatchBreaker != null) {
                 // 熔断开启时 execute 直接抛 CircuitBreakerOpenException 快速失败，不占用下游
-                return dispatchBreaker.execute(() -> dispatch(message, templateCode));
+                return dispatchBreaker.execute(() -> dispatchWithScope(captured, message, templateCode));
             }
-            return dispatch(message, templateCode);
+            return dispatchWithScope(captured, message, templateCode);
         }, notificationExecutor);
         long timeoutMs = retryProperties.getTimeoutMs();
         if (timeoutMs > 0) {
             future = future.orTimeout(timeoutMs, TimeUnit.MILLISECONDS);
         }
         return future;
+    }
+
+    /** 在快照作用域内执行 {@link #dispatch}；快照为空（调用线程无作用域）时保持既有行为。 */
+    private int dispatchWithScope(TenantContext.TenantScope scope,
+                                  NotificationMessage message, String templateCode) {
+        if (scope == null) {
+            return dispatch(message, templateCode);
+        }
+        return TenantContext.callWith(scope, () -> dispatch(message, templateCode));
     }
 }
