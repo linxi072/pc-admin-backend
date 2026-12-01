@@ -5,6 +5,7 @@ import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.notification.Channel;
 import com.acme.scaffold.common.notification.NotificationMessage;
+import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.FetchSupport;
@@ -341,6 +342,19 @@ public class NotificationPreferenceService {
     }
 
     /**
+     * 渠道总开关查询条件：id IN + 未删除，并经 {@link SqlWriters#withTenant} 租户装饰。
+     *
+     * <p>历史缺陷：总开关为裸投影查询（dsl.select 直查 sys_user，租户隔离表）无装饰——同一
+     * 过滤路径中偏好行走 {@code SqlWriters.fetchList}（自动隔离）而总开关逃逸租户作用域，
+     * 强隔离开启时两段读取口径分裂。现条件自带租户口径，与偏好行一致；测试与查询体共用。</p>
+     */
+    static Condition channelMasterCondition(String column, List<Long> userIds) {
+        Field<Long> idField = USER.field("id", Long.class);
+        return SqlWriters.withTenant(USER,
+                DSL.and(idField.in(userIds), SqlWriters.notDeleted(USER)));
+    }
+
+    /**
      * 批量取渠道总开关：userId → 开关值（null 列值按列默认值兜底）。
      * WEBSOCKET 无 sys_user 列，返回空 map（判定处按恒开兜底）。
      */
@@ -353,7 +367,7 @@ public class NotificationPreferenceService {
         Field<Integer> switchField = USER.field(column, Integer.class);
         Map<Long, Boolean> out = new HashMap<>(userIds.size() * 2);
         dsl.select(idField, switchField).from(USER.table())
-                .where(DSL.and(idField.in(userIds), SqlWriters.notDeleted(USER)))
+                .where(channelMasterCondition(column, userIds))
                 .fetch()
                 .forEach(r -> out.put(r.get(idField),
                         NotificationPreferenceRules.channelSwitch(r.get(switchField), channel)));

@@ -3339,6 +3339,43 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ed 通知偏好/地址反查裸 USER 读取租户口径回归（NotificationPreferenceService / NotificationSupport）
+
+**目标**：两处裸投影查询逃逸租户作用域——`fetchChannelMaster`（渠道总开关）与
+`NotificationSupport.fetchUserIdsByAddress`（地址 → userId 反查，偏好过滤/免打扰过滤/
+M15 退订链接注入三处共用）均裸 `dsl.select` 直查 `sys_user`（租户隔离表），而同一偏好
+过滤链路的偏好行走 `SqlWriters.fetchList` 自动装饰——强隔离开启时同路径口径分裂。
+修复：抽出 `channelMasterCondition` / `addressUserCondition`（原边界条件外包
+`SqlWriters.withTenant`）作为查询体与测试共用的单一产出点。
+
+**验收标准**：新增 `NotificationPreferenceTenantScopeTest` 2 例 +
+`NotificationSupportTenantScopeTest` 2 例全过（enforce=true 条件含 `tenant_id` 且绑定
+当前租户、原边界保留；enforce=false 不追加）；通知域既有用例无回归；后端累计
+1210 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 裸读租户装饰 | 两处 where 条件经 withTenant 注入 `tenant_id = current`（enforce=true 且表需隔离） |
+| 口径一致 | 总开关/地址反查与偏好行（fetchList 自动装饰）同路径同口径，无分裂 |
+| 开关语义 | enforce=false 单租户部署不追加租户条件，行为与既有完全一致 |
+| 三处调用方收敛 | 地址反查单一入口：偏好过滤、免打扰过滤、退订链接注入一并生效 |
+| 旁路不误伤 | TenantGovernanceService 治理统计经 @TenantIgnorable 旁路，不在装饰范围（设计语义） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='NotificationPreferenceTenantScopeTest,NotificationSupportTenantScopeTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1210 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`dispatchAsync` 未传递租户上下文，异步派发下全部自动装饰读一致降级为默认
+放行（本轮装饰不改变该行为）；若需异步路径完整偏好过滤，可将 TenantContext 快照传递
+接入 dispatchAsync。裸查询审计先例：R57 通知/短信摘要、R58 KeysetPager、R62 收件箱
+明细、本轮总开关/地址反查。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

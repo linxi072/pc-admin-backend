@@ -4,6 +4,34 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 通知偏好与地址反查裸 USER 读取补租户装饰（NotificationPreferenceService / NotificationSupport）
+
+- **背景**：审计候选复核中确认两处裸投影查询逃逸租户作用域——①
+  `NotificationPreferenceService.fetchChannelMaster`（渠道总开关，`dsl.select` 直查
+  `sys_user`）；② `NotificationSupport.fetchUserIdsByAddress`（地址 → userId 反查，
+  同为裸 `dsl.select`）。二者均为租户隔离表（`sys_user`）上的未装饰读取，而同一偏好
+  过滤链路中偏好行走 `SqlWriters.fetchList`（自动装饰）——强隔离开启时同路径两段读取
+  口径分裂。地址反查被偏好过滤、免打扰过滤与 M15 退订链接注入三处共用。
+- **实现**：
+  - 抽出 `channelMasterCondition(column, userIds)` 与 `addressUserCondition(column, distinct)`：
+    原 user_id/地址 IN + 未删除条件外包 `SqlWriters.withTenant` 租户装饰，作为查询体与
+    测试共用的单一产出点；两个裸查询的 where 直接使用。
+  - 同轮复核排除 `TenantGovernanceService`：其治理统计经 `@TenantIgnorable` 旁路作用域
+    （`TenantEnforcement.shouldEnforce` 对 bypass 返回 false），`SqlWriters.count` 与裸
+    update 均不会被装饰，跨租户全量可见是设计语义，非缺陷。
+  - 无前端改动、无 API 变更，过滤行为语义完全一致（仅条件追加租户谓词）。
+- **测试**：新增 `NotificationPreferenceTenantScopeTest` 2 例 + `NotificationSupportTenantScopeTest`
+  2 例（mockStatic(TenantEnforcement) 模式，先例 R57）：强隔离开启时条件含 `tenant_id`
+  且绑定当前租户 42、原有边界保留；隔离关闭不追加租户条件。后端 1206 → 1210 例全过，
+  前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：`dispatchAsync` 在 `notificationExecutor` 上执行且未传递租户上下文——异步
+  派发下本就处于「默认租户 → 自动装饰读无行 → 默认放行」的一致降级态，本轮装饰不改变
+  该行为（总开关/地址反查与偏好行同步降级）；若需异步路径完整偏好过滤，后续可将
+  `TenantContext` 快照传递接入 `dispatchAsync`（可参考导出任务的上下文传播先例）。
+  免登录退订端点（`unsubscribe`）以令牌承载 userId、无登录主体，租户上下文依赖请求头
+  缺省回落，如遇跨租户退订异常需优先排查该回落口径。
+
 ### 站内信收件箱偏移分页补租户装饰（MessageService.pageMine）
 
 - **背景**：审计发现 `pageMine`（我的消息偏移分页）的计数与明细口径分裂——计数走

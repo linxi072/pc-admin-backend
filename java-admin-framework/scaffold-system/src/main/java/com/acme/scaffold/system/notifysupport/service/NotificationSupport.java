@@ -1,6 +1,7 @@
 package com.acme.scaffold.system.notifysupport.service;
 
 import com.acme.scaffold.common.notification.NotificationMessage;
+import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.Field;
@@ -26,6 +27,19 @@ public final class NotificationSupport {
     }
 
     /**
+     * 地址反查条件：address IN + 未删除，并经 {@link SqlWriters#withTenant} 租户装饰。
+     *
+     * <p>历史缺陷：反查为裸投影查询（dsl.select 直查 sys_user，租户隔离表）无装饰——强隔离
+     * 开启时逃逸租户作用域，与同一派发链路中偏好行/免打扰的自动隔离口径分裂。
+     * 现条件自带租户口径，测试与查询体共用。</p>
+     */
+    public static Condition addressUserCondition(String column, List<String> distinct) {
+        SqlTables.TableRef user = SqlTables.SYS_USER;
+        return SqlWriters.withTenant(user,
+                DSL.and(user.field(column, String.class).in(distinct), SqlWriters.notDeleted(user)));
+    }
+
+    /**
      * 地址 → userId 反查（soft-deleted 用户除外）。
      * 键为归一化地址：email 小写（DB collation 大小写不敏感，存储值可能与原写大小写不一致），mobile 原样 trim。
      */
@@ -45,7 +59,7 @@ public final class NotificationSupport {
             return out;
         }
         dsl.select(idField, addrField).from(user.table())
-                .where(DSL.and(addrField.in(distinct), SqlWriters.notDeleted(user)))
+                .where(addressUserCondition(column, distinct))
                 .fetch()
                 .forEach(r -> {
                     String addr = r.get(addrField);
