@@ -57,6 +57,12 @@
      弱口令拒绝先于实体存在性 / 角色实体缺失 fail-fast / 手机占用可读 409）、数据库唯一键
      DataIntegrityViolation 冲突回查映射回「用户名已存在」且不写密码历史、创建成功全链
      （哈希落库非明文 / password_expired=1 首登强改密 / 初始口令入历史 / 岗位可选兼任透传）。
+   - 进展（2026-12-01 第二批收口）：`RoleServiceChainTest`（8 例）、`MenuServiceChainTest`
+     （11 例）、`ApiResourceServiceChainTest`（7 例）——角色绑定二义契约（null=不改动 /
+     空集合=清空）与令牌失效联动、删除级联清理顺序（含 CUSTOM 数据权限机构关联）、
+     菜单防环校验与 version/tenant_id 保护、用户动态菜单树（过滤 + 祖先链补全 + 确定性
+     排序）、接口资源扫描同步契约（三字段同步、人工字段保护、SUPER_ADMIN 幂等授权）。
+     至此第 3 项（用户/角色/菜单/接口资源服务主链路）全部收口。
    - 进展（2026-12-01 第二批收口）：`OAuth2AuthorizeEndpointTest`（11 例）、
      `OAuth2ConsentEndpointTest`（8 例）、`OnlineSessionFilterTest`（8 例）、
      `UserDisabledSessionRevokerTest`（3 例）、`LoginRestrictionAutoReleaseTest`（5 例）

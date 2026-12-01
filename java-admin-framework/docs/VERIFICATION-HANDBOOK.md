@@ -3801,6 +3801,51 @@ FilterChain 验证须用 `ArgumentMatchers.any()`——`anyString()` 只匹配 S
 
 ---
 
+### 3.6ep 角色/菜单/接口资源服务主链路测试回归（RoleService / MenuService / ApiResourceService）
+
+**背景**：TEST-COVERAGE-PLAN 第二批第 3 项（scaffold-system）收口——用户服务已于 §3.6en
+覆盖，本批补齐角色/菜单/接口资源三个核心主数据服务的写路径语义与授权联动；
+沿用「纯单测 + mockStatic(SqlWriters)」口径，零新增依赖。
+
+**实现**：`RoleServiceChainTest`（8 例）锁定创建缺省语义与逐条绑定、更新绑定二义契约
+（`menuIds/apiIds` 为 null=不改动授权且不触发令牌失效；空集合=清空全部绑定且
+`bumpRoleHolders`）与删除级联（先失效旧令牌再清关联，CUSTOM 数据权限先清机构关联再清
+规则）。`MenuServiceChainTest`（11 例）锁定创建缺省值与 V83 审计列、menuType 白名单
+（预校验顺序：编码查重先于类型校验）、删除子菜单守卫、更新防环（拒挂自身/拒移到子孙
+之下）、`version/tenant_id` 原值保持、排序复制语义（仅覆盖 sortNo）、用户动态菜单树
+（可见性+状态过滤、祖先链补全、sort_no+id 确定性排序）。`ApiResourceServiceChainTest`
+（7 例）锁定创建归一与缺省、物理删除语义、扫描预览差异分类（免鉴权/无权限码接口不参与
+比对）、同步契约（仅同步三字段、人工 status/riskLevel 显式置 null 防 NOT_NULL 策略
+误覆盖、新增自动授予 SUPER_ADMIN 且幂等、失效记录仅报告不删除）。
+
+**验收标准**：三个新测试类 26 例全过；后端累计 1329 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 绑定二义契约 | 更新角色 null=保留授权、空集合=清空，且授权变化联动令牌失效 |
+| 删除级联卫生 | 角色/菜单删除清理全部无外键关联表，孤儿行不残留 |
+| 菜单防环 | 拒绝挂到自身/子孙之下；动态树祖先链补全防悬空 |
+| 乐观锁保护 | 菜单更新 version/tenant_id 维持原值，仅覆盖请求字段 |
+| 同步字段边界 | 接口资源同步仅动三字段，人工 status/riskLevel 不被覆盖 |
+| 超管授权幂等 | 新增接口自动授予 SUPER_ADMIN，已绑定不重复插入 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='RoleServiceChainTest,MenuServiceChainTest,ApiResourceServiceChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 26, Failures: 0, Errors: 0
+mvn -o test          # 预期 1329 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：动态菜单列表（`menusForCurrentUser`）测试桩须返回可变列表——生产代码对
+`fetchList` 结果原地 `sort`，`List.of()` 会抛 UnsupportedOperationException；
+`ApiResourceScanner` 为具体类可正常 mock，但 `shouldPersist` 须 `thenCallRealMethod()`
+让扫描桩与真实判定（hasPermission + REQUIRED）同口径；`isOutdated` 按
+permissionCode/resourceName/authMode 三字段比较，扫描桩与库存桩资源名须对齐。
+TEST-COVERAGE-PLAN 第二批（1/2/3 项）至此全部收口，余下为环境受限项。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

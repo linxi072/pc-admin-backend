@@ -4,6 +4,36 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：角色/菜单/接口资源服务主链路（TEST-COVERAGE-PLAN system 收口）
+
+- **背景**：TEST-COVERAGE-PLAN 第二批第 3 项（scaffold-system）收口——用户服务主链路已于
+  上批覆盖，本批补齐「角色/菜单/接口资源服务」三个核心主数据的写路径语义；
+  沿用「纯单测 + mockStatic(SqlWriters)」口径，零新增依赖。
+- **实现**（纯测试，3 个测试类 / 26 例，无生产代码改动）：
+  - `RoleServiceChainTest`（8 例）：创建缺省语义（roleType 回落 BUSINESS / status 归一 /
+    sortNo 回落 0）与菜单/接口逐条绑定、编码查重与唯一键并发冲突统一 409、更新绑定
+    二义契约（null=不改动授权且不触发令牌失效 / 空集合=清空全部绑定且 bumpRoleHolders）、
+    角色缺失 fail-fast、删除级联（先失效旧令牌 → 清 user_role → 软删角色 → 清
+    role_menu/role_api → CUSTOM 数据权限先清机构关联再清规则）。
+  - `MenuServiceChainTest`（11 例）：创建缺省值与 V83 审计列（created_by）、menuType
+    白名单拦截（预校验顺序：编码查重先于类型校验）、删除子菜单守卫与角色关联清理、
+    更新防环（拒挂自身/拒移到子孙之下）、version/tenant_id 原值保持与 visible/sortNo
+    缺省回退、排序复制语义（仅覆盖 sortNo、任一缺失整体失败）、用户动态菜单树
+    （可见性+状态过滤、祖先链补全防悬空、sort_no+id 确定性排序）、无角色返回空。
+  - `ApiResourceServiceChainTest`（7 例）：创建方法大写归一与 authMode/riskLevel 缺省、
+    物理删除语义（sys_api_resource 无 deleted 列）、扫描预览差异分类（新增/更新/失效/
+    无变化，免鉴权与无权限码接口不参与比对）、同步契约（仅同步三字段、人工
+    status/riskLevel 显式置 null 防 NOT_NULL 策略误覆盖、新增自动授予 SUPER_ADMIN 且
+    幂等不重复授权、无 SUPER_ADMIN 角色静默跳过、失效记录仅报告不删除）。
+- **测试**：后端 1303 → 1329 例全过（新增 26 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6ep。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：动态菜单列表（`menusForCurrentUser`）测试桩须返回可变列表——生产代码对
+  fetchList 结果原地 `sort`，`List.of()` 不可变列表会抛 UnsupportedOperationException；
+  `isOutdated` 按 permissionCode/resourceName/authMode 三字段比较，扫描桩与库存桩的
+  资源名须对齐，否则差异分类与预期漂移。TEST-COVERAGE-PLAN 第二批（1/2/3 项）至此
+  全部收口；余下为环境受限项（JaCoCo 阈值、@vue/test-utils、网关、外部 SDK 等）。
+
 ### 测试覆盖批次：OAuth2 授权/同意回调与在线会话链路（TEST-COVERAGE-PLAN security 收口）
 
 - **背景**：TEST-COVERAGE-PLAN 第二批第 1 项（scaffold-security）最后两个未覆盖块——
