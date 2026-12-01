@@ -3518,6 +3518,41 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ei platformTables 配置漂移启动期校验回归（TenantEnforcement.validateConfiguration）
+
+**目标**：`app.tenant.platform-tables` 原仅校验非空，两类漂移静默上线——①共享维表
+（sys_tenant/sys_menu/sys_dict_type/sys_dict_data/sys_config/sys_api_resource）被移出
+豁免列表：enforce=true 后查询被错误追加 tenant_id 过滤，而这些表的读取路径与缓存键
+均按「无租户过滤」实现（平台数据不可见 / 缓存键与查询口径分裂，R62 据此排除的
+DictDataService 缓存缺陷其成立前提正是本漂移）；②列表含 SqlTables 目录外的表名
+（拼写漂移）静默失效。修复：共享维表基线缺失任一 fail-fast（含表名与修正建议）；
+目录外表名 warn 告警（反射扫描静态 TableRef 常量并缓存，随目录演进自动同步）。
+
+**验收标准**：`TenantEnforcementTest` 增 4 例全过（缺失 fail-fast 且错误含表名、
+六表齐全通过、拼写漂移不阻断、enforce=false 不校验）；既有租户域用例无回归；后端
+累计 1234 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 基线缺失 fail-fast | enforce=true 缺失任一共享维表即启动失败，错误含缺失表名与修正建议 |
+| 基线与默认列表同源 | REQUIRED_SHARED_TABLES 与 TenantProperties 默认值、错误文案一致 |
+| 拼写漂移告警 | 目录外表名 warn 不阻断；目录经反射扫描自动同步 |
+| 开关语义 | enforce=false 不校验（既有单租户部署零影响） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common -am test -Dtest='TenantEnforcementTest,TenantIsolationRulesTest,TenantContextTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 25, Failures: 0, Errors: 0（TenantEnforcementTest 9 + TenantContextTest 11 + TenantIsolationRulesTest 5）
+mvn -o test          # 预期 1234 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：fail-fast 基线为「只改配置不改代码」的半截迁移设防；架构演进（如字典改行级
+隔离）须同步调整 REQUIRED_SHARED_TABLES 与查询/缓存实现。既有用例（默认列表/空列表/
+enforce=false）与新校验全部兼容。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

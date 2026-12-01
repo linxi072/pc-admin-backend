@@ -1,6 +1,11 @@
 package com.acme.scaffold.common.tenant;
 
+import com.acme.scaffold.mybatis.dsl.SqlTables;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 
@@ -31,6 +36,17 @@ public final class TenantEnforcement {
     private static final AtomicBoolean NO_SCOPE_WARNED = new AtomicBoolean();
     private static volatile TenantProperties properties;
 
+    /**
+     * 平台共享维表基线（与 {@link TenantProperties} 默认列表一致）。
+     * 这些表的读取路径与缓存键均按「无租户过滤」实现——enforce=true 时缺失任一即配置漂移，
+     * 查询将被错误地追加 tenant_id 过滤（平台数据不可见 / 缓存键与查询口径分裂），启动期 fail-fast。
+     */
+    private static final List<String> REQUIRED_SHARED_TABLES = List.of(
+            "sys_tenant", "sys_menu", "sys_dict_type", "sys_dict_data", "sys_config", "sys_api_resource");
+
+    /** SqlTables 目录内全部表名缓存（反射扫描一次），用于 platform-tables 拼写漂移检测。 */
+    private static volatile Set<String> knownTableNames;
+
     private TenantEnforcement() {
     }
 
@@ -59,7 +75,11 @@ public final class TenantEnforcement {
      * <ol>
      *   <li>配置快照必须已注入（{@code configure} 已调用）；</li>
      *   <li>{@code defaultTenantId} 必须合法（非负长整型，不能为 null）；</li>
-     *   <li>{@code platform-tables} 平台共享维表列表必须非空，否则平台维表会被错误地追加 tenant_id 过滤而不可见。</li>
+     *   <li>{@code platform-tables} 平台共享维表列表必须非空，否则平台维表会被错误地追加 tenant_id 过滤而不可见；</li>
+     *   <li>{@code platform-tables} 必须包含全部平台共享维表基线（{@link #REQUIRED_SHARED_TABLES}）：
+     *       这些表的读取路径与缓存键均按「无租户过滤」实现，缺失即配置漂移（fail-fast）；</li>
+     *   <li>{@code platform-tables} 中出现在 {@code SqlTables} 目录外的表名仅告警（疑似拼写漂移，
+     *       不阻断启动——目录外表名不影响既有查询的豁免判断）。</li>
      * </ol>
      *
      * @throws IllegalStateException 当 {@code enforce=true} 但配置不自洽，提示含可操作的修正建议
@@ -86,6 +106,42 @@ public final class TenantEnforcement {
                             + "sys_dict_type/sys_dict_data/sys_config/sys_api_resource）必须纳入豁免列表，"
                             + "否则将错误地对平台维表追加 tenant_id 过滤，导致平台数据不可见");
         }
+        Set<String> configured = new HashSet<>(platformTables);
+        List<String> missingShared = REQUIRED_SHARED_TABLES.stream()
+                .filter(t -> !configured.contains(t)).toList();
+        if (!missingShared.isEmpty()) {
+            throw new IllegalStateException(
+                    "租户隔离已开启(enforce=true)但 platform-tables 缺失平台共享维表 " + missingShared
+                            + "：这些表的读取路径与缓存键均按「无租户过滤」实现，缺失将被错误地追加 "
+                            + "tenant_id 过滤（平台数据不可见 / 缓存键与查询口径分裂）。"
+                            + "如确需对某表启用行级隔离，必须先同步调整相应查询与缓存键实现，再将其移出豁免列表");
+        }
+        List<String> unknown = platformTables.stream()
+                .filter(t -> !knownTableNames().contains(t)).toList();
+        if (!unknown.isEmpty()) {
+            log.warn("platform-tables 包含 SqlTables 目录中不存在的表名 {}：疑似拼写漂移，"
+                    + "该条目不会匹配任何实际查询的豁免判断，请核对修正", unknown);
+        }
+    }
+
+    /** SqlTables 目录内全部表名（反射扫描静态 TableRef 常量并缓存，结果不可变）。 */
+    private static Set<String> knownTableNames() {
+        Set<String> cached = knownTableNames;
+        if (cached == null) {
+            Set<String> scanned = new HashSet<>();
+            for (Field f : SqlTables.class.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) && f.getType() == SqlTables.TableRef.class) {
+                    try {
+                        scanned.add(((SqlTables.TableRef) f.get(null)).name());
+                    } catch (IllegalAccessException e) {
+                        // public static final 字段不会发生；防御性跳过
+                    }
+                }
+            }
+            cached = Set.copyOf(scanned);
+            knownTableNames = cached;
+        }
+        return cached;
     }
 
     /**

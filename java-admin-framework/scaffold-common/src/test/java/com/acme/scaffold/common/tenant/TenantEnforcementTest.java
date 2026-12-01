@@ -58,6 +58,51 @@ class TenantEnforcementTest {
         TenantContext.runWith(bypass, () -> assertFalse(TenantEnforcement.shouldEnforce("sys_user")));
     }
 
+    @Test
+    void validateConfigurationShouldFailWhenSharedTableMissing() {
+        TenantProperties props = props(true);
+        // 漏掉 sys_dict_data：该表的查询与缓存键均按「无租户过滤」实现，缺失即口径漂移
+        props.setPlatformTables(List.of("sys_tenant", "sys_menu", "sys_dict_type",
+                "sys_config", "sys_api_resource"));
+        TenantEnforcement.configure(props);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                TenantEnforcement::validateConfiguration);
+        assertTrue(ex.getMessage().contains("sys_dict_data"),
+                "缺失的共享维表应出现在错误提示中：" + ex.getMessage());
+    }
+
+    @Test
+    void validateConfigurationShouldPassWithAllSharedTables() {
+        TenantProperties props = props(true);
+        props.setPlatformTables(List.of("sys_tenant", "sys_menu", "sys_dict_type",
+                "sys_dict_data", "sys_config", "sys_api_resource"));
+        TenantEnforcement.configure(props);
+
+        TenantEnforcement.validateConfiguration();
+    }
+
+    @Test
+    void validateConfigurationShouldPassWithUnknownTableNameButSharedTablesPresent() {
+        // 拼写漂移（sys_dict_typ）不阻断启动，但共享维表基线必须齐全
+        TenantProperties props = props(true);
+        props.setPlatformTables(List.of("sys_tenant", "sys_menu", "sys_dict_type",
+                "sys_dict_data", "sys_config", "sys_api_resource", "sys_dict_typ"));
+        TenantEnforcement.configure(props);
+
+        TenantEnforcement.validateConfiguration();
+    }
+
+    @Test
+    void validateConfigurationShouldIgnoreWhenEnforcementDisabled() {
+        TenantProperties props = props(false);
+        props.setPlatformTables(List.of("sys_menu", "not_a_real_table"));
+        TenantEnforcement.configure(props);
+
+        // 隔离关闭时豁免列表不生效，配置漂移无实际影响，不做校验
+        TenantEnforcement.validateConfiguration();
+    }
+
     private static TenantProperties props(boolean enforce) {
         TenantProperties props = new TenantProperties();
         props.setEnabled(true);

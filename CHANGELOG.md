@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### platformTables 配置漂移启动期校验强化（TenantEnforcement.validateConfiguration）
+
+- **背景**：R62 复核中确认的配置漂移风险——`app.tenant.platform-tables` 是自由列表，
+  原启动护栏仅校验「非空」：①若运维将某张共享维表（如 `sys_dict_data`）移出豁免列表，
+  强隔离开启后该表查询会被错误追加 `tenant_id` 过滤，而其读取路径与缓存键均按
+  「无租户过滤」实现——平台数据不可见、缓存键与查询口径分裂（R62 曾据此排除
+  DictDataService 缓存缺陷，其成立前提正是本漂移）；②列表中的拼写错误（如
+  `sys_dict_typ`）静默失效，不会匹配任何实际豁免判断，无人察觉。
+- **实现**：
+  - `validateConfiguration` 新增两项校验（仅 `enforce=true` 时生效，由 framework 模块
+    `TenantEnforcementValidator` 启动期调用，既有链路不变）：
+    ① 平台共享维表基线（`sys_tenant`/`sys_menu`/`sys_dict_type`/`sys_dict_data`/
+    `sys_config`/`sys_api_resource`，与默认列表一致）缺失任一即 `IllegalStateException`
+    fail-fast，错误信息含缺失表名与可操作修正建议（明确「确需行级隔离须先同步调整
+    查询与缓存键实现」）；② 列表中出现 `SqlTables` 目录外的表名仅 warn 告警不阻断
+    （目录外表名不影响既有查询，目录经反射扫描静态 `TableRef` 常量并缓存，随目录
+    演进自动同步）。
+  - 纯启动期守卫，无运行时行为变化、无前端改动、无 API 变更。
+- **测试**：`TenantEnforcementTest` 增 4 例：缺失共享维表 fail-fast（错误含表名）、
+  六表齐全通过、含拼写漂移条目仍通过（告警路径实测输出）、`enforce=false` 不校验。
+  后端 1230 → 1234 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：fail-fast 的六表基线与 `TenantProperties` 默认列表、既有错误提示文案保持
+  同源；若未来架构演进（如字典数据改为行级隔离），应同步修改 `REQUIRED_SHARED_TABLES`
+  与相应查询/缓存实现，本护栏正是为防「只改配置不改代码」的半截迁移而设。
+
 ### 浏览计数自增补租户装饰（CmsArticleService / DashboardTemplateService.incrementViewCount）
 
 - **背景**：全仓裸查询扫描（R65 起系统性复核）收官阶段发现两处同构缺陷——文章浏览
