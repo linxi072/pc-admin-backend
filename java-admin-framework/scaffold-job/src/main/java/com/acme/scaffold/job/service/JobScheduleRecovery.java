@@ -1,5 +1,6 @@
 package com.acme.scaffold.job.service;
 
+import com.acme.scaffold.common.tenant.TenantContext;
 import com.acme.scaffold.job.domain.JobIntervalUnit;
 import com.acme.scaffold.job.domain.JobNextFire;
 import com.acme.scaffold.job.domain.JobStatus;
@@ -59,6 +60,13 @@ public class JobScheduleRecovery implements ApplicationRunner {
             log.warn("Quartz Scheduler 不可用，跳过用户任务恢复注册（app.quartz.enabled=false？）");
             return;
         }
+        // 调度恢复是平台级操作：启动线程无租户作用域，enforce 开启时若不旁路会被收紧到
+        // 默认租户，其他租户任务将漏恢复（状态 RUNNING 却永远不再触发）。恢复动作均为
+        // 按主键的注册/回写，无租户越权面。
+        TenantContext.runWith(new TenantContext.TenantScope(0L, true, true), this::recoverAll);
+    }
+
+    private void recoverAll() {
         List<SysJob> jobs = SqlWriters.fetchList(dsl, SYS_JOB, SysJob.class, activeJobs());
         int registered = 0;
         int skipped = 0;

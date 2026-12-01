@@ -3079,6 +3079,39 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dv 定时任务域租户口径修复回归（JobService / JobScheduleRecovery / JobExecutor）
+
+**目标**：job 模块审计发现三处与 `TenantEnforcement` 交互的租户口径问题：
+①`JobService.buildCondition` 硬编码 `tenant_id=0`，强隔离下与 `withTenant` 自动条件叠加
+导致任务列表恒为空；②`JobScheduleRecovery` 启动恢复无作用域，enforce 下其他租户任务漏
+恢复（调度静默丢失）；③`JobExecutor` 无作用域，加载与执行链落到错误租户口径。分别以
+「口径下沉 withTenant」「平台级 bypass 恢复」「bypass 加载 + 任务租户执行」修复。
+
+**验收标准**：新增 3 例全过（分页条件不含硬编码 tenant_id、handler 执行期间租户上下文 =
+任务租户、恢复取数在 bypass 作用域）；既有 JobExecutorTest / JobScheduleRecoveryTest 无
+回归；后端累计 1178 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 查询口径 | buildCondition 不再硬编码 tenant_id=0，租户隔离由 SqlWriters.page/count 的 withTenant 统一施加 |
+| 恢复作用域 | 恢复整体在平台 bypass 作用域（TenantScope(0, true, true)）内跨租户取数，结束后上下文还原 |
+| 执行作用域 | 外层 bypass 加载 job 并复核 status；内层按 job.getTenantId() 建作用域执行 handler/recordResult/onJobSuccess |
+| 上下文卫生 | handler 执行期间 TenantContext = 任务租户，结束后还原为空，线程池复用无泄漏 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-job -am test -Dtest='JobServicePageConditionTest,JobExecutorTest,JobScheduleRecoveryTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 17, Failures: 0, Errors: 0
+mvn -o test          # 预期 1178 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：恢复/执行的平台 bypass 是跨租户运维链路的有意设计，业务写路径仍带任务自身租户
+作用域；分页回归用例中 `notDeleted` 静态桩为恒真条件，故仅断言不含硬编码 tenant_id，
+deleted 过滤由真实实现保证。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

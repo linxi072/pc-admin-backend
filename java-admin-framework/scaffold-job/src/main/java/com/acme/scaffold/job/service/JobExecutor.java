@@ -1,6 +1,7 @@
 package com.acme.scaffold.job.service;
 
 import com.acme.scaffold.common.text.TextUtils;
+import com.acme.scaffold.common.tenant.TenantContext;
 import com.acme.scaffold.job.domain.JobExecutionContext;
 import com.acme.scaffold.job.domain.JobHandler;
 import com.acme.scaffold.job.domain.JobNextFire;
@@ -64,19 +65,30 @@ public class JobExecutor implements JobInvoker {
             log.warn("定时任务触发但 jobId 为空，忽略");
             return;
         }
-        SysJob job = SqlWriters.fetchById(dsl, SYS_JOB, SysJob.class, jobId);
-        if (job == null) {
-            log.warn("定时任务触发但任务不存在或已删除：jobId={}", jobId);
-            return;
-        }
-        // 复核调度状态：「暂停」前已入队的下一次触发仍会到达，若不校验就会出现「暂停后仍跑一次」。
-        // 允许 RUNNING（常规调度）与 WAITING（依赖编排由上游成功事件即时触发的下游）两种执行态。
-        String status = job.getStatus();
-        if (!JobStatus.RUNNING.name().equals(status) && !JobStatus.WAITING.name().equals(status)) {
-            log.info("定时任务已非运行中/等待依赖，跳过本次触发：jobId={}, status={}", jobId, status);
-            return;
-        }
+        // Quartz 工作线程无租户作用域：任务加载须按主键跨租户（调度器为平台级执行器），
+        // 否则 enforce 开启时会收紧到默认租户、其他租户任务静默不执行。
+        TenantContext.runWith(new TenantContext.TenantScope(0L, true, true), () -> {
+            SysJob job = SqlWriters.fetchById(dsl, SYS_JOB, SysJob.class, jobId);
+            if (job == null) {
+                log.warn("定时任务触发但任务不存在或已删除：jobId={}", jobId);
+                return;
+            }
+            // 复核调度状态：「暂停」前已入队的下一次触发仍会到达，若不校验就会出现「暂停后仍跑一次」。
+            // 允许 RUNNING（常规调度）与 WAITING（依赖编排由上游成功事件即时触发的下游）两种执行态。
+            String status = job.getStatus();
+            if (!JobStatus.RUNNING.name().equals(status) && !JobStatus.WAITING.name().equals(status)) {
+                log.info("定时任务已非运行中/等待依赖，跳过本次触发：jobId={}, status={}", jobId, status);
+                return;
+            }
+            // 任务执行与统计回写按任务自身租户收紧（handler 数据访问、sys_job CAS 回写、
+            // sys_job_log 落库均落在任务所属租户），结束后恢复调用前作用域。
+            long tenantId = job.getTenantId() == null ? 0L : job.getTenantId();
+            TenantContext.runWith(new TenantContext.TenantScope(tenantId, false), () ->
+                    execute(job, jobId));
+        });
+    }
 
+    private void execute(SysJob job, Long jobId) {
         LocalDateTime fireTime = LocalDateTime.now();
         Instant fireInstant = Instant.now();
         long start = System.currentTimeMillis();

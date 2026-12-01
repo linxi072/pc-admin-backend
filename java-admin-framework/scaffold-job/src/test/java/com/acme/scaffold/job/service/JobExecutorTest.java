@@ -3,6 +3,7 @@ package com.acme.scaffold.job.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -174,6 +175,29 @@ class JobExecutorTest {
             assertTrue(binds.contains(1), "首次冲突尝试应带旧版本号");
             assertTrue(binds.contains(2), "重试须以最新版本号作为 CAS 条件");
         }
+    }
+
+    @Test
+    void handlerShouldRunUnderJobTenantScopeAndRestoreAfterwards() throws Exception {
+        SysJob job = baseJob("simple");
+        job.setIntervalValue(5);
+        job.setIntervalUnit("minutes");
+        job.setTenantId(7L);
+        job.setVersion(1);
+        when(registry.find("demo")).thenReturn(Optional.of(handler));
+        org.mockito.Mockito.doAnswer(inv -> {
+            // handler 执行期间应处于任务自身租户作用域（Quartz 线程本无作用域）
+            assertEquals(7L, com.acme.scaffold.common.tenant.TenantContext.current().tenantId());
+            return null;
+        }).when(handler).execute(any());
+
+        try (MockedStatic<SqlWriters> writers = mockStatic(SqlWriters.class)) {
+            stubCommon(writers, job);
+            executor.run(1L);
+        }
+
+        assertNull(com.acme.scaffold.common.tenant.TenantContext.current(),
+                "执行结束后不得残留租户作用域（线程池复用防串台）");
     }
 
     // ------------------------------------------------------------------

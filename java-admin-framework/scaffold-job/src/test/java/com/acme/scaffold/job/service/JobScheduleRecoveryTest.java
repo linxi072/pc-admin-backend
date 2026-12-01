@@ -229,4 +229,23 @@ class JobScheduleRecoveryTest {
         // RUNNING 任务恢复不改状态（SysJob 默认 status=PAUSED，未被显式赋值即保持默认）
         org.junit.jupiter.api.Assertions.assertNotEquals("RUNNING", patch.getValue().getStatus());
     }
+
+    @Test
+    void recoveryShouldRunInBypassScopeAndRestoreAfterwards() {
+        SysJob job = job(11L, "RUNNING", "ONE_TIME");
+        job.setOneTimeAt(LocalDateTime.now().minusMinutes(1));
+        // 捕获恢复扫描执行期间的作用域状态
+        writers.when(() -> SqlWriters.fetchList(any(DSLContext.class), eq(SqlTables.SYS_JOB),
+                eq(SysJob.class), any(Condition.class))).thenAnswer(inv -> {
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    com.acme.scaffold.common.tenant.TenantContext.isBypass(),
+                    "恢复扫描须在跨租户旁路作用域内（否则 enforce 下其他租户任务漏恢复）");
+            return List.of();
+        });
+
+        recovery.run(null);
+
+        assertNull(com.acme.scaffold.common.tenant.TenantContext.current(),
+                "恢复结束后不得残留租户作用域");
+    }
 }

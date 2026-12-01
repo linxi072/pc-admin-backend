@@ -399,9 +399,9 @@ public class JobService {
 
     private Condition buildCondition(JobQuery query) {
         var t = SYS_JOB;
-        Condition cond = DSL.and(
-                t.field("tenant_id", Long.class).eq(0L),
-                SqlWriters.notDeleted(t));
+        // 租户隔离由 SqlWriters.page/count 的 scopedSelect 自动施加（withTenant）；
+        // 此处不能硬编码 tenant_id=0，否则多租户下与自动条件叠加导致任务列表恒为空。
+        Condition cond = SqlWriters.notDeleted(t);
         if (notBlank(query.jobName())) {
             cond = DSL.and(cond, t.field("job_name", String.class)
                     .likeIgnoreCase("%" + query.jobName().trim() + "%"));

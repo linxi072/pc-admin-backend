@@ -4,6 +4,36 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 定时任务域租户口径修复：查询条件、恢复与执行三大作用域（JobService / JobScheduleRecovery / JobExecutor）
+
+- **背景**：job 模块审计发现三处与 `TenantEnforcement` 交互的租户口径问题：
+  ①`JobService.buildCondition` 硬编码 `tenant_id=0`——强隔离开启时与 `SqlWriters.page/count`
+  内部 `withTenant` 自动条件叠加为 `tenant_id=0 AND tenant_id=<当前租户>`，任何租户（含
+  平台侧）任务列表恒为空；②`JobScheduleRecovery` 启动恢复无租户作用域——enforce 开启时
+  `fetchList` 被自动收紧到默认租户，其他租户 RUNNING/WAITING 任务重启后漏恢复（调度
+  静默丢失）；③`JobExecutor` 同样无作用域——加载 job 受 enforce 收紧影响且执行链
+  （handler / recordResult / onJobSuccess 写库）落到错误租户口径。
+- **实现**：
+  - `buildCondition` 移除硬编码 `tenant_id=0`，仅保留 `notDeleted`；租户口径交由
+    `SqlWriters.page/count` 的 `withTenant` 统一施加。
+  - `JobScheduleRecovery.run` 整体包 `TenantContext.runWith(new TenantScope(0L, true, true),
+    this::recoverAll)`：恢复是平台级运维动作，以 bypass 作用域跨租户取数，结束后上下文还原。
+  - `JobExecutor.run` 重构为两段作用域：外层 bypass 加载 job 并复核 status；内层按任务
+    自身租户 `TenantScope(job.getTenantId(), false)` 执行 `execute`（handler 执行、
+    recordResult、onJobSuccess），执行期间 `TenantContext` 断言为任务租户、结束后还原。
+  - 无前端改动、无 API 变更（单租户默认行为不变；仅修复强隔离/多租户场景的查询与后台链路）。
+- **测试**：新增 3 例——`JobServicePageConditionTest`（捕获 page 的 Condition，断言查询
+  条件不含硬编码 `tenant_id`）、`JobExecutorTest.handlerShouldRunUnderJobTenantScopeAnd
+  RestoreAfterwards`（doAnswer 断言 handler 执行期间租户上下文 = 任务租户、结束后为空）、
+  `JobScheduleRecoveryTest.recoveryShouldRunInBypassScopeAndRestoreAfterwards`（断言恢复
+  取数在 bypass 作用域内执行、结束后上下文为空）。既有 JobExecutorTest 6 例、
+  JobScheduleRecoveryTest 10 例无回归。后端 1175 → 1178 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：恢复/执行走平台 bypass 是有意为之（跨租户运维链路），业务写路径仍带任务自身
+  租户作用域；`TenantScope` 结束即还原，线程池复用无泄漏。测试中 `mockStatic(SqlWriters)`
+  的 `notDeleted` 桩替换为恒真条件，故分页用例只断言「不含 tenant_id」，deleted 过滤由
+  真实实现保证。
+
 ### 任务扩展表生命周期同步：流转补行、兄弟回收与认领留痕（WorkflowService）
 
 - **背景**：workflow 模块审计发现 `wf_task_ext` 与引擎任务生命周期脱节的三处问题：
