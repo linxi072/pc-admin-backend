@@ -2,8 +2,9 @@ import { request } from './http'
 
 // Kafka 有序消费监控（GET/POST /api/kafka，权限 system:kafka:read / :manage）。
 // 契约来源：kafka/controller/KafkaMonitorController.java。
-// 消费容器未启用（acme.kafka.ordered-consumer.enabled=false）时 status.enabled=false，
-// 补偿操作返回 false——页面据此展示降级态而非报错。
+// 消费容器未启用（acme.kafka.ordered-consumer.enabled=false）时 status.enabled=false、
+// 运行态计数为 0——页面据此展示降级态而非报错；落库死信（sys_kafka_poison）不随重启
+// 清零，容器未启用/停止期间死信列表与补偿仍可用（存储直连）。
 
 // GET /api/kafka/consumer/status -> KafkaConsumerStatusView（容器运行态与累计指标）
 export const getConsumerStatus = () =>

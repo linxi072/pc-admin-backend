@@ -118,7 +118,8 @@
           />
         </div>
         <div class="hint">
-          未启用有序消费容器（acme.kafka.ordered-consumer.enabled=false）时全部计数为 0、死信为空——这是降级态而非故障。
+          未启用有序消费容器（acme.kafka.ordered-consumer.enabled=false）时运行态计数为 0——这是降级态而非故障；
+          落库死信（sys_kafka_poison）不随重启清零，容器未启用/停止期间仍可查看与补偿（待补偿数照实上报）。
           「重试」清除失败计数与版本表占位，允许上游重投后重新处理；「丢弃」视为已人工确认无需补偿（需 system:kafka:manage）。
           批量操作仅对勾选行生效（去重后单次上限 200 条，跨页勾选不保留）。
         </div>

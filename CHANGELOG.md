@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 死信监控补偿面与消费容器解耦（容器关闭时存储直连）
+
+- **背景**：R36 死信落库后遗留一个缺口——REST 查看/补偿仍绑死在消费容器 Bean 上：
+  `kafka.ordered-consumer.enabled=false`（运维排障时主动停用）或容器装配失败期间，
+  `sys_kafka_poison` 中的历史死信依然无法查看/补偿，「重启不丢」的运维价值打折。
+- **实现**：
+  - 死信存储 `PoisonMessageStore` 独立成 Bean（不受消费门禁控制，按 DSLContext 可用性
+    择优落库/内存），消费容器经端口注入同一实例（与监控面共享）。
+  - `KafkaMonitorService` 容器缺失时回退存储直连：死信列表展示历史存量、status 的
+    待补偿数（poisonPending）照实上报、单条/批量重试与丢弃经存储移除（容器不在场时
+    位点计数与版本表本就为空，移除留痕即完成补偿）；容器在场时优先走容器（连带清
+    内存计数），行为与此前一致。
+  - 运行态指标（handled/stale/提交失败/版本表）依赖容器内存态，缺失时归零
+    （`enabled=false` 标识降级态）——语义不变。
+  - 前端 `KafkaTab.vue` 降级态提示文案与 `kafkaMonitor.js` 注释同步更新。
+- **测试**：新增 `KafkaMonitorServiceStoreFallbackTest` 6 例（列表/状态回退存储、
+  单条补偿经存储移除、批量经存储逐条移除、双重缺失空快照、容器在场优先走容器快照
+  且不旁路存储）；`KafkaMonitorServiceBatchTest` 构造适配并保留原 6 例口径。
+  后端测试 1066 → 1072 例。
+- **验证**：前端 164 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：纯内存死信存储（无数据源环境）重启即清零，容器关闭期间回退路径看到的
+  是该实例存续期内的条目——落库存储才具备跨启停补偿能力；容器重启后其内存位点计数
+  为空，历史死信补偿走存储直连即可，无需等待容器就绪。
+
 ### Kafka 死信批量补偿与批量丢弃
 
 - **背景**：R36 死信落库后补全面仍为单条操作——死信存储封顶 500 条，存量库升级或业务

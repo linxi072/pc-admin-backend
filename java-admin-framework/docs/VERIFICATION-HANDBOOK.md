@@ -2608,6 +2608,33 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6df 死信监控补偿面与消费容器解耦回归（KafkaMonitorService 存储直连）
+
+**目标**：消费容器未启用/停止期间（enabled 门禁关闭或 Bean 缺失），落库死信仍可查看与
+补偿——R36「重启不丢」的完整闭环（此前查看/补偿绑死容器 Bean）。
+
+**验收标准**：2 个测试类 12 例全过；后端累计 1072 例、前端 164 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 列表回退 | 容器缺失时 listPoison 走存储 findAll（历史死信可见、按判定时间倒序、key 过滤生效）；双重缺失返回空页 |
+| 状态回退 | 容器缺失时 enabled=false、运行态计数归零，poisonPending 照实上报落库历史存量 |
+| 补偿直连 | 容器缺失时单条 retry/discard 经存储移除（内存计数本就为空，移除留痕即补偿）；已移除条目再补偿返回 false；批量经存储逐条移除 |
+| 容器优先 | 容器在场走容器快照与补偿（连带清内存计数），不旁路存储、不重复读 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-kafka -am test -Dtest='KafkaMonitorServiceStoreFallbackTest,KafkaMonitorServiceBatchTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 12, Failures: 0, Errors: 0
+mvn -o test          # 预期 1072 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：PoisonMessageStore 独立 Bean（不受门禁控制）与消费容器共享同一实例；纯内存
+存储（无数据源环境）重启清零，跨启停补偿能力仅落库存储具备。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

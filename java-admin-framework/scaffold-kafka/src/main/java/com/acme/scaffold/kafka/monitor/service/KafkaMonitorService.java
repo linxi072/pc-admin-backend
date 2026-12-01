@@ -3,6 +3,7 @@ package com.acme.scaffold.kafka.monitor.service;
 import com.acme.scaffold.common.api.domain.PageResult;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.kafka.consumer.service.OrderedKafkaConsumer;
+import com.acme.scaffold.kafka.consumer.service.PoisonMessageStore;
 import com.acme.scaffold.kafka.consumer.domain.model.PoisonMessage;
 import com.acme.scaffold.kafka.monitor.domain.KafkaConsumerStatusView;
 import com.acme.scaffold.kafka.monitor.domain.KafkaPoisonBatchResultView;
@@ -20,24 +21,28 @@ import org.springframework.stereotype.Service;
  * Kafka 有序消费运维服务：聚合 {@link OrderedKafkaConsumer} 的运行指标与死信存储，向 REST 层提供只读视图与补偿操作。
  *
  * <p>消费容器由 {@code kafka.ordered-consumer.enabled} 门禁控制，未启用时 {@link OrderedKafkaConsumer}
- * Bean 不注册。本服务通过 {@link ObjectProvider#getIfAvailable()} 惰性获取，缺失时所有只读接口返回「未启用」视图、
- * 补偿操作返回 false，避免对未装配环境产生硬依赖。</p>
+ * Bean 不注册。死信存储（{@link PoisonMessageStore}）为独立 Bean：落库实现下死信不随重启清零，
+ * 因此<b>容器未启用/停止期间，死信的查看与补偿回退到存储直连</b>——历史死信仍可查看（status 的
+ * {@code poisonPending} 照实上报）、可重试/丢弃（容器不在场时位点计数与版本表本就为空，移除留痕即
+ * 完成补偿）。运行态指标（handled/stale/提交失败等）依赖容器内存态，缺失时归零（{@code enabled=false}）。</p>
  */
 @Service
 @RequiredArgsConstructor
 public class KafkaMonitorService {
 
     private final ObjectProvider<OrderedKafkaConsumer> consumerProvider;
+    private final ObjectProvider<PoisonMessageStore> storeProvider;
 
     /**
      * 采集消费容器运行态与累计指标。
      *
-     * @return 状态视图；未启用消费容器时 {@code enabled=false} 且计数归零
+     * @return 状态视图；未启用消费容器时 {@code enabled=false} 且运行态计数归零，
+     *         待补偿数（poisonPending）在落库存储下照实上报历史存量
      */
     public KafkaConsumerStatusView status() {
         OrderedKafkaConsumer consumer = consumerProvider.getIfAvailable();
         if (consumer == null) {
-            return new KafkaConsumerStatusView(false, false, 0L, 0L, 0L, 0, 0L, 0);
+            return new KafkaConsumerStatusView(false, false, 0L, 0L, 0L, pendingFromStore(), 0L, 0);
         }
         return new KafkaConsumerStatusView(
                 true,
@@ -52,6 +57,7 @@ public class KafkaMonitorService {
 
     /**
      * 分页查询死信（毒消息）列表，支持按 message key 精确过滤。结果按判定时间倒序（最新在前）。
+     * 容器未启用时回退落库存储（历史死信仍可查看）。
      *
      * @param page      页码（从 1 开始）
      * @param size      每页大小
@@ -59,14 +65,11 @@ public class KafkaMonitorService {
      * @return 分页结果（总条数基于过滤后全集）
      */
     public PageResult<KafkaPoisonMessageView> listPoison(int page, int size, String keyFilter) {
-        OrderedKafkaConsumer consumer = consumerProvider.getIfAvailable();
-        List<KafkaPoisonMessageView> all = consumer == null
-                ? List.of()
-                : consumer.poisonEntries().stream()
-                        .filter(p -> keyFilter == null || keyFilter.isBlank() || keyFilter.equals(p.key()))
-                        .map(this::toView)
-                        .sorted(Comparator.comparingLong(KafkaPoisonMessageView::detectedAtEpochMillis).reversed())
-                        .toList();
+        List<KafkaPoisonMessageView> all = entries().stream()
+                .filter(p -> keyFilter == null || keyFilter.isBlank() || keyFilter.equals(p.key()))
+                .map(this::toView)
+                .sorted(Comparator.comparingLong(KafkaPoisonMessageView::detectedAtEpochMillis).reversed())
+                .toList();
 
         long total = all.size();
         int from = (int) Math.max(0L, (long) (page - 1) * size);
@@ -78,18 +81,25 @@ public class KafkaMonitorService {
 
     /**
      * 重试某条毒消息：清除其失败计数与版本表占位，允许上游重投后重新处理。
+     * 容器在场时经容器补偿（连带清内存计数）；容器未启用时直连存储移除
+     * （此时容器内存态本就为空，移除留痕即完成补偿）。
      *
      * @param id 毒消息标识（不可为空）
-     * @return 是否找到并清除（未启用消费容器或标识不存在返回 false）
+     * @return 是否找到并清除（标识不存在返回 false）
      */
     public boolean retry(String id) {
         requireNonBlankId(id);
         OrderedKafkaConsumer consumer = consumerProvider.getIfAvailable();
-        return consumer != null && consumer.retryPoison(id);
+        if (consumer != null) {
+            return consumer.retryPoison(id);
+        }
+        PoisonMessageStore store = storeProvider.getIfAvailable();
+        return store != null && store.remove(id) != null;
     }
 
     /**
      * 丢弃某条毒消息：从死信存储移除，视为已人工确认、无需再补偿。
+     * 容器未启用时直连存储移除。
      *
      * @param id 毒消息标识（不可为空）
      * @return 是否找到并移除
@@ -97,7 +107,27 @@ public class KafkaMonitorService {
     public boolean discard(String id) {
         requireNonBlankId(id);
         OrderedKafkaConsumer consumer = consumerProvider.getIfAvailable();
-        return consumer != null && consumer.discardPoison(id);
+        if (consumer != null) {
+            return consumer.discardPoison(id);
+        }
+        PoisonMessageStore store = storeProvider.getIfAvailable();
+        return store != null && store.remove(id) != null;
+    }
+
+    /** 当前死信条目：容器在场走容器快照，缺失时回退落库存储（历史死信）。 */
+    private List<PoisonMessage> entries() {
+        OrderedKafkaConsumer consumer = consumerProvider.getIfAvailable();
+        if (consumer != null) {
+            return consumer.poisonEntries();
+        }
+        PoisonMessageStore store = storeProvider.getIfAvailable();
+        return store == null ? List.of() : store.findAll();
+    }
+
+    /** 容器未启用时的待补偿数：落库存储的历史存量（存储未装配则为 0）。 */
+    private int pendingFromStore() {
+        PoisonMessageStore store = storeProvider.getIfAvailable();
+        return store == null ? 0 : store.size();
     }
 
     /**
@@ -108,7 +138,7 @@ public class KafkaMonitorService {
 
     /**
      * 批量重试毒消息：逐条 {@link #retry(String)}（去重后），清除各 ID 的失败计数与版本表占位。
-     * 不存在的 ID 静默跳过（批量幂等），消费容器未启用时全部计为未成功。
+     * 不存在的 ID 静默跳过（批量幂等），容器未启用时经存储直连补偿。
      *
      * @param ids 毒消息 ID 列表（显式勾选，非空、无空白项、去重后 ≤ {@value #MAX_BATCH_IDS} 条）
      * @return 请求数与实际成功数

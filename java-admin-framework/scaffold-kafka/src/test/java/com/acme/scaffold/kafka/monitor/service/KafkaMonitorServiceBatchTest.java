@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.kafka.consumer.service.OrderedKafkaConsumer;
+import com.acme.scaffold.kafka.consumer.service.PoisonMessageStore;
 import com.acme.scaffold.kafka.monitor.domain.KafkaPoisonBatchResultView;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,17 +24,19 @@ import org.springframework.beans.factory.ObjectProvider;
 class KafkaMonitorServiceBatchTest {
 
     @SuppressWarnings("unchecked")
-    private static KafkaMonitorService serviceWith(OrderedKafkaConsumer consumer) {
+    private static KafkaMonitorService serviceWith(OrderedKafkaConsumer consumer, PoisonMessageStore store) {
         ObjectProvider<OrderedKafkaConsumer> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(consumer);
-        return new KafkaMonitorService(provider);
+        ObjectProvider<PoisonMessageStore> storeProvider = mock(ObjectProvider.class);
+        when(storeProvider.getIfAvailable()).thenReturn(store);
+        return new KafkaMonitorService(provider, storeProvider);
     }
 
     @Test
     void retryBatchShouldDedupeAndCountSucceeded() {
         OrderedKafkaConsumer consumer = mock(OrderedKafkaConsumer.class);
         when(consumer.retryPoison("a")).thenReturn(true);
-        KafkaMonitorService service = serviceWith(consumer);
+        KafkaMonitorService service = serviceWith(consumer, null);
 
         KafkaPoisonBatchResultView result = service.retryBatch(new ArrayList<>(List.of("a", "b", "a")));
 
@@ -48,7 +51,7 @@ class KafkaMonitorServiceBatchTest {
         OrderedKafkaConsumer consumer = mock(OrderedKafkaConsumer.class);
         when(consumer.discardPoison("p-1")).thenReturn(true);
         when(consumer.discardPoison("p-2")).thenReturn(true);
-        KafkaMonitorService service = serviceWith(consumer);
+        KafkaMonitorService service = serviceWith(consumer, null);
 
         KafkaPoisonBatchResultView result = service.discardBatch(List.of("p-1", "p-2", "p-missing"));
 
@@ -59,7 +62,7 @@ class KafkaMonitorServiceBatchTest {
     @Test
     void blankIdShouldRejectWithoutTouchingConsumer() {
         OrderedKafkaConsumer consumer = mock(OrderedKafkaConsumer.class);
-        KafkaMonitorService service = serviceWith(consumer);
+        KafkaMonitorService service = serviceWith(consumer, null);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.retryBatch(List.of("a", " ")));
@@ -70,7 +73,7 @@ class KafkaMonitorServiceBatchTest {
 
     @Test
     void emptyOrNullListShouldReject() {
-        KafkaMonitorService service = serviceWith(mock(OrderedKafkaConsumer.class));
+        KafkaMonitorService service = serviceWith(mock(OrderedKafkaConsumer.class), null);
 
         assertThrows(BusinessException.class, () -> service.retryBatch(List.of()));
         assertThrows(BusinessException.class, () -> service.discardBatch(null));
@@ -78,7 +81,7 @@ class KafkaMonitorServiceBatchTest {
 
     @Test
     void overCapShouldRejectWithLimitHint() {
-        KafkaMonitorService service = serviceWith(mock(OrderedKafkaConsumer.class));
+        KafkaMonitorService service = serviceWith(mock(OrderedKafkaConsumer.class), null);
 
         List<String> tooMany = new ArrayList<>();
         for (int i = 0; i <= KafkaMonitorService.MAX_BATCH_IDS; i++) {
@@ -91,11 +94,18 @@ class KafkaMonitorServiceBatchTest {
                 "错误信息必须提示单次上限");
     }
 
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<PoisonMessageStore> storeProviderNull() {
+        ObjectProvider<PoisonMessageStore> storeProvider = mock(ObjectProvider.class);
+        when(storeProvider.getIfAvailable()).thenReturn(null);
+        return storeProvider;
+    }
+
     @Test
     void consumerAbsentShouldCountZeroSucceeded() {
         ObjectProvider<OrderedKafkaConsumer> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(null);
-        KafkaMonitorService service = new KafkaMonitorService(provider);
+        KafkaMonitorService service = new KafkaMonitorService(provider, storeProviderNull());
 
         KafkaPoisonBatchResultView result = service.retryBatch(List.of("a", "b"));
 
