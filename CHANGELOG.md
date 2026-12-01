@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 审计日志租户归属捕获侧定格（AuditAspect / AuditRecord / AuditLogService）
+
+- **背景**：裸查询审计收官后复核写路径归属发现——`AuditRecord` 不携带租户字段，
+  `AuditLogService.toEntity` 硬编码 `entity.setTenantId(0L)`；而审计落库在
+  `auditExecutor` 线程（无租户上下文）异步执行，且落库表 `sys_operation_log` 为租户
+  隔离表——强隔离开启后租户管理员的一切操作留痕全部归属平台租户，租户作用域读
+  （SqlWriters 自动装饰）看不到自己的审计记录，审计可追责性对租户侧失效。
+- **实现**：
+  - `AuditRecord` 新增 `tenantId` 字段与 fluent `tenant(Long)`：租户归属必须在捕获侧
+    （调用方线程）定格，异步落库线程无上下文无法回溯。
+  - `AuditAspect.build` 捕获口径与读路径无作用域语义一致：已设置 `TenantContext` 取
+    `requireTenantId()`；未设置但 `TenantEnforcement.isEnabled()` 时收紧到配置默认
+    租户（`currentTenantId()`）；隔离未开启且无作用域记 null（系统级操作）。
+  - `AuditLogService.toEntity` 改取 `record.getTenantId()`，null 回落 `0L` 平台租户，
+    与旧行为兼容（`build`/`toEntity` 改包级可见供测试，沿用先例模式）。
+- **测试**：新增 `AuditTenantAttributionTest` 5 例：捕获当前作用域、enforce 无作用域
+  回落默认租户、无上下文且隔离关闭记 null、toEntity 映射（42 与 null→0）、fluent
+  字段与 getter 列保留。后端 1234 → 1239 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：读路径无需改动——`sys_operation_log` 查询（query/keysetPage/
+  findByTraceId/recentActivities）均经 SqlWriters 自动装饰，归属修复后租户侧即可见；
+  `AuditLogExportTask.EXPORT_TENANT=0L` 仅用于脱敏策略解析（非行过滤），租户管理员
+  导出暂按平台脱敏策略处理，如需按租户精化属后续独立事项。
+
 ### platformTables 配置漂移启动期校验强化（TenantEnforcement.validateConfiguration）
 
 - **背景**：R62 复核中确认的配置漂移风险——`app.tenant.platform-tables` 是自由列表，

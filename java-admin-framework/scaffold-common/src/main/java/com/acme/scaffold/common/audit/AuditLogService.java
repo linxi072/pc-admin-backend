@@ -184,9 +184,16 @@ public class AuditLogService {
     }
 
     /** 将审计承载对象映射为持久化 DO（含摘要 JSON 合法性截断）。 */
-    private SysOperationLog toEntity(AuditRecord record) {
+    /**
+     * 审计记录 → 落库实体（包级可见供测试）。
+     *
+     * <p>租户归属取捕获侧定格的 {@code record.getTenantId()}——历史实现硬编码平台租户 0，
+     * 导致租户管理员的操作留痕全部归属平台租户（租户作用域查询看不到自己的审计）。
+     * 捕获侧无租户上下文的系统级操作（null）回落平台租户，与旧行为兼容。</p>
+     */
+    SysOperationLog toEntity(AuditRecord record) {
         SysOperationLog entity = new SysOperationLog();
-        entity.setTenantId(0L);
+        entity.setTenantId(record.getTenantId() == null ? 0L : record.getTenantId());
         entity.setModuleCode(record.getModuleCode());
         entity.setOperationType(record.getOperationType());
         entity.setOperationName(record.getOperationName());

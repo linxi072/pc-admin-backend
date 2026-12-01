@@ -2,6 +2,8 @@ package com.acme.scaffold.common.audit;
 
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.sensitive.SensitiveMasker;
+import com.acme.scaffold.common.tenant.TenantContext;
+import com.acme.scaffold.common.tenant.TenantEnforcement;
 import com.acme.scaffold.common.web.ClientIpResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -132,15 +134,29 @@ public class AuditAspect {
                 paramSummary, resultSummary, resultCode, success, duration);
     }
 
-    private AuditRecord build(String module, String type, String name, String ip, String traceId, String method,
-                              String path, String paramSummary, String resultSummary, String resultCode,
-                              boolean success, long duration) {
+    /**
+     * 组装审计记录（包级可见供测试）。
+     *
+     * <p><b>租户归属必须在捕获侧（调用方线程）定格</b>：审计落库在 auditExecutor 线程执行，
+     * 该线程无租户上下文——若不在此记录，落库实体只能硬编码平台租户，租户管理员的操作
+     * 留痕将被错误归属到平台租户（租户作用域查询看不到自己的审计）。捕获口径：已设置
+     * {@code TenantContext} 取当前作用域；未设置但 enforce 开启时收紧到配置默认租户
+     * （与读路径无作用域语义一致）；其余（隔离未开启且无作用域）记 null，落库回落平台租户。</p>
+     */
+    AuditRecord build(String module, String type, String name, String ip, String traceId, String method,
+                      String path, String paramSummary, String resultSummary, String resultCode,
+                      boolean success, long duration) {
         AuditRecord record = AuditRecord.of(module, type, name)
                 .request(method, path, paramSummary)
                 .result(resultSummary, resultCode, success)
                 .meta(ip, traceId, duration);
         securityContextFacade.getCurrentPrincipal()
                 .ifPresent(p -> record.operator(p.userId(), p.displayName()));
+        if (TenantContext.isSet()) {
+            record.tenant(TenantContext.requireTenantId());
+        } else if (TenantEnforcement.isEnabled()) {
+            record.tenant(TenantEnforcement.currentTenantId());
+        }
         return record;
     }
 

@@ -3553,6 +3553,46 @@ enforce=false）与新校验全部兼容。
 
 ---
 
+### 3.6ej 审计日志租户归属捕获侧定格回归（AuditAspect / AuditLogService）
+
+**背景**：审计落库表 `sys_operation_log` 为租户隔离表，但 `AuditRecord` 不携带租户
+字段，`AuditLogService.toEntity` 硬编码 `tenantId=0L`；落库又发生在 `auditExecutor`
+线程（无租户上下文），强隔离开启后租户管理员的操作留痕全部归属平台租户，租户作用域
+查询看不到自己的审计——审计可追责性对租户侧失效。
+
+**修复**：租户归属在捕获侧（调用方线程）定格——`AuditRecord` 新增 `tenantId` 字段
+与 fluent `tenant(Long)`；`AuditAspect.build` 按「`TenantContext.isSet()` 取当前
+作用域 → 未设置但 enforce 开启收紧到配置默认租户 → 其余记 null」三级口径捕获
+（与读路径无作用域语义一致）；`toEntity` 取 `record.getTenantId()`，null 回落
+`0L` 平台租户保持旧行为兼容。`build`/`toEntity` 改包级可见供测试（先例模式）。
+读路径（query/keysetPage/findByTraceId/recentActivities）均经 SqlWriters 自动装饰，
+归属修复后租户侧即可见，无需改动。
+
+**验收标准**：`AuditTenantAttributionTest` 5 例全过（捕获当前作用域、enforce 无
+作用域回落默认租户、无上下文且隔离关闭记 null、toEntity 映射 42/null→0、fluent
+字段与 getter 列保留）；后端累计 1239 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 捕获侧定格 | 调用方线程捕获租户归属，异步落库线程无上下文也能正确归属 |
+| 口径与读路径一致 | enforce 无作用域收紧默认租户；隔离关闭记 null 系统级操作 |
+| null 回落兼容 | toEntity 将 null 回落 0L 平台租户，与历史行为兼容 |
+| 读路径自动装饰 | sys_operation_log 查询经 SqlWriters 装饰，租户侧可见自己的留痕 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common -am test -Dtest='AuditTenantAttributionTest,AuditRetentionRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 8, Failures: 0, Errors: 0（AuditTenantAttributionTest 5 + AuditRetentionRulesTest 3）
+mvn -o test          # 预期 1239 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：归属口径为「写侧定格」，不涉及读侧放宽；`AuditLogExportTask` 的
+`EXPORT_TENANT=0L` 仅用于脱敏策略解析（非行过滤），租户管理员导出暂按平台脱敏
+策略处理，按租户精化属后续独立事项。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

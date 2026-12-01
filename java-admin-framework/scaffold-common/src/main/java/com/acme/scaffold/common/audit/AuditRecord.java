@@ -12,6 +12,8 @@ public class AuditRecord {
     private String operationName;
     private Long operatorId;
     private String operatorName;
+    /** 操作发生时的租户归属（捕获侧定格；null = 无租户上下文的系统级操作）。 */
+    private Long tenantId;
     private String requestMethod;
     private String requestPath;
     private String requestSummary;
@@ -34,6 +36,12 @@ public class AuditRecord {
     public AuditRecord operator(Long id, String name) {
         this.operatorId = id;
         this.operatorName = name;
+        return this;
+    }
+
+    /** 记录操作发生时的租户归属（异步落库线程无租户上下文，必须在捕获侧定格）。 */
+    public AuditRecord tenant(Long tenantId) {
+        this.tenantId = tenantId;
         return this;
     }
 
@@ -63,6 +71,7 @@ public class AuditRecord {
     public String getOperationName() { return operationName; }
     public Long getOperatorId() { return operatorId; }
     public String getOperatorName() { return operatorName; }
+    public Long getTenantId() { return tenantId; }
     public String getRequestMethod() { return requestMethod; }
     public String getRequestPath() { return requestPath; }
     public String getRequestSummary() { return requestSummary; }
