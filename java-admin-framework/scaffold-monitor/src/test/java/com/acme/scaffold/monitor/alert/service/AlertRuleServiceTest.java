@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.acme.scaffold.monitor.alert.AlertInboxEntry;
 import com.acme.scaffold.monitor.alert.AlertReceiverService;
+import com.acme.scaffold.monitor.domain.AlertRulePreviewView;
 import com.acme.scaffold.monitor.domain.AlertRuleUpdateRequest;
 import com.acme.scaffold.monitor.entity.AlertRule;
 import java.math.BigDecimal;
@@ -153,7 +154,106 @@ class AlertRuleServiceTest {
         verify(receiver, never()).ingestSynthetic(any());
     }
 
+    // ---------------- 试运行（dry-run 预览） ----------------
+
+    @Test
+    void previewShouldNotMutateStateOrFire() {
+        when(store.findById(RULE_ID)).thenReturn(rule(1));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+
+        AlertRulePreviewView v = service.previewEvaluate(RULE_ID, NOW);
+
+        assertEquals(true, v.breached());
+        assertEquals(0, v.currentConsecutive());
+        assertEquals(true, v.wouldFireNow());
+        assertEquals(0, service.trackedStateCount());
+        verify(receiver, never()).ingestSynthetic(any());
+        verify(dispatcher, never()).dispatch(any(), any(), any());
+    }
+
+    @Test
+    void previewShouldReflectAccumulatedState() {
+        when(store.findEnabled()).thenReturn(List.of(rule(2)));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+        service.evaluateTick(NOW);
+        when(store.findById(RULE_ID)).thenReturn(rule(2));
+
+        AlertRulePreviewView v = service.previewEvaluate(RULE_ID, NOW);
+
+        assertEquals(1, v.currentConsecutive());
+        assertEquals(false, v.currentlyFiring());
+        // 若此刻是真实评估周期且仍超阈：连续 1+1 >= 2，应触发
+        assertEquals(true, v.wouldFireNow());
+        assertEquals(1, service.trackedStateCount());
+    }
+
+    @Test
+    void previewShouldReportFiringAsAlreadyActive() {
+        when(store.findEnabled()).thenReturn(List.of(rule(1)));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+        service.evaluateTick(NOW);
+        when(store.findById(RULE_ID)).thenReturn(rule(1));
+
+        AlertRulePreviewView v = service.previewEvaluate(RULE_ID, NOW);
+
+        assertEquals(true, v.currentlyFiring());
+        assertEquals(false, v.wouldFireNow());
+        org.junit.jupiter.api.Assertions.assertNotNull(v.note());
+    }
+
+    @Test
+    void previewShouldReportDurationNotMetForNewWindow() {
+        when(store.findById(RULE_ID)).thenReturn(rule(1, 300));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+
+        AlertRulePreviewView v = service.previewEvaluate(RULE_ID, NOW);
+
+        assertEquals(true, v.breached());
+        assertEquals(false, v.wouldFireNow());
+        org.junit.jupiter.api.Assertions.assertTrue(v.note().contains("持续时长"));
+        assertEquals(0, service.trackedStateCount());
+    }
+
+    @Test
+    void previewShouldReportUnavailableMetric() {
+        when(store.findById(RULE_ID)).thenReturn(rule(1));
+        when(sampler.sample(any())).thenReturn(null);
+
+        AlertRulePreviewView v = service.previewEvaluate(RULE_ID, NOW);
+
+        assertEquals(false, v.breached());
+        assertEquals(false, v.wouldFireNow());
+        org.junit.jupiter.api.Assertions.assertNull(v.actualValue());
+        org.junit.jupiter.api.Assertions.assertTrue(v.note().contains("不可用"));
+    }
+
+    @Test
+    void previewShouldReportIllegalConfig() {
+        AlertRule bad = rule(1);
+        bad.setMetricKey("NOT_A_METRIC");
+        when(store.findById(RULE_ID)).thenReturn(bad);
+
+        AlertRulePreviewView v = service.previewEvaluate(RULE_ID, NOW);
+
+        assertEquals(false, v.breached());
+        assertEquals(false, v.wouldFireNow());
+        org.junit.jupiter.api.Assertions.assertTrue(v.note().contains("非法"));
+        verify(sampler, never()).sample(any());
+    }
+
+    @Test
+    void previewMissingRuleShouldFail() {
+        when(store.findById(RULE_ID)).thenReturn(null);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.acme.scaffold.common.exception.BusinessException.class,
+                () -> service.previewEvaluate(RULE_ID, NOW));
+    }
+
     private static AlertRule rule(int consecutiveCount) {
+        return rule(consecutiveCount, 0);
+    }
+
+    private static AlertRule rule(int consecutiveCount, int forDurationSec) {
         AlertRule r = new AlertRule();
         r.setId(RULE_ID);
         r.setRuleName("cpu-超阈");
@@ -162,7 +262,7 @@ class AlertRuleServiceTest {
         r.setThreshold(BigDecimal.valueOf(50));
         r.setSeverity("WARNING");
         r.setChannelType("INBOX");
-        r.setForDurationSec(0);
+        r.setForDurationSec(forDurationSec);
         r.setConsecutiveCount(consecutiveCount);
         r.setEnabled(true);
         return r;

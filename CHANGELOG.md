@@ -4,6 +4,27 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 告警规则试运行（dry-run 预览：单条规则即时采样判定）
+
+- **背景**：告警规则保存后无法在不产生真实副作用（入收件箱 / 出站 Webhook）的前提下
+  验证配置是否按预期工作——「立即评估」是真实评估（会计入连续次数、可触发告警），
+  运维调阈值只能靠观察下一轮周期结果，试错成本高。
+- **实现**：
+  - `AlertRuleService.previewEvaluate` 单条规则 dry-run：即时采样指标、按配置判定超阈，
+    返回 `AlertRulePreviewView`（采样值 / breached / 连续进度 / firing 状态 / wouldFireNow /
+    note）——不修改触发状态、不入箱、不出站通知；`wouldFireNow` 预测口径为
+    「若此刻是真实评估周期且仍超阈是否会触发」（连续门槛 + 持续时长 + 非 firing）。
+  - 新端点 `GET /api/monitoring/alert-rules/{id}/preview`（只读权限 `system:monitor:read`，
+    与监控数据同权；写操作不需要——dry-run 无副作用）。
+  - 前端告警规则 Tab 行内新增「试运行」按钮，弹窗展示判定结果与说明。
+- **测试**：`AlertRuleServiceTest` 新增 7 例（dry-run 不改状态不发通知、累计状态反映、
+  firing 中不重复触发、持续时长未达成说明、指标不可用、配置非法、规则不存在 400）。
+  前端 `alertRule.test.js` 补试运行端点同形断言。后端 1086 → 1093 例，前端 164 → 165 例。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：`wouldFireNow` 是预测值（以本次采样为基础 +1 次超阈推演），真实触发仍以
+  周期评估为准；持续时长口径与评估引擎一致——无状态时从本次起算（本次时长为 0），
+  有状态沿用首超时间。
+
 ### 告警规则评估状态机一致性（禁用/配置变更重置 BreachState）
 
 - **背景**：告警规则引擎按进程内 `BreachState`（firing / consecutive / firstBreachAt）

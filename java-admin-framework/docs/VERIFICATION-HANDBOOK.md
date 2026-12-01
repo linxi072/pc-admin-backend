@@ -2749,6 +2749,36 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dk 告警规则试运行回归（AlertRuleService previewEvaluate）
+
+**目标**：告警规则保存后无法在不产生真实副作用（入收件箱 / 出站 Webhook）的前提下
+验证配置是否按预期工作。补单条规则 dry-run 预览：即时采样判定，不改触发状态、
+不入箱、不发通知；前端规则行内「试运行」按钮展示结果。
+
+**验收标准**：1 个测试类新增 7 例全过（累计 13 例）；后端累计 1093 例、前端 165 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 无副作用 | preview 后 trackedStateCount 不变、ingestSynthetic/dispatch 零调用 |
+| 状态反映 | currentConsecutive/currentlyFiring 读取真实评估状态；firing 中 wouldFireNow=false 并附说明 |
+| 触发预测 | wouldFireNow = breached && (连续+1) >= 门槛 && 持续时长达成 && 非 firing；无状态且配置持续时长时从本次起算不达成 |
+| 容错 | 指标不可用（null）→ breached=false + note；配置非法 → 跳过采样 + note；规则不存在 → 400 |
+| API 同形 | 前端 alertRule.test.js 锁定 GET /{id}/preview 端点形状 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-monitor -am test -Dtest='AlertRuleServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 13, Failures: 0, Errors: 0
+mvn -o test          # 预期 1093 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：wouldFireNow 是预测值（以本次采样 +1 次超阈推演），真实触发以周期评估为准；
+dry-run 不消耗评估周期、不影响后续真实评估的连续计数。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

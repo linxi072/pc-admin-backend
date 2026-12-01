@@ -4,6 +4,7 @@ import com.acme.scaffold.common.api.Result;
 import com.acme.scaffold.common.audit.AuditOperation;
 import com.acme.scaffold.monitor.alert.service.AlertRuleService;
 import com.acme.scaffold.monitor.domain.AlertRuleCreateRequest;
+import com.acme.scaffold.monitor.domain.AlertRulePreviewView;
 import com.acme.scaffold.monitor.domain.AlertRuleUpdateRequest;
 import com.acme.scaffold.monitor.domain.AlertRuleView;
 import io.swagger.v3.oas.annotations.Operation;
@@ -90,5 +91,13 @@ public class AlertRuleController {
     @AuditOperation(module = "monitor", type = "QUERY", name = "手动评估告警规则")
     public Result<Integer> evaluate() {
         return Result.success(ruleService.evaluateTick(java.time.Instant.now()));
+    }
+
+    @Operation(summary = "单条规则试运行（dry-run：即时采样判定，不改状态/不入箱/不发通知）")
+    @GetMapping("/{id}/preview")
+    @PreAuthorize("hasAuthority('system:monitor:read')")
+    @AuditOperation(module = "monitor", type = "QUERY", name = "试运行告警规则")
+    public Result<AlertRulePreviewView> preview(@PathVariable Long id) {
+        return Result.success(ruleService.previewEvaluate(id, java.time.Instant.now()));
     }
 }

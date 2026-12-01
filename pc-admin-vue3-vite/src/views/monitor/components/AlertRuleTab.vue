@@ -49,9 +49,10 @@
               />
             </template>
           </el-table-column>
-          <el-table-column :label="'操作'" width="160" fixed="right">
+          <el-table-column :label="'操作'" width="210" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
+              <el-button link type="primary" :icon="View" @click="onPreview(row)">{{ '试运行' }}</el-button>
               <el-button link type="danger" :icon="Delete" @click="onDelete(row)">{{ '删除' }}</el-button>
             </template>
           </el-table-column>
@@ -59,7 +60,8 @@
 
         <div class="hint">
           规则默认不自动评估（需后端 <code>monitoring.alert.rule.enabled=true</code> 开启周期评估）。
-          亦可通过「立即评估」按钮手动触发一次。命中规则后合成告警入「告警收件箱」Tab，WEBHOOK 渠道额外出站转发。
+          亦可通过「立即评估」按钮手动触发一次。「试运行」为 dry-run：即时采样判定，不改触发状态、不入收件箱、不出站 Webhook。
+          命中规则后合成告警入「告警收件箱」Tab，WEBHOOK 渠道额外出站转发。
         </div>
       </el-card>
 
@@ -127,14 +129,15 @@
 
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Edit, Delete, Refresh, VideoPlay } from '@element-plus/icons-vue'
+import { Plus, Edit, Delete, Refresh, VideoPlay, View } from '@element-plus/icons-vue'
 import {
   listAlertRules,
   createAlertRule,
   updateAlertRule,
   deleteAlertRule,
   toggleAlertRule,
-  evaluateAlertRules
+  evaluateAlertRules,
+  previewAlertRule
 } from '@/api/alertRule'
 import { isForbidden } from './format'
 
@@ -335,6 +338,30 @@ async function onEvaluate() {
   try {
     const fired = await evaluateAlertRules()
     ElMessage.success(`评估完成，本次新触发 ${fired ?? 0} 条告警（已入收件箱）`)
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
+async function onPreview(row) {
+  try {
+    const v = await previewAlertRule(row.id)
+    const lines = [
+      `规则：${v.ruleName ?? row.ruleName}`,
+      `条件：${metricLabel(v.metricKey)} ${comparatorLabel(v.comparator)} ${v.threshold}`,
+      v.actualValue == null ? `采样值：不可用` : `采样值：${v.actualValue}`,
+      `判定：${v.breached ? '已超阈' : '未超阈'}`,
+      `连续进度：${v.currentConsecutive}/${v.consecutiveCount}${v.currentlyFiring ? '（当前 firing 中）' : ''}`,
+      `若此刻为真实评估周期：${v.wouldFireNow ? '会触发' : '不会触发'}`
+    ]
+    if (v.note) {
+      lines.push(`说明：${v.note}`)
+    }
+    ElMessageBox.alert(lines.join('\n'), '试运行结果（dry-run）', {
+      confirmButtonText: '知道了',
+      customStyle: { whiteSpace: 'pre-line' },
+      type: v.breached ? 'warning' : 'info'
+    })
   } catch (e) {
     // 拦截器已提示
   }

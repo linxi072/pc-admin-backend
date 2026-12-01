@@ -5,6 +5,7 @@ import com.acme.scaffold.monitor.alert.AlertInboxEntry;
 import com.acme.scaffold.monitor.alert.AlertReceiverService;
 import com.acme.scaffold.monitor.alert.rules.AlertRuleRules;
 import com.acme.scaffold.monitor.domain.AlertRuleCreateRequest;
+import com.acme.scaffold.monitor.domain.AlertRulePreviewView;
 import com.acme.scaffold.monitor.domain.AlertRuleUpdateRequest;
 import com.acme.scaffold.monitor.domain.AlertRuleView;
 import com.acme.scaffold.monitor.entity.AlertRule;
@@ -174,6 +175,64 @@ public class AlertRuleService {
             }
         }
         return fired;
+    }
+
+    /**
+     * 单条规则试运行（dry-run）：即时采样指标并按规则配置判定，返回预览结果。
+     *
+     * <p><b>只读</b>：不修改 {@link #breachState}、不入收件箱、不出站 Webhook——
+     * 供运维在保存配置后验证阈值/比较符/持续与连续门槛是否按预期工作。
+     * {@code wouldFireNow} 预测口径：若此刻是真实评估周期且仍超阈是否会触发，
+     * 即 {@code breached && (当前连续+1) >= 连续门槛 && 持续时长达成 && 未处于 firing}；
+     * 无状态（新规则/禁用过/刚改配置）且配置了持续时长时，持续时长视为从本次起算、
+     * 尚未达成（与评估引擎首超记账一致）。</p>
+     *
+     * @param id  规则 ID（不存在抛 400）
+     * @param now 试运行时刻（注入便于单测；生产传 {@code Instant.now()}）
+     */
+    public AlertRulePreviewView previewEvaluate(Long id, Instant now) {
+        AlertRule rule = store.findById(id);
+        if (rule == null) {
+            throw BusinessException.badRequest("告警规则不存在: " + id);
+        }
+        AlertRuleRules.MetricKey mk = AlertRuleRules.parseMetricKey(rule.getMetricKey());
+        AlertRuleRules.Comparator cmp = AlertRuleRules.parseComparator(rule.getComparator());
+        int forDur = rule.getForDurationSec() == null ? 0 : rule.getForDurationSec();
+        int need = rule.getConsecutiveCount() == null ? 1 : rule.getConsecutiveCount();
+
+        if (mk == null || cmp == null) {
+            return new AlertRulePreviewView(String.valueOf(rule.getId()), rule.getRuleName(),
+                    rule.getMetricKey(), rule.getComparator(), rule.getThreshold(), null,
+                    false, forDur, need, 0, false, false,
+                    "指标类型或比较符非法（规则配置错误），评估引擎会跳过该规则");
+        }
+        BigDecimal actual = sampler.sample(mk);
+        if (actual == null) {
+            return new AlertRulePreviewView(String.valueOf(rule.getId()), rule.getRuleName(),
+                    rule.getMetricKey(), rule.getComparator(), rule.getThreshold(), null,
+                    false, forDur, need, 0, false, false,
+                    "指标当前不可用（采集失败或容器不支持），无法判定");
+        }
+        boolean breached = AlertRuleRules.compare(actual, cmp, rule.getThreshold());
+        BreachState st = breachState.get(id);
+        int currentConsecutive = st == null ? 0 : st.consecutive;
+        boolean currentlyFiring = st != null && st.firing;
+        // 持续时长：有状态沿用首超时间，无状态从本次起算（本次时长为 0）
+        long durSec = st == null || st.firstBreachAt == null
+                ? 0L : Duration.between(st.firstBreachAt, now).getSeconds();
+        boolean durOk = forDur <= 0 || durSec >= forDur;
+        boolean wouldFireNow = breached && (currentConsecutive + 1) >= need && durOk && !currentlyFiring;
+        String note = null;
+        if (breached && !durOk) {
+            note = st == null
+                    ? "已超阈但持续时长（" + forDur + "s）尚未达成：新窗口从本次起算"
+                    : "已超阈但持续时长（" + forDur + "s）尚未达成：已持续 " + durSec + "s";
+        } else if (breached && !wouldFireNow && currentlyFiring) {
+            note = "已处于 firing 状态：持续超阈期间不会重复触发，恢复后再次超阈才会重新告警";
+        }
+        return new AlertRulePreviewView(String.valueOf(rule.getId()), rule.getRuleName(),
+                rule.getMetricKey(), rule.getComparator(), rule.getThreshold(), actual,
+                breached, forDur, need, currentConsecutive, currentlyFiring, wouldFireNow, note);
     }
 
     // ---------------- 映射 ----------------

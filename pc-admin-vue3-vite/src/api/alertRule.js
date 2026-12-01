@@ -32,3 +32,7 @@ export const toggleAlertRule = (id, enabled) =>
 // POST /api/monitoring/alert-rules/evaluate -> Integer（本次新触发条数）
 export const evaluateAlertRules = () =>
   request({ method: 'POST', url: '/api/monitoring/alert-rules/evaluate' })
+
+// GET /api/monitoring/alert-rules/{id}/preview -> AlertRulePreviewView（dry-run：不改状态/不入箱）
+export const previewAlertRule = (id) =>
+  request({ method: 'GET', url: `/api/monitoring/alert-rules/${id}/preview` })

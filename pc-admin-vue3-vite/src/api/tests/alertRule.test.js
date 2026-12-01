@@ -8,10 +8,10 @@ vi.mock('../http', () => ({ request, requestRaw }))
 
 import {
   listAlertRules, getAlertRule, createAlertRule, updateAlertRule,
-  deleteAlertRule, toggleAlertRule, evaluateAlertRules
+  deleteAlertRule, toggleAlertRule, evaluateAlertRules, previewAlertRule
 } from '../alertRule.js'
 
-// 锁定告警规则 API 全 7 个端点同形（CRUD / 启停 / 立即评估）。
+// 锁定告警规则 API 全 8 个端点同形（CRUD / 启停 / 立即评估 / 试运行）。
 // URL 断言与实现保持一致；契约扫描器已排除 src/api/tests/ 夹具目录。
 
 describe('告警规则 API 契约', () => {
@@ -44,6 +44,14 @@ describe('告警规则 API 契约', () => {
     })
     evaluateAlertRules()
     expect(request).toHaveBeenCalledWith({ method: 'POST', url: '/api/monitoring/alert-rules/evaluate' })
+  })
+
+  it('试运行端点同形（dry-run 只读）', () => {
+    previewAlertRule('r-1')
+    expect(request).toHaveBeenCalledWith({
+      method: 'GET',
+      url: `/api/monitoring/alert-rules/r-1/preview`
+    })
   })
 
   it('不使用 blob 通道，全部走统一 request', () => {
