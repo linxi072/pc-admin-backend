@@ -26,10 +26,11 @@ import org.junit.jupiter.api.Test;
  */
 class AssigneeResolverTest {
 
-    /** 按库表路由的 Fake 数据源：roleIds 角色码→角色ID；usersByRole/usersByOrg 多对多成员；primaryOrg 发起人主部门；existingOrgs 存在的部门ID。 */
+    /** 按库表路由的 Fake 数据源：roleIds 角色码→角色ID；usersByRole/usersByOrg 多对多成员；primaryOrg 发起人主部门；existingOrgs 存在的部门ID；deletedUsers 已删除用户ID。 */
     private static AssigneeResolver resolver(Map<String, Long> roleIds,
             Map<Long, List<Long>> usersByRole, Map<Long, List<Long>> usersByOrg,
-            Map<Long, Long> primaryOrg, java.util.Set<Long> existingOrgs) {
+            Map<Long, Long> primaryOrg, java.util.Set<Long> existingOrgs,
+            java.util.Set<Long> deletedUsers) {
         DynamicMapper mapper = mock(DynamicMapper.class);
         when(mapper.select(any(DynamicStatement.class))).thenAnswer(inv -> {
             DynamicStatement statement = inv.getArgument(0);
@@ -46,6 +47,20 @@ class AssigneeResolverTest {
             if (sql.contains("from sys_user_org")) {
                 return rows(usersByOrg.get(((Number) binds.get(0)).longValue()), "user_id");
             }
+            if (sql.contains("from sys_user")) {
+                // USER 分支有效性过滤查询：WHERE id IN (...) AND deleted = 0
+                // binds 末位是 deleted=0，跳过；返回请求 ID 中未删除的用户
+                java.util.Set<Long> requested = new java.util.LinkedHashSet<>();
+                for (Object b : binds) {
+                    if (b instanceof Number n && n.longValue() != 0L) {
+                        requested.add(n.longValue());
+                    }
+                }
+                return requested.stream()
+                        .filter(id -> !deletedUsers.contains(id))
+                        .map(id -> Map.<String, Object>of("id", id))
+                        .toList();
+            }
             if (sql.contains("from sys_role")) {
                 Long roleId = roleIds.get(String.valueOf(binds.get(0)));
                 return roleId == null ? List.of() : List.of(Map.of("id", roleId));
@@ -61,8 +76,15 @@ class AssigneeResolverTest {
 
     private static AssigneeResolver resolver(Map<String, Long> roleIds,
             Map<Long, List<Long>> usersByRole, Map<Long, List<Long>> usersByOrg,
+            Map<Long, Long> primaryOrg, java.util.Set<Long> existingOrgs) {
+        return resolver(roleIds, usersByRole, usersByOrg, primaryOrg, existingOrgs, java.util.Set.of());
+    }
+
+    private static AssigneeResolver resolver(Map<String, Long> roleIds,
+            Map<Long, List<Long>> usersByRole, Map<Long, List<Long>> usersByOrg,
             Map<Long, Long> primaryOrg) {
-        return resolver(roleIds, usersByRole, usersByOrg, primaryOrg, java.util.Set.of());
+        return resolver(roleIds, usersByRole, usersByOrg, primaryOrg, java.util.Set.of(),
+                java.util.Set.of());
     }
 
     private static List<Map<String, Object>> rows(List<Long> ids, String key) {
@@ -87,6 +109,24 @@ class AssigneeResolverTest {
         assertEquals(List.of(101L, 102L, 103L), resolver.resolve(node("USER", " 101 , 102 ,103 "), 7L, null));
         assertEquals(List.of(101L, 103L), resolver.resolve(node("USER", "101,,103"), 7L, null),
                 "空片段跳过，不产生 0/垃圾 ID");
+    }
+
+    @Test
+    void userTypeShouldFilterDeletedUsersKeepingExpressionOrder() {
+        // 已删除用户（如 102）不得成为审批受让人，且有效用户保持表达式顺序
+        AssigneeResolver resolver = resolver(Map.of(), Map.of(), Map.of(), NO_PRIMARY_ORG,
+                java.util.Set.of(), java.util.Set.of(102L));
+        assertEquals(List.of(101L, 103L), resolver.resolve(node("USER", "101,102,103"), 7L, null));
+        assertEquals(List.of(103L, 101L), resolver.resolve(node("USER", "103,102,101"), 7L, null),
+                "过滤后仍按表达式顺序输出");
+    }
+
+    @Test
+    void userTypeAllDeletedShouldYieldEmptyListForStartGuard() {
+        // 全部受让人已删除 → 空列表交由发起入口「受让人为空」拦截，而非指派已注销账号
+        AssigneeResolver resolver = resolver(Map.of(), Map.of(), Map.of(), NO_PRIMARY_ORG,
+                java.util.Set.of(), java.util.Set.of(201L, 202L));
+        assertEquals(List.of(), resolver.resolve(node("USER", "201,202"), 7L, null));
     }
 
     @Test

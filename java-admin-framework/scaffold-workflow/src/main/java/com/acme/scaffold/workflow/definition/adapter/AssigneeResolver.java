@@ -6,15 +6,18 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.workflow.definition.dto.design.WorkflowNodeView;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
  * 审批节点受让人解析：支持按人员(USER)、角色(ROLE)、部门(ORG)、发起人(INITIATOR)、发起人主管(INITIATOR_MANAGER)解析。
- * 基于多对多关联表（sys_user_role / sys_user_org）解析，支持用户多角色、多部门归属。
+ * 基于多对多关联表（sys_user_role / sys_user_org）解析，支持用户多角色、多部门归属；
+ * 各分支统一过滤已删除用户（deleted=0），避免已注销账号成为审批受让人。
  */
 @Component
 @RequiredArgsConstructor
@@ -111,6 +114,12 @@ public class AssigneeResolver {
         return node.name() != null ? node.name() : (node.id() == null ? "(未命名)" : node.id());
     }
 
+    /**
+     * 解析 USER 受让人（逗号分隔用户ID），并过滤已删除用户——与 ROLE/ORG 分支的
+     * {@link #activeUserIds()} 口径一致：已注销账号被指派为审批人会造成无人办理的死任务。
+     * 过滤后按表达式顺序保留有效用户；全部失效时返回空列表，由发起入口的
+     * 「受让人为空」拦截兜底。
+     */
     private List<Long> resolveByUserIds(String expr) {
         List<Long> ids = new ArrayList<>();
         if (expr.isBlank()) {
@@ -122,7 +131,16 @@ public class AssigneeResolver {
                 ids.add(Long.parseLong(t));
             }
         }
-        return ids;
+        if (ids.isEmpty()) {
+            return ids;
+        }
+        Set<Long> active = new HashSet<>(dsl.select(USER.field("id", Long.class))
+                .from(USER.table())
+                .where(com.acme.scaffold.mybatis.dsl.DSL.and(
+                        USER.field("id", Long.class).in(ids),
+                        USER.field("deleted", Integer.class).eq(0)))
+                .fetch().map(r -> r.get(0, Long.class)));
+        return ids.stream().filter(active::contains).toList();
     }
 
     private List<Long> resolveByRole(String roleCode) {

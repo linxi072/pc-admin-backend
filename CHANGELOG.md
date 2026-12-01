@@ -4,6 +4,26 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 审批受让人 USER 分支过滤已删除用户（AssigneeResolver）
+
+- **背景**：workflow 模块审计发现受让人解析口径漂移——ROLE / ORG / INITIATOR_MANAGER
+  分支经 `activeUserIds()`（`deleted=0`）过滤已注销账号，但 USER 分支（逗号分隔用户ID）
+  直接解析表达式入库，不查 `sys_user`：设计里引用的用户事后被删除，发起/流转时仍会把
+  已注销账号指派为审批人，任务进入无人办理的死状态（待办不可见、审批停滞）。
+- **实现**：
+  - `resolveByUserIds` 解析后按 `id IN (...) AND deleted = 0` 查 `sys_user` 过滤，输出保持
+    表达式顺序（确定性行为）；全部失效返回空列表，交由发起入口既有的「受让人为空」拦截
+    兜底（发起失败提示），而非指派已注销账号。
+  - 类注释同步「各分支统一过滤已删除用户」。无前端改动、无 API 变更（合法配置行为不变，
+    仅不再把已删用户写入受让人）。
+- **测试**：`AssigneeResolverTest` 补 2 例（部分已删过滤且保持表达式顺序、全部已删返回
+  空列表交由发起守卫）；测试桩 Fake 增加 `sys_user` 有效性查询路由。后端 1167 → 1169 例，
+  前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：会签（ALL）节点部分受让人被过滤后参与会签人数随之减少（删除用户本就不应
+  参与审批）；发布期 `validateConfig` 对 USER 仍只做格式校验——引用的用户事后被删除是
+  运行时状态，无法在发布时保证，运行时过滤是唯一可靠防线。
+
 ### 流程发起双重幂等守卫：同业务单据不再产生并行实例（WorkflowService）
 
 - **背景**：workflow 模块审计发现流程发起无幂等——`start` 无 `@Idempotent`、

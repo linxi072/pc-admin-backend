@@ -3020,6 +3020,35 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dt 审批受让人 USER 分支过滤已删除用户回归（AssigneeResolver）
+
+**目标**：workflow 模块审计发现受让人解析口径漂移——ROLE/ORG/INITIATOR_MANAGER 分支
+已用 `activeUserIds()`（deleted=0）过滤，但 USER 分支直接解析逗号分隔 ID 入库，已注销
+账号仍被指派为审批人，产生无人办理的死任务。USER 分支补齐同一过滤口径。
+
+**验收标准**：`AssigneeResolverTest` 25 例（含新增 2 例）全过；后端累计 1169 例、
+前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 口径统一 | USER 分支按 `id IN (...) AND deleted = 0` 查 sys_user 过滤，与 ROLE/ORG/INITIATOR_MANAGER 一致 |
+| 顺序确定 | 过滤后按表达式顺序输出（如 "103,102,101" 且 102 已删 → [103, 101]） |
+| 全部失效 | 返回空列表交由发起入口「受让人为空」拦截兜底，不指派已注销账号 |
+| 兼容性 | 合法配置（未删用户）行为不变；发布期 USER 仅做格式校验不变 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest=AssigneeResolverTest -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 25, Failures: 0, Errors: 0
+mvn -o test          # 预期 1169 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：会签（ALL）节点部分受让人被过滤后参与会签人数随之减少；用户被删除是运行时
+状态，发布期校验无法保证，运行时过滤是唯一可靠防线。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
