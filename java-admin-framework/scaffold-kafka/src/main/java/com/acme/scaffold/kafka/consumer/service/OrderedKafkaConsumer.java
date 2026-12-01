@@ -6,6 +6,8 @@ import com.acme.scaffold.kafka.consumer.domain.model.PoisonMessage;
 import com.acme.scaffold.kafka.consumer.domain.repository.RecordSource;
 import com.acme.scaffold.kafka.support.OrderingRules;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -26,7 +28,8 @@ import org.springframework.context.SmartLifecycle;
  *   <li><b>分区内串行</b>：单个 worker 线程顺序处理 poll 批内记录——Kafka 单 poll 返回的
  *       同一分区记录按 offset 升序，顺序处理即保证分区内 FIFO；跨分区记录互不相干，
  *       无需全局排序（同 key 必落同一分区，天然归同一实例处理）；</li>
- *   <li><b>版本去重</b>：以 {@code key -> 已处理最大版本} 内存表执行
+ *   <li><b>版本去重</b>：以 {@code key -> 已处理最大版本} 有界内存表（LRU，见
+ *       {@link #MAX_VERSION_TABLE_ENTRIES}）执行
  *       {@link OrderingRules#shouldProcess}——乱序迟到的旧版本/重复投递直接丢弃，
  *       仅严格更新的版本进入业务处理器（针对「数据频繁更新」的乱序兜底）；</li>
  *   <li><b>手动提交</b>：整批处理完毕才 {@link RecordSource#commitSync()}——
@@ -54,8 +57,31 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     private final OrderedRecordHandler recordHandler;
     private final KafkaOrderedConsumerProperties properties;
 
-    /** key -> 已处理的最大业务版本（仅记录有版本号的消息；无版本 key 不占位） */
-    private final Map<String, Long> processedVersions = new ConcurrentHashMap<>();
+    /**
+     * 版本去重表容量上限：超出后按 LRU 逐出最久未访问的 key——
+     * 高基数 key（如按数据 ID 分片的海量写场景）下无界版本表会随时间撑爆堆内存
+     * （R35 已封顶死信存储与位点计数表，本表是最后一个无界结构）。
+     *
+     * <p>逐出语义与既有「重启清零」恢复模型一致：被逐出的 key 回到「首次见到一律处理」
+     * 状态，此后该 key 的旧版本记录可能被再处理一次（at-least-once + 业务幂等兜底）；
+     * 热点 key（频繁更新）因访问刷新近过期时间而天然留存，逐出只会命中冷 key——
+     * 冷 key 恰恰是旧版本乱序重投概率最低的 key。</p>
+     */
+    public static final int MAX_VERSION_TABLE_ENTRIES = 50_000;
+
+    /**
+     * key -> 已处理的最大业务版本（仅记录有版本号的消息；无版本 key 不占位）。
+     * 有界（LRU，容量 {@link #MAX_VERSION_TABLE_ENTRIES}）：读操作刷新访问序，
+     * 插入溢出时逐出最久未访问条目；单方法级同步（synchronizedMap）足够——
+     * 消费主循环单线程写，REST 监控只读 size。
+     */
+    private final Map<String, Long> processedVersions = Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > MAX_VERSION_TABLE_ENTRIES;
+                }
+            });
 
     /**
      * 单条记录的最大投递次数。
@@ -353,7 +379,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
         return commitFailureCount.sum();
     }
 
-    /** @return 版本表当前条目数（按 key 维度） */
+    /** @return 版本表当前条目数（按 key 维度，有界，见 {@link #MAX_VERSION_TABLE_ENTRIES}） */
     public int processedVersionTableSize() {
         return processedVersions.size();
     }

@@ -4,6 +4,30 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 有序消费版本去重表补齐 LRU 有界性
+
+- **背景**：内存有界性审计复查发现 R35 漏项——`OrderedKafkaConsumer` 的版本去重表
+  `processedVersions`（key -> 已处理最大业务版本）仍为无界 `ConcurrentHashMap`：
+  按业务 key 记账且只增不减，高基数 key 场景（如按数据 ID 分片的海量写）长运行实例
+  随 key 基数持续增长，可撑爆堆内存（R35 已封顶死信存储与位点计数表，本表是最后一个
+  无界结构）。
+- **实现**：版本表改用访问序 `LinkedHashMap` + `Collections.synchronizedMap` 封装，
+  容量封顶 `MAX_VERSION_TABLE_ENTRIES=50_000`，插入溢出时按 LRU 逐出最久未访问 key；
+  读操作（dispatch 的版本比对）刷新访问序，热点 key（频繁更新）天然留存，逐出只命中
+  冷 key。逐出语义与既有「重启清零」恢复模型一致：被逐出 key 回到「首次见到一律处理」
+  状态，此后旧版本可能被再处理一次（at-least-once + 业务幂等兜底）；冷 key 恰是旧版本
+  乱序重投概率最低的 key。单方法级同步足够——消费主循环单线程写，REST 监控只读 size。
+- **测试**：新增 `OrderedKafkaConsumerVersionTableTest` 共 4 例：满仓封顶（洪灌
+  50_025 个 key 后表大小恰为 50_000、处理计数不受影响）、逐出 key 回落「首次见到一律
+  处理」（旧版本被再处理且不计丢弃）、留存 key 去重语义不变（访问序最新者不被逐出）、
+  热点 key 经访问刷新在二次冷洪灌后留存（LRU 生效）。后端测试 1056 → 1060 例。
+- **验证**：前端 161 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：逐出是「渐进式重启」——被逐出 key 的旧版本可能被重复处理，依赖业务处理器
+  幂等（与重启清零场景同一兜底假设，无新增正确性要求）；容量上限对内存的约束约为
+  数 MB 量级（50_000 条 key->Long）；`retryPoison` 清版本表占位、
+  `processedVersionTableSize()` 监控指标行为不变。
+
 ### 有序消费毒消息死信存储持久化（sys_kafka_poison）
 
 - **背景**：R35 收官时注明的演进方向——死信存储（poisonStore）为进程内存态，容器重启

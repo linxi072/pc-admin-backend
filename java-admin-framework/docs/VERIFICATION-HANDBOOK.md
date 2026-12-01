@@ -2552,6 +2552,35 @@ orderedKafkaConsumer Bean 新增 `ObjectProvider<DSLContext>` 参数，手工 ne
 
 ---
 
+### 3.6dd 版本去重表 LRU 有界性回归（OrderedKafkaConsumer）
+
+**目标**：`OrderedKafkaConsumer` 版本去重表（processedVersions，key -> 已处理最大版本）
+的 LRU 容量封顶与逐出语义回归。内存有界性审计补漏（R35 §3.6db 封顶死信存储与位点计数表
+后，本表是最后一个无界结构）。
+
+**验收标准**：1 个测试类 4 例全过；后端累计 1060 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 容量封顶 | MAX_VERSION_TABLE_ENTRIES=50_000：洪灌 50_025 个 key 后表大小恰为 50_000（LRU 逐出最久未访问），处理计数不受逐出影响 |
+| 逐出回落 | 被逐出 key 的旧版本按「首次见到该 key 一律处理」再处理（与重启清零恢复模型一致），不计 stale 丢弃 |
+| 留存去重 | 访问序最新（最后插入/访问）的 key 不被逐出，旧版本/重复投递仍被版本表挡下（staleCount 推进） |
+| 热点留存 | dispatch 的版本比对 get+put 刷新访问序：热点 key 经二次冷洪灌后仍留存，重复投递被挡下（LRU 生效） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-kafka -am test -Dtest='OrderedKafkaConsumerVersionTableTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1060 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：逐出是「渐进式重启」——被逐出 key 的旧版本可能被重复处理，依赖业务处理器幂等
+（与重启清零场景同一兜底假设，无新增正确性要求）；冷 key 恰是旧版本乱序重投概率最低的
+key。容量上限内存占用约数 MB 量级（50_000 条 key->Long）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
