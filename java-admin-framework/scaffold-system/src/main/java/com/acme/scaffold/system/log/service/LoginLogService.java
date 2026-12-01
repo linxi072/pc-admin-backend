@@ -150,10 +150,14 @@ public class LoginLogService {
         return out;
     }
 
-    /** 统一筛选条件构造：时间区间默认收敛到最近 7 天，防止全表扫描。 */
-    private Condition buildCondition(String username, String result, String loginType,
-                                     String failureCode, String ipAddress, String keyword,
-                                     LocalDateTime startTime, LocalDateTime endTime) {
+    /**
+     * 统一筛选条件构造：时间区间默认收敛到最近 7 天防止全表扫描；租户口径经 withTenant
+     * 统一施加——page（KeysetPager 直连）/ summary（裸 DSL 聚合）/ listForExport（裸
+     * selectFrom）三条读路径都不经 SqlWriters 的自动隔离，必须由条件自带租户过滤。
+     */
+    static Condition buildCondition(String username, String result, String loginType,
+                                    String failureCode, String ipAddress, String keyword,
+                                    LocalDateTime startTime, LocalDateTime endTime) {
         LocalDateTime end = endTime == null ? LocalDateTime.now() : endTime;
         LocalDateTime begin = startTime == null ? end.minusDays(7) : startTime;
         if (begin.isAfter(end)) {
@@ -165,7 +169,7 @@ public class LoginLogService {
                 SqlTables.SYS_LOGIN_LOG.field("occurred_at", java.time.LocalDateTime.class).le(end)));
         if (username != null && !username.isBlank()) {
             conds.add(SqlTables.SYS_LOGIN_LOG.field("username", String.class)
-                    .like("%" + username.trim() + "%"));
+                    .like("%" + escapeLike(username) + "%", '\\'));
         }
         if (result != null && !result.isBlank()) {
             conds.add(SqlTables.SYS_LOGIN_LOG.field("result", String.class).eq(result.trim()));
@@ -179,17 +183,22 @@ public class LoginLogService {
         }
         if (ipAddress != null && !ipAddress.isBlank()) {
             conds.add(SqlTables.SYS_LOGIN_LOG.field("ip_address", String.class)
-                    .like("%" + ipAddress.trim() + "%"));
+                    .like("%" + escapeLike(ipAddress) + "%", '\\'));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = "%" + escapeLike(keyword) + "%";
             conds.add(DSL.or(
-                    SqlTables.SYS_LOGIN_LOG.field("username", String.class).like(kw),
-                    SqlTables.SYS_LOGIN_LOG.field("ip_address", String.class).like(kw),
-                    SqlTables.SYS_LOGIN_LOG.field("failure_code", String.class).like(kw),
-                    SqlTables.SYS_LOGIN_LOG.field("trace_id", String.class).like(kw)));
+                    SqlTables.SYS_LOGIN_LOG.field("username", String.class).like(kw, '\\'),
+                    SqlTables.SYS_LOGIN_LOG.field("ip_address", String.class).like(kw, '\\'),
+                    SqlTables.SYS_LOGIN_LOG.field("failure_code", String.class).like(kw, '\\'),
+                    SqlTables.SYS_LOGIN_LOG.field("trace_id", String.class).like(kw, '\\')));
         }
-        return DSL.and(conds);
+        return SqlWriters.withTenant(SqlTables.SYS_LOGIN_LOG, DSL.and(conds));
+    }
+
+    /** LIKE 通配符转义：% / _ → \% / \_（与 ReportService.keywordCondition 口径一致）。 */
+    private static String escapeLike(String raw) {
+        return raw.trim().replace("%", "\\%").replace("_", "\\_");
     }
 
     /**

@@ -258,9 +258,7 @@ public class MonitorService {
     /** 在线用户数（去重）与活跃会话数。 */
     public Map<String, Object> onlineSummary() {
         LocalDateTime now = LocalDateTime.now();
-        Condition cond = DSL.and(
-                RT.field("revoked_at", LocalDateTime.class).isNull(),
-                RT.field("expires_at", LocalDateTime.class).gt(now));
+        Condition cond = onlineActiveCond(now);
 
         Integer tokens = dsl.selectCount().from(RT.table())
                 .where(cond).fetchOne(0, Integer.class);
@@ -275,6 +273,17 @@ public class MonitorService {
                 "activeTokens", tokens == null ? 0 : tokens,
                 "activeSessions", sessions,
                 "onlineUsers", users == null ? 0 : users);
+    }
+
+    /**
+     * 在线判定条件：未吊销且未过期的刷新令牌；租户口径经 withTenant 统一施加——
+     * 本统计为裸 DSL 聚合（selectCount / selectDistinct），不经 SqlWriters 的自动隔离，
+     * 需与 {@link #onlineSessions} 列表路径（fetchTop 自动隔离）口径一致。
+     */
+    static Condition onlineActiveCond(LocalDateTime now) {
+        return SqlWriters.withTenant(RT, DSL.and(
+                RT.field("revoked_at", LocalDateTime.class).isNull(),
+                RT.field("expires_at", LocalDateTime.class).gt(now)));
     }
 
     /**

@@ -4,6 +4,36 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### Keyset 分页读取入口租户隔离与登录日志/在线统计口径补齐（KeysetPager / LoginLogService / MonitorService）
+
+- **背景**：租户口径审计第三轮发现框架级缺口——`KeysetPager`（keyset 游标分页引擎）为
+  直连 DSL 读取入口，**不做** `SqlWriters.withTenant` 租户装饰，6 个调用方
+  （`UserService.listKeyset` / `MessageService` 收件与消息列表 / `LoginLogService.page` /
+  `FileService` 文件列表 / `AuditLogService.keysetPage`）的查询条件均无租户过滤：
+  强隔离开启时用户列表、文件列表、审计日志等跨租户泄露（比 R57 的摘要统计更直接）。
+  另两处同类残留：`LoginLogService` 三条读路径（page / summary / listForExport）与
+  `MonitorService.onlineSummary`（裸 selectCount / selectDistinct，与 onlineSessions
+  列表路径口径漂移）。
+- **实现**：
+  - `KeysetPager.query` 单点接入 `SqlWriters.withTenant`（新增包级 `tenantScoped` 装饰
+    入口，与 `SqlWriters.scopedSelect` 同口径）：6 个调用方一次修复；enforce 关闭或表无
+    `tenant_id` 列时原样返回，单租户部署零回归。
+  - `LoginLogService.buildCondition` 统一套 withTenant（覆盖 page / summary /
+    listForExport 三条读路径），方法改静态包级可见；用户名 / IP / 关键字 LIKE 补通配符
+    转义 + `ESCAPE '\\'` 子句（与 `ReportService.keywordCondition` 口径一致）。
+  - `MonitorService.onlineSummary` 抽取 `onlineActiveCond` 并套 withTenant，与
+    `onlineSessions` 列表路径口径对齐。无前端改动、无 API 变更。
+- **测试**：新增 3 个测试类共 9 例——`KeysetPagerTenantScopeTest` 4 例（enforce 下绑定
+  当前租户、隔离关闭零回归、跨租户旁路放行、无 tenant_id 列的平台维表原样返回）、
+  `LoginLogConditionTest` 3 例（enforce 绑定当前租户、隔离关闭、用户名与关键字通配符
+  转义）、`MonitorOnlineCondTest` 2 例（enforce 绑定当前租户、隔离关闭）。
+  后端 1187 → 1196 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：与 R56/R57 同一模式——调用方经 `SqlWriters.count/page` 的路径会出现重复
+  租户谓词（语义幂等）；`MetricSampler`（告警指标采样）按设计保持平台级跨租户全局口径
+  （告警规则面向全平台阈值），不在本轮范围；`KeysetPager` 为框架公共入口，后续新增
+  keyset 调用方自动获得租户装饰。
+
 ### 通知/短信记录摘要租户口径与关键字通配符转义（NotificationRecordService / SmsRecordService）
 
 - **背景**：system 模块审计发现两处裸 DSL 聚合缺租户口径——`summary()` 直接

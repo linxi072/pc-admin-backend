@@ -3176,6 +3176,40 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dy Keyset 分页入口租户隔离与登录日志/在线统计口径回归（KeysetPager / LoginLogService / MonitorService）
+
+**目标**：租户口径审计第三轮发现框架级缺口——`KeysetPager` 直连 DSL 不做租户装饰，
+6 个调用方（用户/消息×2/登录日志/文件/审计日志 keyset 分页）条件无租户过滤，强隔离下
+跨租户泄露；`LoginLogService` 三条读路径与 `MonitorService.onlineSummary`（与
+onlineSessions 列表口径漂移）同类残留。KeysetPager 单点接入 withTenant（一次修复全部
+调用方），LoginLogService 条件构造统一套 withTenant + LIKE 转义，MonitorService 抽取
+`onlineActiveCond` 对齐列表口径。
+
+**验收标准**：新增 3 个测试类共 9 例全过（enforce 绑定当前租户、隔离关闭零回归、旁路
+放行、无 tenant_id 列表原样返回、通配符转义）；后端累计 1196 例、前端 165 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 框架单点 | KeysetPager.query 统一经 tenantScoped 装饰，与 SqlWriters.scopedSelect 同口径；后续新增调用方自动获得隔离 |
+| 零回归 | enforce 关闭 / 跨租户旁路 / 表无 tenant_id 列时条件原样返回，单租户部署行为不变 |
+| 三路同源 | LoginLogService page（KeysetPager）/ summary（裸聚合）/ listForExport（裸 selectFrom）条件自带租户过滤 |
+| 口径对齐 | MonitorService.onlineSummary 与 onlineSessions 列表（fetchTop 自动隔离）一致；LIKE 通配符转义与 ReportService 一致 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common,scaffold-system,scaffold-monitor -am test -Dtest='KeysetPagerTenantScopeTest,LoginLogConditionTest,MonitorOnlineCondTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 9, Failures: 0, Errors: 0
+mvn -o test          # 预期 1196 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：经 SqlWriters.count/page 的路径租户谓词重复（语义幂等）；MetricSampler 告警
+采样按设计保持平台级全局口径，不在隔离范围；KeysetPager 为框架入口，装饰对所有
+keyset 调用方生效。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

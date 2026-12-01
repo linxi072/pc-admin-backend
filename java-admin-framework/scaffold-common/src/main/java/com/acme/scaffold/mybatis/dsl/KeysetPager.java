@@ -68,7 +68,7 @@ public final class KeysetPager {
                     "游标字段数与排序键不一致（预期 " + keyFields.length + "，实际 " + decoded.size() + "）");
         }
 
-        List<E> all = buildSelect(dsl, table, cond, q, keyFields, ascending)
+        List<E> all = buildSelect(dsl, table, tenantScoped(table, cond), q, keyFields, ascending)
                 .fetch(new SnakeRecordMapper<>(type));
         boolean hasMore = all.size() > q.size();
         List<E> page = hasMore ? new ArrayList<>(all.subList(0, q.size())) : all;
@@ -89,6 +89,16 @@ public final class KeysetPager {
             KeysetPageQuery q, Function<E, Object[]> keyExtractor,
             Field<?>[] keyFields, boolean[] ascending) {
         return query(dsl, table, type, cond, q, keyExtractor, keyFields, ascending);
+    }
+
+    /**
+     * keyset 读取入口的租户隔离装饰：与 {@link SqlWriters#scopedSelect} 同口径——
+     * KeysetPager 直连 DSL，不经 SqlWriters 的自动隔离，此前 6 个调用方（用户/消息/
+     * 登录日志/文件/审计日志的 keyset 分页）均无租户过滤，强隔离开启时跨租户泄露。
+     * enforce 关闭或表无 tenant_id 列时原样返回（单租户零回归）。
+     */
+    static Condition tenantScoped(SqlTables.TableRef table, Condition cond) {
+        return SqlWriters.withTenant(table, cond);
     }
 
     /**
