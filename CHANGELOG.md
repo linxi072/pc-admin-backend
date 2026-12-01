@@ -4,6 +4,30 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 流程发起双重幂等守卫：同业务单据不再产生并行实例（WorkflowService）
+
+- **背景**：workflow 模块审计发现流程发起无幂等——`start` 无 `@Idempotent`、
+  `(business_type, business_id)` 无唯一性约束，双击重复提交或前端重试会为同一业务单据
+  启动两个并行审批实例（审批人收到重复待办、统计与留痕错乱）。
+- **实现**：
+  - 业务层守卫：`start` 发起前检查 `wf_instance_ext` 中同 `(business_type, business_id)`
+    是否存在 `RUNNING` 实例，存在则以 409 CONFLICT 拒绝（"该业务单据已存在进行中的审批
+    流程，请勿重复发起"）。终态（APPROVED/REJECTED）实例不拦截——驳回/通过后可对同一
+    单据重新发起，重审语义不变。
+  - 传输层幂等：`start` 标注 `@Idempotent(scope="workflow:process:start", requireKey=false)`
+    ——客户端携带 `Idempotency-Key` 时同键重放，无键保持原语义（内部复用兼容，行为零回归）。
+  - 前端 `startProcess` 每次发起生成传输幂等键（`crypto.randomUUID`，带降级回退）；
+    双击重复提交由后端 409 拦截并弹窗提示。
+- **测试**：新增 `WorkflowServiceStartGuardTest` 4 例（同业务单据进行中 409 且不调引擎、
+  无进行中实例正常发起、终态实例不阻塞重新发起、start 须携带 @Idempotent 注解）；
+  前端 `workflow.test.js` 同步断言发起请求携带 `Idempotency-Key`。后端 1163 → 1167 例，
+  前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：无幂等键的并发双击仍存在极窄竞态窗口（两次请求同时通过 count 检查）——带键
+  重放与 409 守卫已覆盖现实场景；数据库侧 `(business_type, business_id)` 部分唯一索引
+  （仅 RUNNING 行）MySQL 原生不支持，未引入；`wf_instance_ext` 存量重复 RUNNING 数据
+  （如已存在）不会自动清理，后续 start 会被 409 拦截直至人工处置。
+
 ### 定时任务调度重启恢复：用户任务不再静默停摆（JobScheduleRecovery）
 
 - **背景**：workflow/job 模块审计发现调度器用 RAMJobStore（无 QRTZ_* 表），重启后触发器

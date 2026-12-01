@@ -29,8 +29,19 @@ export const instanceRecords = (pid) =>
   request({ method: 'GET', url: `/api/workflow/instances/${pid}/records` })
 
 // POST /api/workflow/instances/start -> String(processInstanceId)
+// 服务端双重守卫：同键（Idempotency-Key）重放 + 「同业务单据仅一个进行中实例」409。
+// 此处每次发起生成传输幂等键；双击重复提交由后端 409 拦截，前端弹窗提示即可。
 export const startProcess = (body) =>
-  request({ method: 'POST', url: '/api/workflow/instances/start', data: body })
+  request({
+    method: 'POST',
+    url: '/api/workflow/instances/start',
+    data: body,
+    headers: {
+      'Idempotency-Key': (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `start-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+    }
+  })
 
 // ---------------- 自定义工作流定义 ----------------
 

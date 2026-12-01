@@ -2992,6 +2992,34 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ds 流程发起双重幂等守卫回归（WorkflowService.start）
+
+**目标**：workflow 模块审计发现流程发起无幂等——双击重复提交或前端重试会为同一业务单据
+启动两个并行审批实例。补双重守卫：业务层「同 (business_type, business_id) 仅一个 RUNNING
+实例」（409）+ 传输层 `@Idempotent` 同键重放（requireKey=false 保持无键原语义）。
+
+**验收标准**：新增 `WorkflowServiceStartGuardTest` 4 例全过；后端累计 1167 例、前端 165 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 业务层守卫 | 同业务单据存在 RUNNING 实例 → 409 CONFLICT 且不调引擎；终态（APPROVED/REJECTED）不拦截，重审语义不变 |
+| 传输层幂等 | start 标注 @Idempotent（requireKey=false）：同键重放、无键放行（内部复用零回归） |
+| 前端配合 | startProcess 每次发起生成 Idempotency-Key（crypto.randomUUID + 降级回退）；409 弹窗提示 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest=WorkflowServiceStartGuardTest -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1167 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：无幂等键的并发双击存在极窄竞态窗口（同时通过 count 检查）；MySQL 原生不支持
+「仅 RUNNING 行」的部分唯一索引，未引入数据库约束；存量重复 RUNNING 数据不自动清理。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

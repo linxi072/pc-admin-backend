@@ -108,7 +108,12 @@ describe('工作流 API 契约', () => {
     expect(request).toHaveBeenCalledWith({ method: 'POST', url: '/api/workflow/tasks/resolve-delegate', data: taskBody })
     const startBody = { processKey: 'leave' }
     startProcess(startBody)
-    expect(request).toHaveBeenCalledWith({ method: 'POST', url: '/api/workflow/instances/start', data: startBody })
+    // 发起带传输幂等键（同键重放 + 后端同业务单据进行中守卫）
+    const startCfg = request.mock.calls
+      .map((c) => c[0])
+      .find((c) => c.url === '/api/workflow/instances/start')
+    expect(startCfg).toMatchObject({ method: 'POST', data: startBody })
+    expect(startCfg.headers['Idempotency-Key']).toBeTruthy()
     const defBody = { name: '请假' }
     createDefinition(defBody)
     expect(request).toHaveBeenCalledWith({ method: 'POST', url: '/api/workflow/definitions', data: defBody })
