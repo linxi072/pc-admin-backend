@@ -2,6 +2,7 @@ package com.acme.scaffold.job.port;
 
 import com.acme.scaffold.job.metrics.QuartzJobMetrics;
 import lombok.extern.slf4j.Slf4j;
+import org.quartz.DisallowConcurrentExecution;
 import org.quartz.Job;
 import org.quartz.JobExecutionContext;
 import org.quartz.JobExecutionException;
@@ -13,8 +14,12 @@ import org.springframework.beans.factory.annotation.Autowired;
  * <p>实例由 {@code AutowiringSpringBeanJobFactory} 创建并交给 Spring 注入依赖，
  * 不注册为 {@code @Component}（避免被容器提前实例化）。任务主键从 JobDataMap 读取，
  * 统一回调 {@link JobInvoker#run(Long)}，与调度引擎解耦。
+ *
+ * <p>{@code @DisallowConcurrentExecution}：同一 JobKey 的触发串行化——执行耗时超过触发间隔时
+ * 不再并发起多个实例，从源头减少执行统计回写的并发竞争（统计回写另有版本 CAS 兜底）。
  */
 @Slf4j
+@DisallowConcurrentExecution
 public class SystemJob implements Job {
 
     /** JobDataMap 键：业务任务主键。 */

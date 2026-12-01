@@ -4,6 +4,35 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 任务执行统计回写原子化与 ONE_TIME 失败终态修复（JobExecutor）
+
+- **背景**：workflow/job 模块审计发现两处缺陷：①`JobExecutor.recordResult` 用「启动快照 +
+  读改写绝对值」回写统计（`UPDATE ... WHERE id = ?` 无版本条件）——同任务并发触发时
+  `total_runs/success_runs/failure_runs` 计数互相覆盖丢失、`last_status/last_error` 彼此覆盖
+  （成功清空失败痕迹）；`sys_job.version` 列存在但从未使用。②`completed = type == ONE_TIME`
+  不看执行结果——一次性任务瞬时失败也会被置为 COMPLETED 并清空下次执行时间，任务永久丢失
+  且 UI 显示已完成。
+- **实现**：
+  - 统计回写改为「计数相对自增 + 版本 CAS」：`SET total_runs = (total_runs + 1), ...,
+    version = (version + 1) WHERE id = ? AND version = ?`——计数在数据库端相对自增，不受
+    快照时点影响；`last_status/last_error/next_fire_time/status` 等终态字段由版本号乐观锁
+    串行化；冲突时重读最新行有限次重试（5 次，耗尽告警不抛异常，不掩盖业务执行结果）。
+    成功清空 `last_error`、失败写错误信息的口径不变；租户谓词沿用 `SqlWriters.withTenant`。
+  - `SystemJob` 加 `@DisallowConcurrentExecution`：同一 JobKey 触发串行化，执行耗时超过
+    触发间隔时不再并发实例竞争，从源头减少 CAS 冲突。
+  - `completed` 改为 `type == ONE_TIME && success`：仅一次性任务执行成功才置 COMPLETED；
+    失败保持原状态（RUNNING），允许重新触发（`next_fire_time` 由 `JobNextFire` 对已过期
+    `oneTimeAt` 自然清空，Quartz 一次性触发器已消费、不会自动重跑）。
+  - 无前端改动、无 API 变更；统计/日志写入口径与既有表结构不变。
+- **测试**：新增 `JobExecutorTest` 5 例（ONE_TIME 失败不置 COMPLETED、成功置 COMPLETED 且
+  清空 next_fire_time、周期任务成功回写具体 next_fire_time、计数相对自增不写快照绝对值、
+  CAS 冲突重读重试并以最新版本号作为条件）。后端 1142 → 1147 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：ONE_TIME 失败的任务现在停留在 RUNNING，需人工重新触发（此前错误地自动终态化）；
+  极端并发下 CAS 重试耗尽仅 WARN 记录，当次统计可能缺失但不影响任务日志（sys_job_log 独立
+  写入）；Quartz RAMJobStore 不持久化触发器，重启后未触发的一次性任务仍需重新注册（既有
+  已知限制，与本次改动无关）。
+
 ### 站内消息撤回实时回收（ImMessageRecalledEvent / IM_RECALL 推送）
 
 - **背景**：撤回消息此前只清空落库正文，接收端界面上消息仍显示原文，直到下一次 REST

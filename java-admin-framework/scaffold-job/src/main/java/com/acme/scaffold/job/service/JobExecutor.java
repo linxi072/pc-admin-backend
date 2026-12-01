@@ -11,15 +11,16 @@ import com.acme.scaffold.job.entity.SysJobLog;
 import com.acme.scaffold.job.port.JobInvoker;
 import com.acme.scaffold.job.service.JobDagService;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
+import com.acme.scaffold.mybatis.dsl.Field;
+import com.acme.scaffold.mybatis.dsl.Record;
+import com.acme.scaffold.mybatis.dsl.SqlStatement;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.HashSet;
-
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
@@ -34,7 +35,11 @@ import org.springframework.stereotype.Component;
  * <p>事务边界：<b>不</b>将整个执行包在事务内。处理器可能包含较慢的外部调用，长事务会占用连接并放大锁范围；
  * 统计与日志的写入各自为独立短事务即可，失败不掩盖业务执行结果。
  *
- * <p>一次性任务（ONE_TIME）执行完成后置为 {@link JobStatus#COMPLETED} 并清空下次执行时间。
+ * <p>一次性任务（ONE_TIME）执行<b>成功</b>后置为 {@link JobStatus#COMPLETED} 并清空下次执行时间；
+ * 执行失败时保持原状态（不终态化），允许重新触发，避免瞬时失败被永久标记为已完成。
+ *
+ * <p>统计回写采用「计数相对自增 + 版本 CAS」：{@code SET total_runs = total_runs + 1 ... WHERE
+ * id = ? AND version = ?}，并发触发时不丢计数、终态字段不互相覆盖；冲突时重读最新行有限次重试。
  */
 @Slf4j
 @Component
@@ -45,6 +50,9 @@ public class JobExecutor implements JobInvoker {
 
     private static final int MAX_ERROR_LEN = 900;
     private static final int MAX_LOG_ERROR_LEN = 900;
+
+    /** 版本 CAS 冲突时的最大重读重试次数。 */
+    private static final int MAX_CAS_ATTEMPTS = 5;
 
     private final DSLContext dsl;
     private final JobHandlerRegistry handlerRegistry;
@@ -112,42 +120,16 @@ public class JobExecutor implements JobInvoker {
                               long cost, boolean success, String error, Instant fireInstant) {
         JobTriggerType type = JobService.triggerTypeOrNull(job.getTriggerType());
         ZoneId zone = ZoneId.systemDefault();
-        boolean completed = type == JobTriggerType.ONE_TIME;
-
-        SysJob patch = new SysJob();
-        patch.setLastFireTime(fireTime);
-        patch.setLastStatus(success ? "SUCCESS" : "FAILED");
-        patch.setLastDurationMs(cost);
-        patch.setTotalRuns(nz(job.getTotalRuns()) + 1);
-        patch.setSuccessRuns(nz(job.getSuccessRuns()) + (success ? 1 : 0));
-        patch.setFailureRuns(nz(job.getFailureRuns()) + (success ? 0 : 1));
-        if (!success && error != null) {
-            patch.setLastError(error);
-        }
-
-        Set<String> nullColumns = new HashSet<>();
-        // 执行成功时清空历史错误信息，避免陈旧错误误导排查
-        if (success) {
-            nullColumns.add("last_error");
-        }
+        // 仅「一次性任务且本次执行成功」才终态化；ONE_TIME 失败时保持原状态（RUNNING），
+        // next_fire_time 由 JobNextFire 对已过期的 oneTimeAt 自然清空——保留重新触发的机会。
+        boolean completed = type == JobTriggerType.ONE_TIME && success;
 
         Instant next = completed ? null : JobNextFire.compute(type, job.getCronExpression(),
                 job.getIntervalValue(), JobService.intervalUnitOrNull(job.getIntervalUnit()),
                 toInstant(job.getOneTimeAt(), zone), fireInstant, fireInstant, zone);
-        if (next != null) {
-            patch.setNextFireTime(LocalDateTime.ofInstant(next, zone));
-        } else {
-            nullColumns.add("next_fire_time");
-        }
-        if (completed) {
-            patch.setStatus(JobStatus.COMPLETED.name());
-        }
+        LocalDateTime nextFireTime = next == null ? null : LocalDateTime.ofInstant(next, zone);
 
-        if (nullColumns.isEmpty()) {
-            SqlWriters.updateById(dsl, SYS_JOB, job.getId(), patch);
-        } else {
-            SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, job.getId(), patch, nullColumns);
-        }
+        updateStatsCas(job, fireTime, cost, success, error, completed, nextFireTime);
 
         SysJobLog logRow = new SysJobLog();
         logRow.setJobId(job.getId());
@@ -163,8 +145,72 @@ public class JobExecutor implements JobInvoker {
         SqlWriters.insert(dsl, SYS_JOB_LOG, logRow);
     }
 
-    private static long nz(Long value) {
-        return value == null ? 0L : value;
+    /**
+     * 版本 CAS + 计数相对自增的统计回写。
+     *
+     * <p>旧实现为「启动快照 + 读改写绝对值」的 UPDATE ... WHERE id = ?：同任务并发触发时
+     * 计数会互相覆盖丢失、last_status / last_error 彼此覆盖（成功清空失败痕迹）。现改为
+     * {@code SET total_runs = total_runs + 1 ... WHERE id = ? AND version = ?}：
+     * 计数在数据库端相对自增、不受快照时点影响；last_status / last_error / next_fire_time /
+     * status 等终态字段以版本号乐观锁串行化，冲突时重读最新行并有限次重试。</p>
+     */
+    private void updateStatsCas(SysJob job, LocalDateTime fireTime, long cost, boolean success,
+                                String error, boolean completed, LocalDateTime nextFireTime) {
+        for (int attempt = 1; attempt <= MAX_CAS_ATTEMPTS; attempt++) {
+            SysJob current = attempt == 1 ? job
+                    : SqlWriters.fetchById(dsl, SYS_JOB, SysJob.class, job.getId());
+            if (current == null) {
+                log.warn("任务统计回写中止：任务不存在或已删除 jobId={}", job.getId());
+                return;
+            }
+            int updated = buildStatsUpdate(current, fireTime, cost, success, error,
+                    completed, nextFireTime).execute();
+            if (updated > 0) {
+                return;
+            }
+            log.debug("任务统计回写版本冲突，重读重试 jobId={} attempt={}", job.getId(), attempt);
+        }
+        log.warn("任务统计回写版本 CAS 重试耗尽，本次统计可能未生效 jobId={}", job.getId());
+    }
+
+    /** 构造单次 CAS 统计回写语句（含 WHERE id + version 条件），由调用方执行。 */
+    private SqlStatement<Record> buildStatsUpdate(SysJob current, LocalDateTime fireTime, long cost,
+            boolean success, String error, boolean completed, LocalDateTime nextFireTime) {
+        Field<Long> totalRuns = SYS_JOB.field("total_runs", Long.class);
+        Field<Long> successRuns = SYS_JOB.field("success_runs", Long.class);
+        Field<Long> failureRuns = SYS_JOB.field("failure_runs", Long.class);
+        Field<String> lastError = SYS_JOB.field("last_error", String.class);
+        SqlStatement<Record> stmt = dsl.update(SYS_JOB.table())
+                .set(SYS_JOB.field("last_fire_time", LocalDateTime.class), fireTime)
+                .set(SYS_JOB.field("last_status", String.class), success ? "SUCCESS" : "FAILED")
+                .set(SYS_JOB.field("last_duration_ms", Long.class), cost)
+                .set(totalRuns, totalRuns.plus(1))
+                .set(SYS_JOB.field("version", Integer.class),
+                        SYS_JOB.field("version", Integer.class).plus(1))
+                .set(SYS_JOB.field("updated_at", Timestamp.class),
+                        Timestamp.valueOf(LocalDateTime.now()));
+        if (success) {
+            stmt.set(successRuns, successRuns.plus(1));
+            // 成功时清空历史错误信息，避免陈旧错误误导排查
+            stmt.set(lastError, (String) null);
+        } else {
+            stmt.set(failureRuns, failureRuns.plus(1));
+            if (error != null) {
+                stmt.set(lastError, error);
+            }
+        }
+        if (nextFireTime != null) {
+            stmt.set(SYS_JOB.field("next_fire_time", LocalDateTime.class), nextFireTime);
+        } else {
+            stmt.set(SYS_JOB.field("next_fire_time", LocalDateTime.class), (LocalDateTime) null);
+        }
+        if (completed) {
+            stmt.set(SYS_JOB.field("status", String.class), JobStatus.COMPLETED.name());
+        }
+        return stmt.where(SqlWriters.withTenant(SYS_JOB,
+                        SYS_JOB.field("id", Long.class).eq(current.getId())
+                                .and(SYS_JOB.field("version", Integer.class)
+                                        .eq(current.getVersion() == null ? 0 : current.getVersion()))));
     }
 
     private static Instant toInstant(LocalDateTime value, ZoneId zone) {

@@ -2900,6 +2900,38 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dp 任务执行统计回写原子化与 ONE_TIME 失败终态回归（JobExecutor）
+
+**目标**：workflow/job 模块审计发现 `JobExecutor.recordResult` 以「启动快照 + 读改写绝对值」
+`UPDATE ... WHERE id = ?` 回写统计——并发触发时计数互相覆盖丢失、`last_status/last_error`
+彼此覆盖（成功清空失败痕迹），`sys_job.version` 存在但未用；且 `completed = type == ONE_TIME`
+不看执行结果，一次性任务瞬时失败也被永久标记为 COMPLETED。改为原子回写并修正终态语义。
+
+**验收标准**：新增 `JobExecutorTest` 5 例全过；后端累计 1147 例、前端 165 例、门禁 --strict
+全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 原子统计回写 | `SET total_runs = (total_runs + 1), version = (version + 1) ... WHERE id = ? AND version = ?`：计数数据库端相对自增、不写快照绝对值；last_status/last_error/next_fire_time/status 由版本 CAS 串行化 |
+| CAS 冲突重试 | 首次冲突（0 行）→ 重读最新行 → 以最新版本号重试成功；上限 5 次，耗尽 WARN 不抛（不掩盖业务执行结果） |
+| ONE_TIME 终态 | 仅「ONE_TIME 且成功」置 COMPLETED 并清空 next_fire_time；失败保持 RUNNING 允许重新触发 |
+| 并发源头收敛 | SystemJob 加 @DisallowConcurrentExecution：同 JobKey 触发串行化，减少 CAS 冲突 |
+| 口径不变 | 成功清空 last_error、失败写错误信息；租户谓词沿用 SqlWriters.withTenant；sys_job_log 独立写入不受 CAS 影响 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-job -am test -Dtest=JobExecutorTest -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 5, Failures: 0, Errors: 0
+mvn -o test          # 预期 1147 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：ONE_TIME 失败的任务停留在 RUNNING，需人工重新触发（此前错误地自动终态化）；
+CAS 重试耗尽仅 WARN，当次统计可能缺失但任务日志完整；Quartz RAMJobStore 重启不恢复
+触发器为既有已知限制，与本次改动无关。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
