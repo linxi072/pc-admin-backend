@@ -1,10 +1,13 @@
 package com.acme.scaffold.kafka.consumer.config;
 
 import com.acme.scaffold.kafka.consumer.adapter.KafkaRecordSource;
+import com.acme.scaffold.kafka.consumer.service.DslPoisonMessageStore;
+import com.acme.scaffold.kafka.consumer.service.InMemoryPoisonMessageStore;
 import com.acme.scaffold.kafka.consumer.service.OrderedKafkaConsumer;
 import com.acme.scaffold.kafka.consumer.service.OrderedRecordHandler;
 import com.acme.scaffold.kafka.consumer.domain.model.KafkaOrderedConsumerProperties;
 import com.acme.scaffold.kafka.consumer.domain.repository.RecordSource;
+import com.acme.scaffold.mybatis.dsl.DSLContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -18,7 +21,11 @@ import org.springframework.context.annotation.Configuration;
  * {@link RecordSource} 与 {@link OrderedKafkaConsumer}——默认关闭使脚手架在
  * 无 Kafka 集群的环境（本地/CI）正常启动。业务处理器经 {@link OrderedRecordHandler}
  * 注入：框架内置 {@code LoggingOrderedRecordHandler} 作为兜底，业务方实现同名接口
- * 并标注 {@code @Primary}（或移除默认实现）即可接管。
+ * 并标注 {@code @Primary}（或移除默认实现）即可接管。</p>
+ *
+ * <p>死信存储装配：容器具备 {@link DSLContext} 时注入落库实现
+ * {@link DslPoisonMessageStore}（毒消息持久化到 {@code sys_kafka_poison}，重启不丢）；
+ * 无数据源环境（纯 kafka 模块测试等）回退 {@link InMemoryPoisonMessageStore}。</p>
  */
 @Configuration
 @EnableConfigurationProperties(KafkaOrderedConsumerProperties.class)
@@ -37,24 +44,29 @@ public class KafkaOrderedConsumerConfig {
     }
 
     /**
-     * 有序消费容器（SmartLifecycle，随容器启停）。
+     * 有序消费容器（SmartLifecycle，随容器启停）。死信存储按数据源可用性择优：
+     * 有 {@link DSLContext} 时落库（重启不丢），否则进程内（历史语义兜底）。
      *
      * @param recordSource        记录源
      * @param handlerProvider     业务处理器提供者（默认日志实现兜底）
      * @param properties          配置属性
+     * @param dslProvider         DSL 上下文提供者（无数据源环境为空）
      * @return 容器
      */
     @Bean
     @ConditionalOnProperty(prefix = "kafka.ordered-consumer", name = "enabled", havingValue = "true")
     public OrderedKafkaConsumer orderedKafkaConsumer(RecordSource recordSource,
                                                      ObjectProvider<OrderedRecordHandler> handlerProvider,
-                                                     KafkaOrderedConsumerProperties properties) {
+                                                     KafkaOrderedConsumerProperties properties,
+                                                     ObjectProvider<DSLContext> dslProvider) {
         OrderedRecordHandler handler = handlerProvider.getIfAvailable();
         if (handler == null) {
             throw new IllegalStateException(
                     "未找到 OrderedRecordHandler 实现（框架默认提供 LoggingOrderedRecordHandler，"
                             + "业务方亦可实现同名接口并标注 @Primary 接管）");
         }
-        return new OrderedKafkaConsumer(recordSource, handler, properties);
+        DSLContext dsl = dslProvider.getIfAvailable();
+        return new OrderedKafkaConsumer(recordSource, handler, properties,
+                dsl == null ? new InMemoryPoisonMessageStore() : new DslPoisonMessageStore(dsl));
     }
 }

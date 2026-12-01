@@ -1093,6 +1093,27 @@ CREATE TABLE `sys_dashboard_template` (
     `updated_at`     TIMESTAMP     NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- ---------- Kafka 有序消费：毒消息（死信）持久化 ----------
+-- 平台级运维留痕（消费容器运行于无 TenantContext 的后台线程），无 tenant_id 列——
+-- 租户强制隔离按「无列即跳过」豁免，规避后台线程无租户作用域的严格模式异常；
+-- 无 deleted / version 列：补偿（重试/丢弃）即物理删行，记录本身即审计。
+-- poison_id 为毒消息 UUID 稳定标识（REST 补偿路径按此定位，非雪花主键 id）；
+-- detected_at 为判定时间毫秒时间戳，与 PoisonMessage.detectedAtEpochMillis 同口径。
+CREATE TABLE `sys_kafka_poison` (
+    `id`              BIGINT UNSIGNED NOT NULL,
+    `poison_id`       VARCHAR(36)   NOT NULL,
+    `topic`           VARCHAR(255)  NOT NULL,
+    `partition`       INT           NOT NULL,
+    `offset`          BIGINT        NOT NULL,
+    `msg_key`         VARCHAR(255)  NULL,
+    `payload_preview` VARCHAR(255)  NULL,
+    `attempts`        INT           NOT NULL,
+    `last_error`      VARCHAR(1024) NULL,
+    `detected_at`     BIGINT        NOT NULL,
+    `created_at`      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at`      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- ---------- 索引（独立 CREATE INDEX） ----------
 
 -- sys_menu 为平台表（租户豁免隔离，全站共享一套菜单），menu_code 是种子数据/功能门控/
@@ -1122,5 +1143,8 @@ CREATE INDEX `idx_im_message_created` ON `im_message` (`tenant_id`, `conversatio
 CREATE UNIQUE INDEX `uk_dashboard_template_code_active` ON `sys_dashboard_template` (`tenant_id`, `template_code_active`);
 CREATE INDEX `idx_dashboard_template_status` ON `sys_dashboard_template` (`tenant_id`, `status`);
 CREATE INDEX `idx_dashboard_template_name` ON `sys_dashboard_template` (`tenant_id`, `template_name`);
+-- 毒消息（死信）：补偿按 poison_id 定位（唯一索引兜底并发/重复补偿幂等）；列表按判定时间倒序。
+CREATE UNIQUE INDEX `uk_kafka_poison_poison_id` ON `sys_kafka_poison` (`poison_id`);
+CREATE INDEX `idx_kafka_poison_detected` ON `sys_kafka_poison` (`detected_at`);
 CREATE INDEX `idx_operator_occurred` ON `sys_operation_log` (`operator_id`, `occurred_at`, `id`);
 CREATE INDEX `idx_occurred_id` ON `sys_operation_log` (`occurred_at`, `id`);

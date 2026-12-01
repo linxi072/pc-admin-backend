@@ -28,6 +28,7 @@
 | `upgrade_dashboard_template_code_unique_index.sql` | 存量库升级（可选） | 仅升级时 | 看板模板表补生成列 `template_code_active` 与 `(tenant_id, template_code_active)` 唯一索引，并移除被其覆盖的普通索引 `idx_dashboard_template_tenant_code`；新库无需执行 |
 | `upgrade_menu_code_unique_index.sql` | 存量库升级（可选） | 仅升级时 | 菜单表补生成列 `menu_code_active` 与菜单编码全局唯一索引（`sys_menu` 为平台表，全站共享）；新库无需执行 |
 | `upgrade_drop_legacy_workflow_tables.sql` | 存量库清理（可选） | 仅升级时 | 清理遗留死表 `wf_definition_ext` / `wf_node_config`（已被 `wf_workflow_design` 取代，带存在性守卫可重复执行）；新库 DDL 已不含这两张表 |
+| `upgrade_kafka_poison_table.sql` | 存量库升级（可选） | 仅升级时 | 新增毒消息（死信）持久化表 `sys_kafka_poison` 与 `poison_id` 唯一索引、`detected_at` 普通索引（带存在性守卫可重复执行）；新库由 `ddl.sql` 直接建表，无需执行 |
 
 原 `00_create_database.sql`、`01_full_schema.sql`、`02_backfill_tenant_id.sql`，以及
 `db/reference/{schema_ddl,data_dml}.sql`、`db/migration/V*.sql` 已归并进上述两个文件，

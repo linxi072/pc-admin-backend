@@ -4,6 +4,41 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 有序消费毒消息死信存储持久化（sys_kafka_poison）
+
+- **背景**：R35 收官时注明的演进方向——死信存储（poisonStore）为进程内存态，容器重启
+  后毒消息留痕清零，运维无法在重启后继续查看/补偿历史死信；高频毒消息场景下「重启即
+  失忆」也使容量封顶（MAX_POISON_ENTRIES=500）的补偿压力全部落在单次运行周期内。
+- **实现**：
+  - 抽取存储端口 `PoisonMessageStore`（save/remove/findAll/size）：消费容器只依赖端口，
+    不感知介质；`remove` 返回被移除毒消息的位点/key 元数据，补偿据此清除位点失败计数
+    与版本表占位。
+  - 进程内实现 `InMemoryPoisonMessageStore`（原 ConcurrentHashMap 逻辑逐行为提取，保持
+    「重启清零」历史语义）；落库实现 `DslPoisonMessageStore` 写 `sys_kafka_poison` 表
+    （poison_id 承载毒消息 UUID，非雪花主键；last_error 截断 1000 字符防列宽溢出丢死信）。
+  - 存储故障降级约定：全部读写异常被捕获降级（save 返回 false 由消费侧计数+ERROR 日志
+    兜底、查询返回空快照、计数按 0），绝不向消费主循环上抛，避免存储故障放大为消息积压。
+  - 装配择优：`KafkaOrderedConsumerConfig` 具备 DSLContext 时注入落库实现，无数据源环境
+    回退内存实现；兼容 4 参构造保留（既有调用方与测试不受影响）。容量封顶判断改经端口
+    size()，两种实现语义一致。
+  - DDL：新表 `sys_kafka_poison`（平台级运维留痕，无 tenant_id/deleted/version 列——
+    消费容器运行于无 TenantContext 后台线程，补偿即物理删行）+ poison_id 唯一索引
+    `uk_kafka_poison_poison_id`（补偿幂等兜底）+ `idx_kafka_poison_detected`；
+    存量库升级脚本 `upgrade_kafka_poison_table.sql`（存在性守卫可重复执行）；
+    `SqlTables.SYS_KAFKA_POISON` 登记并纳入 SqlTables↔DDL 一致性守卫。
+- **测试**：新增 16 例——`DslPoisonMessageStoreTest` 7 例（SqlWriters 交互契约、降级
+  返回 false/空快照/0、九字段映射与列宽守卫）；`OrderedKafkaConsumerStoreTest` 5 例
+  （端口委派、入存失败仅计数不中断消费、满仓经端口 size 封顶、补偿按 remove 元数据清
+  位点计数、丢弃委派）；`KafkaPoisonTableDdlTest` 4 例（DDL 表/索引声明、无租户/软删列、
+  TableRef 列集逐列一致、升级脚本守卫与列集镜像）。既有 `OrderedKafkaConsumerBoundTest`
+  4 例经兼容构造继续通过。后端测试 1040 → 1056 例。
+- **验证**：前端 161 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：存量库升级须执行 `upgrade_kafka_poison_table.sql`（新库由 ddl.sql 直接建表，
+  无须执行）；落库后死信条目不再随重启清零，容量封顶 500 条对表空间同样生效（超出仅
+  计数+ERROR 日志），补偿仍需人工经 `/api/kafka/consumer/poison` 处理；save 失败的毒
+  消息只留日志（ERROR 级含完整定位信息），须依赖日志监控发现。
+
 ### 有序消费死信存储与位点计数表补齐内存有界性
 
 - **背景**：内存有界性审计收官（复制总线 R31 已修）发现 `OrderedKafkaConsumer` 两个

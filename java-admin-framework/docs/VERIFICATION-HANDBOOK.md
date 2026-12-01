@@ -2520,6 +2520,38 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dc 毒消息死信存储持久化回归（PoisonMessageStore 端口 / DslPoisonMessageStore）
+
+**目标**：`OrderedKafkaConsumer` 的进程内死信存储重构为 `PoisonMessageStore` 端口并落库
+`sys_kafka_poison`（R35 §3.6db 注明的演进方向）——容器重启后死信仍可查看/补偿；
+存储故障降级（不上抛消费主循环）与容量封顶语义回归。
+
+**验收标准**：3 个测试类 16 例全过；后端累计 1056 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 端口委派 | 消费容器只依赖 `PoisonMessageStore`：入存/快照/计数/移除按端口转发；`remove` 返回被移除毒消息的位点/key 元数据，补偿据此清除位点计数与版本表占位 |
+| 存储降级 | save 失败返回 false → 毒判定计数照常 + ERROR 日志，消费循环不中断；findAll 失败返回空快照；size 失败按 0（写入侧由 save 失败兜底）——全部异常不向主循环上抛 |
+| 落库映射 | `DslPoisonMessageStore` ↔ `SqlWriters.insert/fetchOne/deleteByColumn/fetchList/count`：九字段映射 `sys_kafka_poison`（poison_id 承载 UUID，非雪花主键）；last_error 截断至 1000 字符防列宽溢出丢死信 |
+| 容量封顶 | 满仓（store.size() ≥ 500）后新毒消息仅计数不入存——封顶判断改经端口 size，InMemory/Dsl 实现语义一致 |
+| DDL 口径 | `sys_kafka_poison` 无 tenant_id/deleted/version（平台级留痕，补偿即物理删行）；poison_id 唯一索引 + detected_at 索引；升级脚本列集与 ddl.sql 逐列一致、存在性守卫（information_schema + PREPARE/EXECUTE）；SqlTables TableRef 列集与 DDL 逐列一致 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-kafka,scaffold-admin -am test -Dtest='DslPoisonMessageStoreTest,OrderedKafkaConsumerStoreTest,OrderedKafkaConsumerBoundTest,KafkaPoisonTableDdlTest,UpgradeScriptGuardDdlTest,SqlTablesDdlConsistencyDdlTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 16 例全过（DslPoisonMessageStoreTest 7 / OrderedKafkaConsumerStoreTest 5 / DDL 守卫 4）
+mvn -o test          # 预期 1056 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：存量库升级须执行 `upgrade_kafka_poison_table.sql`（带存在性守卫可重复执行）；
+新库由 `ddl.sql` 直接建表。兼容 4 参构造保持进程内实现（重启清零历史语义）供门禁关闭/
+无数据源环境与既有测试；装配侧有 DSLContext 即落库。`KafkaOrderedConsumerConfig` 的
+orderedKafkaConsumer Bean 新增 `ObjectProvider<DSLContext>` 参数，手工 new 容器的调用方
+不受影响（4 参构造保留）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

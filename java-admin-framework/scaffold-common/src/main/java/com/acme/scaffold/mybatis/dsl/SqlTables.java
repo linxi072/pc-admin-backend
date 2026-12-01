@@ -326,6 +326,18 @@ public final class SqlTables {
             "id", "tenant_id", "user_id", "client_id", "scopes",
             "status", "expires_at", "created_at", "updated_at");
 
+    // ---------------- Kafka 有序消费（毒消息死信持久化） ----------------
+
+    /**
+     * 毒消息（死信）表：有序消费容器判定为毒消息而跳过的记录留痕，供运维经 REST 查看/补偿。
+     * 平台级运维留痕（消费容器运行于无 TenantContext 的后台线程），无 tenant_id 列——
+     * 租户强制隔离按「无列即跳过」豁免，规避后台线程无租户作用域的严格模式异常；
+     * 无 deleted / version 列：补偿（重试/丢弃）即物理删行，记录本身即审计。
+     */
+    public static final TableRef SYS_KAFKA_POISON = new TableRef("sys_kafka_poison",
+            "id", "poison_id", "topic", "partition", "offset", "msg_key", "payload_preview",
+            "attempts", "last_error", "detected_at", "created_at", "updated_at");
+
     public static final TableRef FORM_SUBMISSION = new TableRef("sys_form_submission",
             "id", "tenant_id", "form_definition_id", "form_code", "submitted_by",
             "data_json", "created_at", "updated_at", "version", "deleted");

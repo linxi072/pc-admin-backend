@@ -74,7 +74,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
 
     /**
      * 死信存储容量上限：超出后新毒消息仅计数与 ERROR 日志、不再入存——
-     * poisonStore 为进程内存态，无界增长会在高频毒消息场景撑爆堆内存。
+     * 死信存储无界增长会在高频毒消息场景撑爆堆内存/表空间。
      * 补偿依赖人工经 REST 处理已入存条目，入存失败须依赖日志发现。
      */
     public static final int MAX_POISON_ENTRIES = 500;
@@ -90,14 +90,18 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     private final LongAdder staleCount = new LongAdder();
     private final LongAdder commitFailureCount = new LongAdder();
     private final AtomicLong lastCommitFailureLogAt = new AtomicLong(0L);
-    /** 毒消息（死信）存储：被判定为毒消息而跳过的记录在此留痕，供运维经 REST 查看/补偿。内存态，重启清零。 */
-    private final Map<String, PoisonMessage> poisonStore = new ConcurrentHashMap<>();
+    /**
+     * 毒消息（死信）存储端口：被判定为毒消息而跳过的记录在此留痕，供运维经 REST 查看/补偿。
+     * 装配态为落库实现（{@link DslPoisonMessageStore}，重启不丢）；兼容构造退回内存实现
+     * （{@link InMemoryPoisonMessageStore}，重启清零）。消费侧只依赖端口，不感知介质。
+     */
+    private final PoisonMessageStore poisonStore;
 
     private volatile boolean running = false;
     private volatile Thread worker;
 
     /**
-     * 构造容器。
+     * 构造容器（兼容入口：死信存储退回进程内实现，重启清零的历史语义）。
      *
      * @param recordSource  记录拉取源（Kafka 适配器或测试假实现）
      * @param recordHandler 业务处理器
@@ -106,9 +110,25 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     public OrderedKafkaConsumer(RecordSource recordSource,
                                 OrderedRecordHandler recordHandler,
                                 KafkaOrderedConsumerProperties properties) {
+        this(recordSource, recordHandler, properties, new InMemoryPoisonMessageStore());
+    }
+
+    /**
+     * 构造容器（完整装配：死信存储经端口注入，落库实现见 {@link DslPoisonMessageStore}）。
+     *
+     * @param recordSource  记录拉取源（Kafka 适配器或测试假实现）
+     * @param recordHandler 业务处理器
+     * @param properties    配置属性（不可为 null）
+     * @param poisonStore   死信存储端口（不可为 null）
+     */
+    public OrderedKafkaConsumer(RecordSource recordSource,
+                                OrderedRecordHandler recordHandler,
+                                KafkaOrderedConsumerProperties properties,
+                                PoisonMessageStore poisonStore) {
         this.recordSource = Objects.requireNonNull(recordSource, "recordSource");
         this.recordHandler = Objects.requireNonNull(recordHandler, "recordHandler");
         this.properties = Objects.requireNonNull(properties, "properties");
+        this.poisonStore = Objects.requireNonNull(poisonStore, "poisonStore");
     }
 
     @Override
@@ -235,18 +255,22 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
             maybeTrimAttempts();
             if (attempts >= MAX_DELIVERY_ATTEMPTS) {
                 poisonCount.increment();
+                PoisonMessage poison = new PoisonMessage(UUID.randomUUID().toString(),
+                        record.topic(), record.partition(), record.offset(), record.key(),
+                        preview(record.payload()), attempts, ex.toString(), System.currentTimeMillis());
                 if (poisonStore.size() >= MAX_POISON_ENTRIES) {
                     log.error("死信存储已满（{} 条），毒消息仅计数不入存，需尽快经 /api/kafka/consumer/poison 补偿: "
                             + "topic={} partition={} offset={} key={} 异常={}",
                             MAX_POISON_ENTRIES, record.topic(), record.partition(),
                             record.offset(), record.key(), ex.toString());
+                } else if (!poisonStore.save(poison)) {
+                    log.error("毒消息入存失败（存储降级，仅计数与日志兜底）: "
+                                    + "topic={} partition={} offset={} key={} 异常={}",
+                            record.topic(), record.partition(), record.offset(),
+                            record.key(), ex.toString());
                 } else {
-                    String pid = UUID.randomUUID().toString();
-                    poisonStore.put(pid, new PoisonMessage(pid, record.topic(), record.partition(),
-                            record.offset(), record.key(), preview(record.payload()), attempts,
-                            ex.toString(), System.currentTimeMillis()));
                     log.error("记录处理连续失败 {} 次，判定为毒消息（已收入死信存储，可经 /api/kafka/consumer/poison 补偿）: "
-                            + "topic={} partition={} offset={} key={} 异常={}",
+                                    + "topic={} partition={} offset={} key={} 异常={}",
                             attempts, record.topic(), record.partition(), record.offset(), record.key(), ex.toString());
                 }
             }
@@ -345,15 +369,15 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     }
 
     /**
-     * 当前内存死信存储中的毒消息快照（返回副本，遍历安全）。
+     * 当前死信存储中的毒消息快照（实现须返回副本，遍历安全）。
      *
      * @return 毒消息列表；无则空列表
      */
     public List<PoisonMessage> poisonEntries() {
-        return List.copyOf(poisonStore.values());
+        return poisonStore.findAll();
     }
 
-    /** @return 内存死信存储当前条目数 */
+    /** @return 死信存储当前条目数 */
     public int poisonStoreSize() {
         return poisonStore.size();
     }

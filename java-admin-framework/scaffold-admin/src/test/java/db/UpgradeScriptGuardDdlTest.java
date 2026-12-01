@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * 升级脚本存在性守卫回归：全部 upgrade_*.sql 的加列 / 建索引必须经
+ * 升级脚本存在性守卫回归：全部 upgrade_*.sql 的加列 / 建索引 / 建表必须经
  * information_schema + PREPARE/EXECUTE 动态 SQL 守卫（非存储过程），可安全重复执行；
  * 不得存在绕过守卫的裸 ALTER TABLE / CREATE UNIQUE INDEX 语句。
  */
@@ -24,6 +24,7 @@ class UpgradeScriptGuardDdlTest {
             "upgrade_dict_data_value_unique_index.sql",
             "upgrade_form_code_unique_index.sql",
             "upgrade_idempotency_unique_index.sql",
+            "upgrade_kafka_poison_table.sql",
             "upgrade_mask_strategy_code_unique_index.sql",
             "upgrade_menu_code_unique_index.sql",
             "upgrade_notification_template_code_unique_index.sql",
@@ -41,7 +42,8 @@ class UpgradeScriptGuardDdlTest {
         for (String name : SCRIPTS) {
             String script = resource(name);
             assertTrue(script.contains("SET @col_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS")
-                            || script.contains("SET @idx_exists := (SELECT COUNT(*) FROM information_schema.STATISTICS"),
+                            || script.contains("SET @idx_exists := (SELECT COUNT(*) FROM information_schema.STATISTICS")
+                            || script.contains("SET @tbl_exists := (SELECT COUNT(*) FROM information_schema.TABLES"),
                     name + " 必须至少包含一个存在性守卫块");
             assertTrue(script.contains("PREPARE stmt FROM @ddl;"), name + " 必须经 PREPARE/EXECUTE 执行 DDL");
             assertTrue(script.contains("EXECUTE stmt;"), name + " 必须经 PREPARE/EXECUTE 执行 DDL");
