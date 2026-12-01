@@ -5,7 +5,7 @@ import com.acme.scaffold.monitor.alert.AlertInboxEntry;
 import com.acme.scaffold.monitor.alert.AlertProperties;
 import com.acme.scaffold.monitor.alert.AlertReceiverService;
 import com.acme.scaffold.monitor.alert.rules.AlertRuleRules;
-import com.acme.scaffold.monitor.alert.rules.AlertWebhookTargetRules;
+import com.acme.scaffold.common.net.OutboundTargetRules;
 import com.acme.scaffold.monitor.domain.AlertRuleCreateRequest;
 import com.acme.scaffold.monitor.domain.AlertRulePreviewView;
 import com.acme.scaffold.monitor.domain.AlertRuleUpdateRequest;
@@ -60,7 +60,7 @@ public class AlertRuleService {
 
     /**
      * WEBHOOK 渠道地址保存时校验（SSRF 防护第一道门）：scheme 白名单 + 内网/保留地址拦截，
-     * 与出站链路（{@link AlertDispatchService}）共用 {@link AlertWebhookTargetRules}；
+     * 与出站链路（{@link AlertDispatchService}）共用 {@link OutboundTargetRules}；
      * 不通过以 400 返回，错误不落库。
      */
     private void validateWebhookTarget(AlertRule rule) {
@@ -71,7 +71,7 @@ public class AlertRuleService {
         if (url == null || url.isBlank()) {
             return; // 渠道配置非空校验由 AlertRuleRules.validate 负责
         }
-        List<String> errors = AlertWebhookTargetRules.validate(url, allowPrivateWebhookTarget);
+        List<String> errors = OutboundTargetRules.validate(url, allowPrivateWebhookTarget);
         if (!errors.isEmpty()) {
             throw BusinessException.badRequest(String.join("; ", errors));
         }

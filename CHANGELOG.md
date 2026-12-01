@@ -4,6 +4,29 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 出站 Webhook SSRF 防护下沉共享并覆盖通知渠道（OutboundTargetRules）
+
+- **背景**：R45 为告警出站补了 SSRF 防护，但规则类落在 `scaffold-monitor`，审计随即
+  发现**同类缺口**：通知 Webhook 渠道（`RestTemplateWebhookClient`，含机器人渠道复用的
+  出站口）对消息携带或配置的 URL 同样无目标校验——业务消息可自带 `webhookUrl`，
+  暴露面比告警更广。两域需要同一口径的校验规则。
+- **实现**：
+  - 校验规则下沉 `scaffold-common`：新包 `common.net` 下 `OutboundTargetRules`
+    （原 `AlertWebhookTargetRules` 平移泛化），告警出站与通知 Webhook 共用；
+    monitor 侧旧类删除、引用与测试迁移。
+  - 通知侧接入：`RestTemplateWebhookClient.post` 出站前校验，被拒目标抛
+    `IllegalStateException`（与报文序列化失败同路径，走既有发送失败语义），不发请求；
+    `WebhookProperties` 新增 `allow-private-network`（默认 false，fail-closed），
+    `application.yml` 登记注释。
+  - 校验在每次出站前实时执行（消息 url 业务侧可控，不能只在配置时校验）。
+- **测试**：规则测试 9 例迁移至 common（`OutboundTargetRulesTest`，口径不变）；
+  新增 `RestTemplateWebhookClientTest` 6 例（回环/元数据地址拦截且零 HTTP 调用、
+  离线 fail-closed、放行开关放行、公网文档段通过、拒绝信息带原因）。
+  后端 1110 → 1125 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：机器人渠道（企业微信/钉钉）经 `WebhookClient` 同一端口出站，自动获得同口径
+  防护；内网机器人网关部署需显式开启各自域的 `allow-private-network`。
+
 ### 告警出站 Webhook SSRF 防护（AlertWebhookTargetRules fail-closed）
 
 - **背景**：告警规则的 `channelConfig` 是管理员填写的任意 URL，规则触发后服务端会向其

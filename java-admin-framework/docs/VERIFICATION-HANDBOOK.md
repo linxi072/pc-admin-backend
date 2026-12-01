@@ -2810,6 +2810,37 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dm 出站 Webhook SSRF 防护共享化回归（OutboundTargetRules 覆盖通知渠道）
+
+**目标**：R45 的校验规则落在 monitor，通知 Webhook 渠道（`RestTemplateWebhookClient`，
+含机器人渠道复用出站口）对消息携带/配置的 URL 仍无目标校验——暴露面更广（业务消息可
+自带 `webhookUrl`）。规则下沉 `scaffold-common`（`common.net.OutboundTargetRules`）
+供两域共用，并接入通知出站链路。
+
+**验收标准**：common 规则测试 9 例迁移全过 + `RestTemplateWebhookClientTest` 新增
+6 例全过；后端累计 1125 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 规则下沉 | monitor 旧类删除，AlertDispatchService/AlertRuleService 改引 common；口径与 R45 完全一致（迁移测试 9 例不变） |
+| 通知出站拦截 | 回环/元数据地址 post 抛 IllegalStateException 且 RestTemplate 零调用；.invalid 域名离线 fail-closed |
+| 逃生口 | app.notifications.webhook.allow-private-network=true 时内网目标可出站（RestTemplate 桩验证调用发生） |
+| 通过路径 | 公网文档段 203.0.113.10 字面 IP 出站成功；拒绝信息携带原因 |
+| 配置登记 | application.yml allow-private-network 注释与取值 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common,scaffold-monitor,scaffold-system -am test -Dtest='OutboundTargetRulesTest,AlertDispatchServiceTest,AlertRuleServiceTest,RestTemplateWebhookClientTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 36, Failures: 0, Errors: 0
+mvn -o test          # 预期 1125 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：机器人渠道（企业微信/钉钉）经同一 `WebhookClient` 端口出站，自动获得同口径
+防护；内网接收端部署需显式开启所在域的 `allow-private-network`。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

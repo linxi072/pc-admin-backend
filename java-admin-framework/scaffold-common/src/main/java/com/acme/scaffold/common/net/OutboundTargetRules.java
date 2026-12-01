@@ -1,4 +1,4 @@
-package com.acme.scaffold.monitor.alert.rules;
+package com.acme.scaffold.common.net;
 
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -9,13 +9,14 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 告警出站 Webhook 目标地址校验（SSRF 防护纯函数）。
+ * 服务端出站 Webhook 目标地址校验（SSRF 防护共享规则）。
  *
- * <p><b>为什么需要</b>：告警规则的 {@code channelConfig} 是管理员在表单里填写的任意 URL，
- * 触发后服务端会向其发起 POST——若不校验，一个被攻陷的管理员会话（或配置录入失误）
- * 可把出站地址指向 {@code 127.0.0.1}/{@code 169.254.169.254}（云元数据）/{@code 10.x} 等
- * 内网目标，让服务端充当 SSRF 跳板探测内网。规则引擎出站链路（{@code AlertDispatchService}）
- * 与规则保存校验（{@code AlertRuleService}）共用本类。</p>
+ * <p><b>为什么需要</b>：凡是「按配置/消息携带的任意 URL 发起服务端出站 POST」的链路
+ * （告警规则出站 {@code AlertDispatchService}、通知 Webhook/机器人渠道
+ * {@code RestTemplateWebhookClient} 等）都面临同一暴露面——若不校验，一个被攻陷的
+ * 管理员会话（或配置录入失误、消息伪造）可把出站地址指向 {@code 127.0.0.1}/
+ * {@code 169.254.169.254}（云元数据）/{@code 10.x} 等内网目标，让服务端充当 SSRF
+ * 跳板探测内网。各出站链路共用本类，口径一致。</p>
  *
  * <p><b>校验口径</b>（fail-closed）：scheme 白名单（http/https）→ host 可解析 →
  * 解析出的<b>每个</b>地址均非内网/保留段（回环、链路本地、站点本地、IPv4 私有三段、
@@ -23,11 +24,12 @@ import java.util.Locale;
  * DNS 解析经 {@link HostResolver} 注入——生产用 {@link InetAddress#getAllByName(String)}，
  * 单测注入桩；解析失败按「不可判定」拒绝（与防重放缓存饱和 fail-closed 同姿态）。</p>
  *
- * <p><b>逃生口</b>：{@code allowPrivateNetwork=true}（{@code monitoring.alert.webhook.allow-private-network}）
+ * <p><b>逃生口</b>：{@code allowPrivateNetwork=true}（各域自己的配置开关，如
+ * {@code monitoring.alert.webhook.allow-private-network} / {@code app.notifications.webhook.allow-private-network}）
  * 时跳过内网判定——面向确有内网 Webhook 接收端（如内网机器人网关）的部署，
  * 由运维显式开启并自行承担网络边界责任。</p>
  */
-public final class AlertWebhookTargetRules {
+public final class OutboundTargetRules {
 
     /** 主机名解析端口（可注入以便单测离线）。 */
     @FunctionalInterface
@@ -37,7 +39,7 @@ public final class AlertWebhookTargetRules {
 
     private static final HostResolver DNS_RESOLVER = InetAddress::getAllByName;
 
-    private AlertWebhookTargetRules() {
+    private OutboundTargetRules() {
     }
 
     /** 生产口径：真实 DNS 解析。 */
@@ -92,7 +94,7 @@ public final class AlertWebhookTargetRules {
             if (isPrivateAddress(address)) {
                 errors.add("Webhook 地址解析到内网/保留地址 " + address.getHostAddress()
                         + "（回环/链路本地/私网段/IPv6 ULA 不可出站；"
-                        + "确有内网接收端请开启 monitoring.alert.webhook.allow-private-network）");
+                        + "确有内网接收端请开启所在域的 allow-private-network 开关）");
             }
         }
         return errors;

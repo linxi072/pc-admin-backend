@@ -150,6 +150,10 @@ app:
       # 读超时 / 连接超时（毫秒）
       timeout-ms: 5000
       connect-timeout-ms: 2000
+      # 是否放行出站目标为内网/保留地址（回环/链路本地/私网段/IPv6 ULA）。默认 false（fail-closed）：
+      # 防止消息携带或配置的 Webhook 地址被用作 SSRF 跳板探测内网（与告警出站共用 OutboundTargetRules 口径）；
+      # 确有内网接收端时显式开启，网络边界责任自负
+      allow-private-network: false
     # M35 机器人渠道：企业微信 / 钉钉。默认关闭，启用并配置地址后才外发。
     # 机器人地址统一复用消息 webhookUrl 字段；此处 default 仅作兜底。
     wecom:
