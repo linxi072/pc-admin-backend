@@ -1,16 +1,37 @@
 <template>
   <div class="panel">
-    <h3 class="panel-title">{{ '绑定与安全验证' }}</h3>
-    <p class="panel-desc">{{ '用于接收通知与找回密码。解绑后对应的通知渠道会自动关闭。' }}</p>
+    <h3 class="panel-title">
+      {{ '绑定与安全验证' }}
+    </h3>
+    <p class="panel-desc">
+      {{ '用于接收通知与找回密码。解绑后对应的通知渠道会自动关闭。' }}
+    </p>
 
-    <el-descriptions :column="1" border class="bind-list">
+    <el-descriptions
+      :column="1"
+      border
+      class="bind-list"
+    >
       <el-descriptions-item :label="'手机号'">
         <div class="row">
           <template v-if="profile?.mobileBound">
             <span class="value">{{ maskedMobile }}</span>
-            <el-tag type="success" size="small" effect="plain">{{ '已绑定' }}</el-tag>
+            <el-tag
+              type="success"
+              size="small"
+              effect="plain"
+            >
+              {{ '已绑定' }}
+            </el-tag>
           </template>
-          <el-tag v-else type="info" size="small" effect="plain">{{ '未绑定' }}</el-tag>
+          <el-tag
+            v-else
+            type="info"
+            size="small"
+            effect="plain"
+          >
+            {{ '未绑定' }}
+          </el-tag>
           <span class="spacer" />
           <el-button
             v-if="profile?.mobileBound"
@@ -36,9 +57,22 @@
         <div class="row">
           <template v-if="profile?.emailBound">
             <span class="value">{{ profile.email }}</span>
-            <el-tag type="success" size="small" effect="plain">{{ '已绑定' }}</el-tag>
+            <el-tag
+              type="success"
+              size="small"
+              effect="plain"
+            >
+              {{ '已绑定' }}
+            </el-tag>
           </template>
-          <el-tag v-else type="info" size="small" effect="plain">{{ '未绑定' }}</el-tag>
+          <el-tag
+            v-else
+            type="info"
+            size="small"
+            effect="plain"
+          >
+            {{ '未绑定' }}
+          </el-tag>
           <span class="spacer" />
           <el-button
             v-if="profile?.emailBound"
@@ -76,8 +110,16 @@
       width="420px"
       :close-on-click-modal="false"
     >
-      <el-form ref="bindFormRef" :model="bindForm" :rules="bindRules" label-width="80px">
-        <el-form-item :label="channelLabel" prop="contact">
+      <el-form
+        ref="bindFormRef"
+        :model="bindForm"
+        :rules="bindRules"
+        label-width="80px"
+      >
+        <el-form-item
+          :label="channelLabel"
+          prop="contact"
+        >
           <el-input
             v-model="bindForm.contact"
             :placeholder="channel === 'MOBILE' ? '请输入 11 位手机号' : '请输入邮箱地址'"
@@ -85,12 +127,24 @@
           />
         </el-form-item>
         <el-form-item :label="'验证码'">
-          <el-input v-model="bindForm.code" :placeholder="'演示环境暂不校验'" disabled />
+          <el-input
+            v-model="bindForm.code"
+            :placeholder="'演示环境暂不校验'"
+            disabled
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="bindVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting === 'BIND'" @click="onBind">{{ '确认绑定' }}</el-button>
+        <el-button @click="bindVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting === 'BIND'"
+          @click="onBind"
+        >
+          {{ '确认绑定' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

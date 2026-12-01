@@ -1,10 +1,18 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '在线用户管理' }}</h2>
+    <h2 class="page-title">
+      {{ '在线用户管理' }}
+    </h2>
     <el-card class="page-card">
-      <el-tabs v-model="activeTab" @tab-change="onTabChange">
+      <el-tabs
+        v-model="activeTab"
+        @tab-change="onTabChange"
+      >
         <!-- ============ Tab1：在线会话 ============ -->
-        <el-tab-pane :label="'在线会话'" name="sessions">
+        <el-tab-pane
+          :label="'在线会话'"
+          name="sessions"
+        >
           <!-- 搜索筛选 -->
           <div class="toolbar">
             <div class="toolbar-filters">
@@ -30,10 +38,24 @@
               </div>
               <div class="filter-group">
                 <span class="filter-label">{{ '状态' }}</span>
-                <el-select v-model="query.status" :placeholder="'状态'" clearable style="width: 130px">
-                  <el-option :label="'在线'" value="ONLINE" />
-                  <el-option :label="'空闲'" value="IDLE" />
-                  <el-option :label="'已限制'" value="RESTRICTED" />
+                <el-select
+                  v-model="query.status"
+                  :placeholder="'状态'"
+                  clearable
+                  style="width: 130px"
+                >
+                  <el-option
+                    :label="'在线'"
+                    value="ONLINE"
+                  />
+                  <el-option
+                    :label="'空闲'"
+                    value="IDLE"
+                  />
+                  <el-option
+                    :label="'已限制'"
+                    value="RESTRICTED"
+                  />
                 </el-select>
               </div>
               <div class="filter-group">
@@ -44,19 +66,50 @@
                   style="width: 110px"
                   @change="onRefreshIntervalChange"
                 >
-                  <el-option :label="'关闭'" :value="0" />
-                  <el-option :label="'5 秒'" :value="5000" />
-                  <el-option :label="'10 秒'" :value="10000" />
-                  <el-option :label="'30 秒'" :value="30000" />
-                  <el-option :label="'60 秒'" :value="60000" />
+                  <el-option
+                    :label="'关闭'"
+                    :value="0"
+                  />
+                  <el-option
+                    :label="'5 秒'"
+                    :value="5000"
+                  />
+                  <el-option
+                    :label="'10 秒'"
+                    :value="10000"
+                  />
+                  <el-option
+                    :label="'30 秒'"
+                    :value="30000"
+                  />
+                  <el-option
+                    :label="'60 秒'"
+                    :value="60000"
+                  />
                 </el-select>
               </div>
             </div>
             <div class="toolbar-actions">
               <div class="action-buttons">
-                <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-                <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-                <el-button :icon="Download" @click="onExportSessionsCsv">{{ '导出当前页 CSV' }}</el-button>
+                <el-button
+                  type="primary"
+                  :icon="Search"
+                  @click="onSearch"
+                >
+                  {{ '查询' }}
+                </el-button>
+                <el-button
+                  :icon="RefreshLeft"
+                  @click="resetQuery"
+                >
+                  {{ '重置' }}
+                </el-button>
+                <el-button
+                  :icon="Download"
+                  @click="onExportSessionsCsv"
+                >
+                  {{ '导出当前页 CSV' }}
+                </el-button>
               </div>
               <div class="action-buttons">
                 <!-- 批量强制下线：勾选行后可用；含当前设备时确认框额外警示 -->
@@ -65,52 +118,122 @@
                   :icon="SwitchButton"
                   :disabled="!selection.length"
                   @click="onBatchForceLogout"
-                >{{ '强制下线' }}<template v-if="selection.length">（{{ selection.length }}）</template>
+                >
+                  {{ '强制下线' }}<template v-if="selection.length">
+                    （{{ selection.length }}）
+                  </template>
                 </el-button>
               </div>
             </div>
           </div>
 
           <el-table
-            :data="rows"
             v-loading="loading"
+            :data="rows"
             border
             stripe
             @selection-change="onSelectionChange"
           >
-            <el-table-column type="selection" width="42" />
-            <el-table-column prop="username" :label="'账号'" width="140" />
-            <el-table-column :label="'姓名'" width="110">
-              <template #default="{ row }">{{ row.displayName || '-' }}</template>
+            <el-table-column
+              type="selection"
+              width="42"
+            />
+            <el-table-column
+              prop="username"
+              :label="'账号'"
+              width="140"
+            />
+            <el-table-column
+              :label="'姓名'"
+              width="110"
+            >
+              <template #default="{ row }">
+                {{ row.displayName || '-' }}
+              </template>
             </el-table-column>
-            <el-table-column prop="loginIp" :label="'登录IP'" width="140">
-              <template #default="{ row }">{{ row.loginIp || '-' }}</template>
+            <el-table-column
+              prop="loginIp"
+              :label="'登录IP'"
+              width="140"
+            >
+              <template #default="{ row }">
+                {{ row.loginIp || '-' }}
+              </template>
             </el-table-column>
-            <el-table-column :label="'登录时间'" width="165">
-              <template #default="{ row }">{{ formatTime(row.loginAt) }}</template>
+            <el-table-column
+              :label="'登录时间'"
+              width="165"
+            >
+              <template #default="{ row }">
+                {{ formatTime(row.loginAt) }}
+              </template>
             </el-table-column>
-            <el-table-column :label="'最近活跃'" width="165">
-              <template #default="{ row }">{{ formatTime(row.lastActiveAt) }}</template>
+            <el-table-column
+              :label="'最近活跃'"
+              width="165"
+            >
+              <template #default="{ row }">
+                {{ formatTime(row.lastActiveAt) }}
+              </template>
             </el-table-column>
-            <el-table-column :label="'会话状态'" width="95">
+            <el-table-column
+              :label="'会话状态'"
+              width="95"
+            >
               <template #default="{ row }">
                 <!-- 状态标签统一走 utils/status 映射 -->
-                <el-tag :type="statusTag(row.status).type" size="small" effect="dark">
+                <el-tag
+                  :type="statusTag(row.status).type"
+                  size="small"
+                  effect="dark"
+                >
                   {{ statusTag(row.status).label }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'设备'" min-width="150" show-overflow-tooltip>
+            <el-table-column
+              :label="'设备'"
+              min-width="150"
+              show-overflow-tooltip
+            >
               <template #default="{ row }">
-                <span v-if="isCurrentDevice(row)" class="current-device">{{ '当前设备' }}<el-tag type="success" size="small" style="margin-left: 6px">{{ '本机' }}</el-tag>
+                <span
+                  v-if="isCurrentDevice(row)"
+                  class="current-device"
+                >{{ '当前设备' }}<el-tag
+                  type="success"
+                  size="small"
+                  style="margin-left: 6px"
+                >{{ '本机' }}</el-tag>
                 </span>
-                <span v-else class="text-muted">{{ row.userAgent || row.deviceId || '-' }}</span>
+                <span
+                  v-else
+                  class="text-muted"
+                >{{ row.userAgent || row.deviceId || '-' }}</span>
               </template>
             </el-table-column>
-            <el-table-column :label="'操作'" width="150" fixed="right">
+            <el-table-column
+              :label="'操作'"
+              width="150"
+              fixed="right"
+            >
               <template #default="{ row }">
-                <el-button link type="danger" :icon="SwitchButton" @click="onForceLogout([row])">{{ '强制下线' }}</el-button>
-                <el-button link type="warning" :icon="Lock" @click="openRestrict(row)">{{ '限制登录' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="SwitchButton"
+                  @click="onForceLogout([row])"
+                >
+                  {{ '强制下线' }}
+                </el-button>
+                <el-button
+                  link
+                  type="warning"
+                  :icon="Lock"
+                  @click="openRestrict(row)"
+                >
+                  {{ '限制登录' }}
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -129,7 +252,10 @@
         </el-tab-pane>
 
         <!-- ============ Tab2：登录限制记录（结构化操作日志） ============ -->
-        <el-tab-pane :label="'限制记录'" name="restrictions">
+        <el-tab-pane
+          :label="'限制记录'"
+          name="restrictions"
+        >
           <div class="toolbar">
             <div class="toolbar-filters">
               <div class="filter-group">
@@ -144,57 +270,142 @@
               </div>
               <div class="filter-group">
                 <span class="filter-label">{{ '状态' }}</span>
-                <el-select v-model="rQuery.status" :placeholder="'状态'" clearable style="width: 130px">
-                  <el-option :label="'生效中'" value="ACTIVE" />
-                  <el-option :label="'已解除'" value="RELEASED" />
+                <el-select
+                  v-model="rQuery.status"
+                  :placeholder="'状态'"
+                  clearable
+                  style="width: 130px"
+                >
+                  <el-option
+                    :label="'生效中'"
+                    value="ACTIVE"
+                  />
+                  <el-option
+                    :label="'已解除'"
+                    value="RELEASED"
+                  />
                 </el-select>
               </div>
             </div>
             <div class="toolbar-actions">
               <div class="action-buttons">
-                <el-button type="primary" :icon="Search" @click="loadRestrictions">{{ '查询' }}</el-button>
-                <el-button :icon="RefreshLeft" @click="resetRestrictionQuery">{{ '重置' }}</el-button>
-                <el-button :icon="Download" @click="onExportRestrictionsCsv">{{ '导出当前页 CSV' }}</el-button>
+                <el-button
+                  type="primary"
+                  :icon="Search"
+                  @click="loadRestrictions"
+                >
+                  {{ '查询' }}
+                </el-button>
+                <el-button
+                  :icon="RefreshLeft"
+                  @click="resetRestrictionQuery"
+                >
+                  {{ '重置' }}
+                </el-button>
+                <el-button
+                  :icon="Download"
+                  @click="onExportRestrictionsCsv"
+                >
+                  {{ '导出当前页 CSV' }}
+                </el-button>
               </div>
             </div>
           </div>
 
-          <el-table :data="rRows" v-loading="rLoading" border stripe>
-            <el-table-column prop="username" :label="'账号'" width="140" />
-            <el-table-column :label="'姓名'" width="100">
-              <template #default="{ row }">{{ row.displayName || '-' }}</template>
+          <el-table
+            v-loading="rLoading"
+            :data="rRows"
+            border
+            stripe
+          >
+            <el-table-column
+              prop="username"
+              :label="'账号'"
+              width="140"
+            />
+            <el-table-column
+              :label="'姓名'"
+              width="100"
+            >
+              <template #default="{ row }">
+                {{ row.displayName || '-' }}
+              </template>
             </el-table-column>
-            <el-table-column prop="reason" :label="'限制原因'" min-width="160" show-overflow-tooltip />
-            <el-table-column :label="'时长'" width="90">
-              <template #default="{ row }">{{ durationLabel(row.durationMinutes) }}</template>
+            <el-table-column
+              prop="reason"
+              :label="'限制原因'"
+              min-width="160"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              :label="'时长'"
+              width="90"
+            >
+              <template #default="{ row }">
+                {{ durationLabel(row.durationMinutes) }}
+              </template>
             </el-table-column>
-            <el-table-column prop="restrictedByName" :label="'限制人'" width="100">
-              <template #default="{ row }">{{ row.restrictedByName || '-' }}</template>
+            <el-table-column
+              prop="restrictedByName"
+              :label="'限制人'"
+              width="100"
+            >
+              <template #default="{ row }">
+                {{ row.restrictedByName || '-' }}
+              </template>
             </el-table-column>
-            <el-table-column :label="'限制时间'" width="165">
-              <template #default="{ row }">{{ formatTime(row.restrictedAt) }}</template>
+            <el-table-column
+              :label="'限制时间'"
+              width="165"
+            >
+              <template #default="{ row }">
+                {{ formatTime(row.restrictedAt) }}
+              </template>
             </el-table-column>
-            <el-table-column :label="'到期时间'" width="165">
-              <template #default="{ row }">{{ row.expireAt ? formatTime(row.expireAt) : '长期' }}</template>
+            <el-table-column
+              :label="'到期时间'"
+              width="165"
+            >
+              <template #default="{ row }">
+                {{ row.expireAt ? formatTime(row.expireAt) : '长期' }}
+              </template>
             </el-table-column>
-            <el-table-column :label="'解除信息'" width="150">
+            <el-table-column
+              :label="'解除信息'"
+              width="150"
+            >
               <template #default="{ row }">
                 <template v-if="row.status === 'RELEASED'">
                   <div>{{ formatTime(row.releasedAt) }}</div>
-                  <div class="text-muted">{{ row.releaseType === 'AUTO_EXPIRED' ? '到期自动解除' : '手动解除' }}</div>
+                  <div class="text-muted">
+                    {{ row.releaseType === 'AUTO_EXPIRED' ? '到期自动解除' : '手动解除' }}
+                  </div>
                 </template>
-                <span v-else class="text-muted">-</span>
+                <span
+                  v-else
+                  class="text-muted"
+                >-</span>
               </template>
             </el-table-column>
-            <el-table-column :label="'状态'" width="90">
+            <el-table-column
+              :label="'状态'"
+              width="90"
+            >
               <template #default="{ row }">
                 <!-- 限制记录的 ACTIVE 意为「生效中」，与全局 STATUS_TAGS 的「启用」语义不同，保留本页判断 -->
-                <el-tag :type="row.status === 'ACTIVE' ? 'danger' : 'info'" size="small">
+                <el-tag
+                  :type="row.status === 'ACTIVE' ? 'danger' : 'info'"
+                  size="small"
+                >
                   {{ row.status === 'ACTIVE' ? '生效中' : '已解除' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'操作'" width="90" fixed="right">
+            <el-table-column
+              :label="'操作'"
+              width="90"
+              fixed="right"
+            >
               <template #default="{ row }">
                 <el-button
                   v-if="row.status === 'ACTIVE'"
@@ -204,7 +415,10 @@
                 >
                   解除
                 </el-button>
-                <span v-else class="text-muted">-</span>
+                <span
+                  v-else
+                  class="text-muted"
+                >-</span>
               </template>
             </el-table-column>
           </el-table>
@@ -225,28 +439,73 @@
     </el-card>
 
     <!-- ============ 设置临时限制登录 ============ -->
-    <el-dialog v-model="restrictVisible" :title="'设置临时限制登录'" width="480px">
-      <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 12px">
+    <el-dialog
+      v-model="restrictVisible"
+      :title="'设置临时限制登录'"
+      width="480px"
+    >
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 12px"
+      >
         <template #title>
           限制后该用户全部在线会话将立即强制下线，且在限制期内无法登录；到期自动解除，也可手动提前解除。
         </template>
       </el-alert>
-      <el-form :model="restrictForm" :rules="restrictRules" ref="restrictFormRef" label-width="90px">
+      <el-form
+        ref="restrictFormRef"
+        :model="restrictForm"
+        :rules="restrictRules"
+        label-width="90px"
+      >
         <el-form-item :label="'账号'">
           <span>{{ restrictTarget.username }}</span>
         </el-form-item>
-        <el-form-item :label="'限制时长'" prop="durationMinutes">
-          <el-select v-model="restrictForm.durationMinutes" style="width: 100%" :placeholder="'选择时长'">
-            <el-option :label="'30 分钟'" :value="30" />
-            <el-option :label="'1 小时'" :value="60" />
-            <el-option :label="'12 小时'" :value="720" />
-            <el-option :label="'1 天'" :value="1440" />
-            <el-option :label="'3 天'" :value="4320" />
-            <el-option :label="'7 天'" :value="10080" />
-            <el-option :label="'长期（仅手动解除）'" :value="0" />
+        <el-form-item
+          :label="'限制时长'"
+          prop="durationMinutes"
+        >
+          <el-select
+            v-model="restrictForm.durationMinutes"
+            style="width: 100%"
+            :placeholder="'选择时长'"
+          >
+            <el-option
+              :label="'30 分钟'"
+              :value="30"
+            />
+            <el-option
+              :label="'1 小时'"
+              :value="60"
+            />
+            <el-option
+              :label="'12 小时'"
+              :value="720"
+            />
+            <el-option
+              :label="'1 天'"
+              :value="1440"
+            />
+            <el-option
+              :label="'3 天'"
+              :value="4320"
+            />
+            <el-option
+              :label="'7 天'"
+              :value="10080"
+            />
+            <el-option
+              :label="'长期（仅手动解除）'"
+              :value="0"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item :label="'限制原因'" prop="reason">
+        <el-form-item
+          :label="'限制原因'"
+          prop="reason"
+        >
           <el-input
             v-model="restrictForm.reason"
             type="textarea"
@@ -258,8 +517,16 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="restrictVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmitRestrict">{{ '确认限制' }}</el-button>
+        <el-button @click="restrictVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmitRestrict"
+        >
+          {{ '确认限制' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

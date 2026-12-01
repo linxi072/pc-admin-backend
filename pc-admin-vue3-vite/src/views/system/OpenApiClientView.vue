@@ -1,8 +1,13 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '开放平台客户端' }}</h2>
+    <h2 class="page-title">
+      {{ '开放平台客户端' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
@@ -18,57 +23,167 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.status" :placeholder="'全部'" clearable style="width: 120px">
-              <el-option :label="'启用'" value="ENABLED" />
-              <el-option :label="'停用'" value="DISABLED" />
+            <el-select
+              v-model="query.status"
+              :placeholder="'全部'"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                :label="'启用'"
+                value="ENABLED"
+              />
+              <el-option
+                :label="'停用'"
+                value="DISABLED"
+              />
             </el-select>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-            <el-button type="success" :icon="Plus" @click="openCreate">{{ '注册客户端' }}</el-button>
-            <el-button :icon="Key" @click="openTokenTest()">{{ '测试令牌签发' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
+            <el-button
+              type="success"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '注册客户端' }}
+            </el-button>
+            <el-button
+              :icon="Key"
+              @click="openTokenTest()"
+            >
+              {{ '测试令牌签发' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 客户端列表 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="clientId" :label="'客户端ID'" width="200" sortable="custom" show-overflow-tooltip />
-        <el-table-column prop="clientName" :label="'名称'" width="180" show-overflow-tooltip />
-        <el-table-column prop="scopes" :label="'授权范围'" min-width="160" show-overflow-tooltip>
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="clientId"
+          :label="'客户端ID'"
+          width="200"
+          sortable="custom"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="clientName"
+          :label="'名称'"
+          width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="scopes"
+          :label="'授权范围'"
+          min-width="160"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            <el-tag v-for="s in splitScopes(row.scopes)" :key="s" size="small" style="margin-right: 4px">{{ s }}</el-tag>
+            <el-tag
+              v-for="s in splitScopes(row.scopes)"
+              :key="s"
+              size="small"
+              style="margin-right: 4px"
+            >
+              {{ s }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'状态'" width="90">
+        <el-table-column
+          :label="'状态'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'" size="small">
+            <el-tag
+              :type="row.status === 'ENABLED' ? 'success' : 'info'"
+              size="small"
+            >
               {{ row.status === 'ENABLED' ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'密钥轮换时间'" width="170">
+        <el-table-column
+          :label="'密钥轮换时间'"
+          width="170"
+        >
           <template #default="{ row }">
             <span v-if="row.secretRotatedAt">{{ formatTime(row.secretRotatedAt) }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'过期时间'" width="170">
+        <el-table-column
+          :label="'过期时间'"
+          width="170"
+        >
           <template #default="{ row }">
-            <span v-if="row.expiredAt" :class="{ expired: isExpired(row.expiredAt) }">{{ formatTime(row.expiredAt) }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-if="row.expiredAt"
+              :class="{ expired: isExpired(row.expiredAt) }"
+            >{{ formatTime(row.expiredAt) }}</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="230" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="230"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Refresh" @click="onRotate(row)">{{ '轮换密钥' }}</el-button>
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-popconfirm :title="'确认删除该客户端？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Refresh"
+              @click="onRotate(row)"
+            >
+              {{ '轮换密钥' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该客户端？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -93,16 +208,44 @@
     </el-card>
 
     <!-- 注册弹窗 -->
-    <el-dialog v-model="createVisible" :title="'注册客户端'" width="560px" @closed="resetCreateForm">
-      <el-form :model="createForm" :rules="createRules" ref="createFormRef" label-width="92px">
-        <el-form-item :label="'客户端ID'" prop="clientId">
-          <el-input v-model="createForm.clientId" :placeholder="'字母/数字开头，8~64 位，可含中划线/下划线'" />
+    <el-dialog
+      v-model="createVisible"
+      :title="'注册客户端'"
+      width="560px"
+      @closed="resetCreateForm"
+    >
+      <el-form
+        ref="createFormRef"
+        :model="createForm"
+        :rules="createRules"
+        label-width="92px"
+      >
+        <el-form-item
+          :label="'客户端ID'"
+          prop="clientId"
+        >
+          <el-input
+            v-model="createForm.clientId"
+            :placeholder="'字母/数字开头，8~64 位，可含中划线/下划线'"
+          />
         </el-form-item>
-        <el-form-item :label="'客户端名称'" prop="clientName">
-          <el-input v-model="createForm.clientName" :placeholder="'如 合作伙伴订单系统'" />
+        <el-form-item
+          :label="'客户端名称'"
+          prop="clientName"
+        >
+          <el-input
+            v-model="createForm.clientName"
+            :placeholder="'如 合作伙伴订单系统'"
+          />
         </el-form-item>
-        <el-form-item :label="'授权范围'" prop="scopes">
-          <el-input v-model="createForm.scopes" :placeholder="'逗号分隔，如 read,write；留空默认 read'" />
+        <el-form-item
+          :label="'授权范围'"
+          prop="scopes"
+        >
+          <el-input
+            v-model="createForm.scopes"
+            :placeholder="'逗号分隔，如 read,write；留空默认 read'"
+          />
         </el-form-item>
         <el-form-item :label="'过期时间'">
           <el-date-picker
@@ -114,31 +257,77 @@
           />
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="createForm.remark" type="textarea" :rows="2" />
+          <el-input
+            v-model="createForm.remark"
+            type="textarea"
+            :rows="2"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="creating" @click="onCreate">{{ '注册' }}</el-button>
+        <el-button @click="createVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="creating"
+          @click="onCreate"
+        >
+          {{ '注册' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 编辑弹窗 -->
-    <el-dialog v-model="editVisible" :title="'编辑客户端'" width="560px" @closed="resetEditForm">
-      <el-form :model="editForm" :rules="editRules" ref="editFormRef" label-width="92px">
+    <el-dialog
+      v-model="editVisible"
+      :title="'编辑客户端'"
+      width="560px"
+      @closed="resetEditForm"
+    >
+      <el-form
+        ref="editFormRef"
+        :model="editForm"
+        :rules="editRules"
+        label-width="92px"
+      >
         <el-form-item :label="'客户端ID'">
-          <el-input :model-value="editingClientId" disabled />
+          <el-input
+            :model-value="editingClientId"
+            disabled
+          />
         </el-form-item>
-        <el-form-item :label="'客户端名称'" prop="clientName">
+        <el-form-item
+          :label="'客户端名称'"
+          prop="clientName"
+        >
           <el-input v-model="editForm.clientName" />
         </el-form-item>
-        <el-form-item :label="'授权范围'" prop="scopes">
-          <el-input v-model="editForm.scopes" :placeholder="'逗号分隔'" />
+        <el-form-item
+          :label="'授权范围'"
+          prop="scopes"
+        >
+          <el-input
+            v-model="editForm.scopes"
+            :placeholder="'逗号分隔'"
+          />
         </el-form-item>
-        <el-form-item :label="'状态'" prop="status">
-          <el-select v-model="editForm.status" style="width: 100%">
-            <el-option :label="'启用'" value="ENABLED" />
-            <el-option :label="'停用'" value="DISABLED" />
+        <el-form-item
+          :label="'状态'"
+          prop="status"
+        >
+          <el-select
+            v-model="editForm.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ENABLED"
+            />
+            <el-option
+              :label="'停用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'过期时间'">
@@ -151,17 +340,34 @@
           />
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="editForm.remark" type="textarea" :rows="2" />
+          <el-input
+            v-model="editForm.remark"
+            type="textarea"
+            :rows="2"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="editVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSave">{{ '保存' }}</el-button>
+        <el-button @click="editVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSave"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 一次性密钥弹窗（注册/轮换共用） -->
-    <el-dialog v-model="secretVisible" :title="secretTitle" width="560px" @closed="closeSecret">
+    <el-dialog
+      v-model="secretVisible"
+      :title="secretTitle"
+      width="560px"
+      @closed="closeSecret"
+    >
       <el-alert
         type="warning"
         :closable="false"
@@ -170,28 +376,66 @@
       />
       <div class="secret-box">
         <span class="secret-text">{{ secretValue }}</span>
-        <el-button :icon="CopyDocument" @click="onCopySecret">{{ '复制' }}</el-button>
+        <el-button
+          :icon="CopyDocument"
+          @click="onCopySecret"
+        >
+          {{ '复制' }}
+        </el-button>
       </div>
       <template #footer>
-        <el-button type="primary" @click="secretVisible = false">{{ '我已保存' }}</el-button>
+        <el-button
+          type="primary"
+          @click="secretVisible = false"
+        >
+          {{ '我已保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 令牌签发自测弹窗（协议级 OAuth2 client_credentials 验证） -->
-    <el-dialog v-model="tokenTestVisible" :title="'令牌签发自测 (client_credentials)'" width="600px" @closed="resetTokenTest">
-      <el-form :model="tokenForm" label-width="92px">
+    <el-dialog
+      v-model="tokenTestVisible"
+      :title="'令牌签发自测 (client_credentials)'"
+      width="600px"
+      @closed="resetTokenTest"
+    >
+      <el-form
+        :model="tokenForm"
+        label-width="92px"
+      >
         <el-form-item :label="'客户端ID'">
-          <el-input v-model="tokenForm.clientId" :placeholder="'与列表中的客户端ID一致'" />
+          <el-input
+            v-model="tokenForm.clientId"
+            :placeholder="'与列表中的客户端ID一致'"
+          />
         </el-form-item>
         <el-form-item :label="'客户端密钥'">
-          <el-input v-model="tokenForm.clientSecret" type="password" show-password :placeholder="'注册/轮换时展示的明文密钥'" />
+          <el-input
+            v-model="tokenForm.clientSecret"
+            type="password"
+            show-password
+            :placeholder="'注册/轮换时展示的明文密钥'"
+          />
         </el-form-item>
       </el-form>
-      <el-alert v-if="tokenResult" type="success" :closable="false" show-icon :title="'令牌签发成功'">
+      <el-alert
+        v-if="tokenResult"
+        type="success"
+        :closable="false"
+        show-icon
+        :title="'令牌签发成功'"
+      >
         <div class="token-result">
           <div class="token-row">
             <span class="token-label">access_token</span>
-            <el-input :model-value="tokenResult.access_token" readonly type="textarea" :rows="3" class="token-value" />
+            <el-input
+              :model-value="tokenResult.access_token"
+              readonly
+              type="textarea"
+              :rows="3"
+              class="token-value"
+            />
           </div>
           <div class="token-row">
             <span class="token-label">token_type</span>
@@ -208,8 +452,16 @@
         </div>
       </el-alert>
       <template #footer>
-        <el-button @click="tokenTestVisible = false">{{ '关闭' }}</el-button>
-        <el-button type="primary" :loading="tokenTesting" @click="onIssueToken">{{ '签发令牌' }}</el-button>
+        <el-button @click="tokenTestVisible = false">
+          {{ '关闭' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="tokenTesting"
+          @click="onIssueToken"
+        >
+          {{ '签发令牌' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

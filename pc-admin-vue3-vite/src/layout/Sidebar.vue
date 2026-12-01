@@ -1,5 +1,9 @@
 <template>
-  <div ref="scrollRef" class="app-menu-scroll" @wheel="onWheel">
+  <div
+    ref="scrollRef"
+    class="app-menu-scroll"
+    @wheel="onWheel"
+  >
     <el-menu
       :collapse="collapsed"
       :default-active="activeIndex"
@@ -8,7 +12,11 @@
       @select="onSelect"
     >
       <!-- 菜单完全由后端「我的菜单」接口按当前用户角色动态返回，无前端硬编码 -->
-      <MenuTree v-for="item in menus" :key="item.id ?? item.menuCode" :item="item" />
+      <MenuTree
+        v-for="item in menus"
+        :key="item.id ?? item.menuCode"
+        :item="item"
+      />
     </el-menu>
   </div>
 </template>

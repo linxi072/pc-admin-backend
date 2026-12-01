@@ -1,6 +1,13 @@
 <template>
-  <span class="copy-text" :class="{ 'is-block': block }">
-    <span v-if="showText" class="copy-text__value" :title="displayText">{{ displayText }}</span>
+  <span
+    class="copy-text"
+    :class="{ 'is-block': block }"
+  >
+    <span
+      v-if="showText"
+      class="copy-text__value"
+      :title="displayText"
+    >{{ displayText }}</span>
     <el-button
       v-if="copyable"
       class="copy-text__btn"

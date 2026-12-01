@@ -1,50 +1,105 @@
 <template>
   <div class="consent-wrap">
-    <el-card class="consent-card" shadow="never">
+    <el-card
+      class="consent-card"
+      shadow="never"
+    >
       <!-- 加载态 -->
-      <div v-if="!ready" class="state-box">
-        <el-icon class="state-icon is-loading"><Loading /></el-icon>
+      <div
+        v-if="!ready"
+        class="state-box"
+      >
+        <el-icon class="state-icon is-loading">
+          <Loading />
+        </el-icon>
         <p>{{ '正在加载授权信息…' }}</p>
       </div>
 
       <!-- 异常态（令牌缺失/无效） -->
-      <div v-else-if="error" class="state-box">
-        <el-icon class="state-icon state-error"><WarningFilled /></el-icon>
-        <p class="state-msg">{{ error }}</p>
-        <el-button type="primary" @click="goHome">{{ '返回工作台' }}</el-button>
+      <div
+        v-else-if="error"
+        class="state-box"
+      >
+        <el-icon class="state-icon state-error">
+          <WarningFilled />
+        </el-icon>
+        <p class="state-msg">
+          {{ error }}
+        </p>
+        <el-button
+          type="primary"
+          @click="goHome"
+        >
+          {{ '返回工作台' }}
+        </el-button>
       </div>
 
       <!-- 同意页主体 -->
       <template v-else>
-        <h1 class="consent-title">{{ '授权请求' }}</h1>
-        <p class="consent-subtitle">{{ '以下应用请求访问您的账号，请确认是否授权：' }}</p>
+        <h1 class="consent-title">
+          {{ '授权请求' }}
+        </h1>
+        <p class="consent-subtitle">
+          {{ '以下应用请求访问您的账号，请确认是否授权：' }}
+        </p>
 
         <div class="app-block">
           <div class="app-row">
             <span class="app-key">{{ '应用' }}</span>
             <span class="app-val">{{ clientId || '未知应用' }}</span>
           </div>
-          <div v-if="redirectUri" class="app-row">
+          <div
+            v-if="redirectUri"
+            class="app-row"
+          >
             <span class="app-key">{{ '授权后将跳转至' }}</span>
-            <span class="app-val app-link" :title="redirectUri">{{ redirectUri }}</span>
+            <span
+              class="app-val app-link"
+              :title="redirectUri"
+            >{{ redirectUri }}</span>
           </div>
         </div>
 
         <div class="scopes-block">
-          <div class="block-title">{{ '该应用将获得以下权限' }}</div>
-          <ul v-if="scopes.length" class="scope-list">
-            <li v-for="s in scopes" :key="s">
-              <el-icon class="scope-icon"><Select /></el-icon>
+          <div class="block-title">
+            {{ '该应用将获得以下权限' }}
+          </div>
+          <ul
+            v-if="scopes.length"
+            class="scope-list"
+          >
+            <li
+              v-for="s in scopes"
+              :key="s"
+            >
+              <el-icon class="scope-icon">
+                <Select />
+              </el-icon>
               <div class="scope-text">
-                <div class="scope-name">{{ s }}</div>
-                <div v-if="scopeDesc(s)" class="scope-desc">{{ scopeDesc(s) }}</div>
+                <div class="scope-name">
+                  {{ s }}
+                </div>
+                <div
+                  v-if="scopeDesc(s)"
+                  class="scope-desc"
+                >
+                  {{ scopeDesc(s) }}
+                </div>
               </div>
             </li>
           </ul>
-          <p v-else class="scope-empty">{{ '（未申请具体权限范围）' }}</p>
+          <p
+            v-else
+            class="scope-empty"
+          >
+            {{ '（未申请具体权限范围）' }}
+          </p>
         </div>
 
-        <el-checkbox v-model="remember" class="remember-box">
+        <el-checkbox
+          v-model="remember"
+          class="remember-box"
+        >
           {{ '记住此授权（30 天内不再询问）' }}
         </el-checkbox>
 
@@ -57,7 +112,11 @@
           >
             {{ submitting ? '提交中…' : '允许' }}
           </el-button>
-          <el-button size="large" :disabled="submitting" @click="onDeny">
+          <el-button
+            size="large"
+            :disabled="submitting"
+            @click="onDeny"
+          >
             {{ '拒绝' }}
           </el-button>
         </div>

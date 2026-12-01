@@ -1,6 +1,8 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '菜单管理' }}</h2>
+    <h2 class="page-title">
+      {{ '菜单管理' }}
+    </h2>
     <el-card class="page-card">
       <div class="toolbar">
         <div class="toolbar-filters">
@@ -18,14 +20,20 @@
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新增菜单' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新增菜单' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <el-table
-        :data="treeData"
         v-loading="loading"
+        :data="treeData"
         element-:loading-text="'加载中...'"
         row-key="id"
         :row-class-name="rowClassName"
@@ -34,7 +42,10 @@
         stripe
         default-expand-all
       >
-        <el-table-column :label="'菜单名称'" min-width="200">
+        <el-table-column
+          :label="'菜单名称'"
+          min-width="200"
+        >
           <template #default="{ row }">
             <span
               class="drag-handle"
@@ -52,37 +63,74 @@
             <span class="menu-name">{{ row.menuName }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="menuCode" :label="'菜单编码'" width="150" />
-        <el-table-column :label="'类型'" width="90">
+        <el-table-column
+          prop="menuCode"
+          :label="'菜单编码'"
+          width="150"
+        />
+        <el-table-column
+          :label="'类型'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag size="small">{{ typeLabel(row.menuType) }}</el-tag>
+            <el-tag size="small">
+              {{ typeLabel(row.menuType) }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="routePath" :label="'路由地址'" min-width="170" show-overflow-tooltip />
-        <el-table-column prop="permissionCode" :label="'权限标识'" min-width="170" show-overflow-tooltip />
-        <el-table-column :label="'排序'" width="100">
+        <el-table-column
+          prop="routePath"
+          :label="'路由地址'"
+          min-width="170"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="permissionCode"
+          :label="'权限标识'"
+          min-width="170"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'排序'"
+          width="100"
+        >
           <template #header>
             <span>{{ '排序' }}</span>
-            <el-tooltip placement="top" raw-content>
+            <el-tooltip
+              placement="top"
+              raw-content
+            >
               <template #content>
-                同级菜单按排序值升序展示，值相同按创建先后（后端 sort_no ASC, id ASC 二级键）。<br />
+                同级菜单按排序值升序展示，值相同按创建先后（后端 sort_no ASC, id ASC 二级键）。<br>
                 拖拽或上移/下移后自动按 10 步进重算整级排序值，留出中间值便于手动插队。
               </template>
-              <el-icon class="col-tip"><QuestionFilled /></el-icon>
+              <el-icon class="col-tip">
+                <QuestionFilled />
+              </el-icon>
             </el-tooltip>
           </template>
           <template #default="{ row }">
             <span class="sort-no">{{ row.sortNo || 0 }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'状态'" width="90">
+        <el-table-column
+          :label="'状态'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'" size="small">
+            <el-tag
+              :type="row.status === 'ENABLED' ? 'success' : 'info'"
+              size="small"
+            >
               {{ row.status === 'ENABLED' ? '启用' : '禁用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="230" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="230"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button
               link
@@ -100,10 +148,26 @@
               :title="'下移'"
               @click="moveMenu(row, 1)"
             />
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-popconfirm :title="'确认删除该菜单？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该菜单？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -113,74 +177,174 @@
         <template #empty>
           <div class="table-empty">
             <template v-if="loadError">
-              <el-icon class="empty-icon empty-icon--error"><WarningFilled /></el-icon>
+              <el-icon class="empty-icon empty-icon--error">
+                <WarningFilled />
+              </el-icon>
               <p>{{ '菜单加载失败，请重试' }}</p>
-              <el-button size="small" @click="load">{{ '重新加载' }}</el-button>
+              <el-button
+                size="small"
+                @click="load"
+              >
+                {{ '重新加载' }}
+              </el-button>
             </template>
             <template v-else-if="keyword">
-              <el-icon class="empty-icon"><Search /></el-icon>
+              <el-icon class="empty-icon">
+                <Search />
+              </el-icon>
               <p>未找到匹配「{{ keyword }}」的菜单</p>
-              <el-button size="small" @click="keyword = ''">{{ '清空关键字' }}</el-button>
+              <el-button
+                size="small"
+                @click="keyword = ''"
+              >
+                {{ '清空关键字' }}
+              </el-button>
             </template>
             <template v-else>
-              <el-icon class="empty-icon"><MenuIcon /></el-icon>
+              <el-icon class="empty-icon">
+                <MenuIcon />
+              </el-icon>
               <p>{{ '暂无菜单数据' }}</p>
-              <el-button size="small" type="primary" :icon="Plus" @click="openCreate">{{ '新增菜单' }}</el-button>
+              <el-button
+                size="small"
+                type="primary"
+                :icon="Plus"
+                @click="openCreate"
+              >
+                {{ '新增菜单' }}
+              </el-button>
             </template>
           </div>
         </template>
       </el-table>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="editingId !== null ? '编辑菜单' : '新增菜单'" width="600px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId !== null ? '编辑菜单' : '新增菜单'"
+      width="600px"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="100px"
+      >
         <el-form-item :label="'上级菜单'">
-          <el-select v-model="form.parentId" clearable :placeholder="'顶级菜单'" style="width: 100%">
-            <el-option v-for="m in parentOptions" :key="m.id" :label="m.label" :value="m.id" />
+          <el-select
+            v-model="form.parentId"
+            clearable
+            :placeholder="'顶级菜单'"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="m in parentOptions"
+              :key="m.id"
+              :label="m.label"
+              :value="m.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item :label="'菜单编码'" prop="menuCode">
-          <el-input v-model="form.menuCode" :placeholder="'如 sys:user'" />
+        <el-form-item
+          :label="'菜单编码'"
+          prop="menuCode"
+        >
+          <el-input
+            v-model="form.menuCode"
+            :placeholder="'如 sys:user'"
+          />
         </el-form-item>
-        <el-form-item :label="'菜单名称'" prop="menuName">
+        <el-form-item
+          :label="'菜单名称'"
+          prop="menuName"
+        >
           <el-input v-model="form.menuName" />
         </el-form-item>
-        <el-form-item :label="'菜单类型'" prop="menuType">
-          <el-select v-model="form.menuType" style="width: 100%">
-            <el-option :label="'目录 (C)'" value="C" />
-            <el-option :label="'菜单 (M)'" value="M" />
-            <el-option :label="'按钮 (B)'" value="B" />
+        <el-form-item
+          :label="'菜单类型'"
+          prop="menuType"
+        >
+          <el-select
+            v-model="form.menuType"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'目录 (C)'"
+              value="C"
+            />
+            <el-option
+              :label="'菜单 (M)'"
+              value="M"
+            />
+            <el-option
+              :label="'按钮 (B)'"
+              value="B"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'路由地址'">
-          <el-input v-model="form.routePath" placeholder="/system/user" />
+          <el-input
+            v-model="form.routePath"
+            placeholder="/system/user"
+          />
         </el-form-item>
         <el-form-item :label="'组件路径'">
-          <el-input v-model="form.componentPath" placeholder="views/system/User.vue" />
+          <el-input
+            v-model="form.componentPath"
+            placeholder="views/system/User.vue"
+          />
         </el-form-item>
         <el-form-item :label="'权限标识'">
-          <el-input v-model="form.permissionCode" placeholder="system:menu:read" />
+          <el-input
+            v-model="form.permissionCode"
+            placeholder="system:menu:read"
+          />
         </el-form-item>
         <el-form-item :label="'图标'">
           <IconPicker v-model="form.icon" />
         </el-form-item>
         <el-form-item :label="'是否显示'">
-          <el-switch v-model="form.visible" :active-value="1" :inactive-value="0" />
+          <el-switch
+            v-model="form.visible"
+            :active-value="1"
+            :inactive-value="0"
+          />
         </el-form-item>
         <el-form-item :label="'排序'">
-          <el-input-number v-model="form.sortNo" :min="0" @change="sortNoTouched = true" />
+          <el-input-number
+            v-model="form.sortNo"
+            :min="0"
+            @change="sortNoTouched = true"
+          />
           <span class="sort-hint">{{ '留空按 0 处理；同级按升序展示，新菜单默认排在同级末尾' }}</span>
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-select v-model="form.status" style="width: 100%">
-            <el-option :label="'启用'" value="ENABLED" />
-            <el-option :label="'禁用'" value="DISABLED" />
+          <el-select
+            v-model="form.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ENABLED"
+            />
+            <el-option
+              :label="'禁用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

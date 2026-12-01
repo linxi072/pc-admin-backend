@@ -1,59 +1,155 @@
 <template>
   <div>
-    <el-empty v-if="denied" :description="'无「系统监控读取」权限（system:monitor:read），请联系管理员授权后重试'">
-      <el-button type="primary" @click="load">{{ '重新加载' }}</el-button>
+    <el-empty
+      v-if="denied"
+      :description="'无「系统监控读取」权限（system:monitor:read），请联系管理员授权后重试'"
+    >
+      <el-button
+        type="primary"
+        @click="load"
+      >
+        {{ '重新加载' }}
+      </el-button>
     </el-empty>
 
     <template v-else>
-      <el-card class="page-card" shadow="never">
+      <el-card
+        class="page-card"
+        shadow="never"
+      >
         <div class="toolbar">
-          <div class="card-title">{{ '告警规则（规则引擎按周期评估，命中后入收件箱并可出站 Webhook）' }}</div>
+          <div class="card-title">
+            {{ '告警规则（规则引擎按周期评估，命中后入收件箱并可出站 Webhook）' }}
+          </div>
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新增规则' }}</el-button>
-            <el-button :icon="VideoPlay" @click="onEvaluate">{{ '立即评估' }}</el-button>
-            <el-button :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新增规则' }}
+            </el-button>
+            <el-button
+              :icon="VideoPlay"
+              @click="onEvaluate"
+            >
+              {{ '立即评估' }}
+            </el-button>
+            <el-button
+              :icon="Refresh"
+              @click="load"
+            >
+              {{ '刷新' }}
+            </el-button>
           </div>
         </div>
 
-        <el-table :data="rules" v-loading="loading" border stripe :empty-text="'暂无告警规则'">
-          <el-table-column prop="ruleName" :label="'规则名称'" min-width="160" show-overflow-tooltip />
-          <el-table-column :label="'指标'" width="150">
-            <template #default="{ row }">{{ metricLabel(row.metricKey) }}</template>
+        <el-table
+          v-loading="loading"
+          :data="rules"
+          border
+          stripe
+          :empty-text="'暂无告警规则'"
+        >
+          <el-table-column
+            prop="ruleName"
+            :label="'规则名称'"
+            min-width="160"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            :label="'指标'"
+            width="150"
+          >
+            <template #default="{ row }">
+              {{ metricLabel(row.metricKey) }}
+            </template>
           </el-table-column>
-          <el-table-column :label="'触发条件'" width="160">
+          <el-table-column
+            :label="'触发条件'"
+            width="160"
+          >
             <template #default="{ row }">
               {{ comparatorLabel(row.comparator) }} {{ row.threshold }}
             </template>
           </el-table-column>
-          <el-table-column :label="'严重度'" width="100">
+          <el-table-column
+            :label="'严重度'"
+            width="100"
+          >
             <template #default="{ row }">
-              <el-tag :type="row.severity === 'CRITICAL' ? 'danger' : row.severity === 'WARNING' ? 'warning' : 'info'" size="small">
+              <el-tag
+                :type="row.severity === 'CRITICAL' ? 'danger' : row.severity === 'WARNING' ? 'warning' : 'info'"
+                size="small"
+              >
                 {{ row.severity }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column :label="'持续/连续'" width="150">
-            <template #default="{ row }">持续 ≥{{ row.forDurationSec }}s / 连续 {{ row.consecutiveCount }} 次</template>
-          </el-table-column>
-          <el-table-column prop="channelType" :label="'渠道'" width="100">
+          <el-table-column
+            :label="'持续/连续'"
+            width="150"
+          >
             <template #default="{ row }">
-              <el-tag :type="row.channelType === 'WEBHOOK' ? 'success' : 'info'" size="small">{{ row.channelType }}</el-tag>
+              持续 ≥{{ row.forDurationSec }}s / 连续 {{ row.consecutiveCount }} 次
             </template>
           </el-table-column>
-          <el-table-column :label="'启用'" width="90">
+          <el-table-column
+            prop="channelType"
+            :label="'渠道'"
+            width="100"
+          >
+            <template #default="{ row }">
+              <el-tag
+                :type="row.channelType === 'WEBHOOK' ? 'success' : 'info'"
+                size="small"
+              >
+                {{ row.channelType }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            :label="'启用'"
+            width="90"
+          >
             <template #default="{ row }">
               <el-switch
                 :model-value="row.enabled"
-                @change="(val) => onToggle(row, val)"
                 :disabled="saving"
+                @change="(val) => onToggle(row, val)"
               />
             </template>
           </el-table-column>
-          <el-table-column :label="'操作'" width="210" fixed="right">
+          <el-table-column
+            :label="'操作'"
+            width="210"
+            fixed="right"
+          >
             <template #default="{ row }">
-              <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-              <el-button link type="primary" :icon="View" @click="onPreview(row)">{{ '试运行' }}</el-button>
-              <el-button link type="danger" :icon="Delete" @click="onDelete(row)">{{ '删除' }}</el-button>
+              <el-button
+                link
+                type="primary"
+                :icon="Edit"
+                @click="openEdit(row)"
+              >
+                {{ '编辑' }}
+              </el-button>
+              <el-button
+                link
+                type="primary"
+                :icon="View"
+                @click="onPreview(row)"
+              >
+                {{ '试运行' }}
+              </el-button>
+              <el-button
+                link
+                type="danger"
+                :icon="Delete"
+                @click="onDelete(row)"
+              >
+                {{ '删除' }}
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -71,54 +167,166 @@
         width="560px"
         @closed="resetForm"
       >
-        <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
-          <el-form-item :label="'规则名称'" prop="ruleName">
-            <el-input v-model="form.ruleName" :placeholder="'如：CPU 持续高负载'" maxlength="128" />
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-width="110px"
+        >
+          <el-form-item
+            :label="'规则名称'"
+            prop="ruleName"
+          >
+            <el-input
+              v-model="form.ruleName"
+              :placeholder="'如：CPU 持续高负载'"
+              maxlength="128"
+            />
           </el-form-item>
-          <el-form-item :label="'监控指标'" prop="metricKey">
-            <el-select v-model="form.metricKey" :placeholder="'选择指标'" style="width: 100%">
-              <el-option v-for="(label, key) in METRIC_LABELS" :key="key" :label="label" :value="key" />
+          <el-form-item
+            :label="'监控指标'"
+            prop="metricKey"
+          >
+            <el-select
+              v-model="form.metricKey"
+              :placeholder="'选择指标'"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="(label, key) in METRIC_LABELS"
+                :key="key"
+                :label="label"
+                :value="key"
+              />
             </el-select>
           </el-form-item>
-          <el-form-item :label="'比较符'" prop="comparator">
-            <el-select v-model="form.comparator" style="width: 100%">
-              <el-option v-for="opt in COMPARATOR_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+          <el-form-item
+            :label="'比较符'"
+            prop="comparator"
+          >
+            <el-select
+              v-model="form.comparator"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="opt in COMPARATOR_OPTIONS"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
             </el-select>
           </el-form-item>
-          <el-form-item :label="'阈值'" prop="threshold">
-            <el-input-number v-model="form.threshold" :precision="2" :step="0.5" :min="0" style="width: 100%" />
+          <el-form-item
+            :label="'阈值'"
+            prop="threshold"
+          >
+            <el-input-number
+              v-model="form.threshold"
+              :precision="2"
+              :step="0.5"
+              :min="0"
+              style="width: 100%"
+            />
           </el-form-item>
-          <el-form-item :label="'严重度'" prop="severity">
-            <el-select v-model="form.severity" style="width: 100%">
-              <el-option v-for="s in SEVERITY_OPTIONS" :key="s" :label="s" :value="s" />
+          <el-form-item
+            :label="'严重度'"
+            prop="severity"
+          >
+            <el-select
+              v-model="form.severity"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="s in SEVERITY_OPTIONS"
+                :key="s"
+                :label="s"
+                :value="s"
+              />
             </el-select>
           </el-form-item>
-          <el-form-item :label="'持续时长(s)'" prop="forDurationSec">
-            <el-input-number v-model="form.forDurationSec" :min="0" :step="10" style="width: 100%" />
-            <div class="field-hint">{{ '指标连续超阈达到该时长才触发，0 表示立即。' }}</div>
+          <el-form-item
+            :label="'持续时长(s)'"
+            prop="forDurationSec"
+          >
+            <el-input-number
+              v-model="form.forDurationSec"
+              :min="0"
+              :step="10"
+              style="width: 100%"
+            />
+            <div class="field-hint">
+              {{ '指标连续超阈达到该时长才触发，0 表示立即。' }}
+            </div>
           </el-form-item>
-          <el-form-item :label="'连续次数'" prop="consecutiveCount">
-            <el-input-number v-model="form.consecutiveCount" :min="1" :step="1" style="width: 100%" />
-            <div class="field-hint">{{ '连续 N 个评估周期均超阈才触发，避免抖动误报。' }}</div>
+          <el-form-item
+            :label="'连续次数'"
+            prop="consecutiveCount"
+          >
+            <el-input-number
+              v-model="form.consecutiveCount"
+              :min="1"
+              :step="1"
+              style="width: 100%"
+            />
+            <div class="field-hint">
+              {{ '连续 N 个评估周期均超阈才触发，避免抖动误报。' }}
+            </div>
           </el-form-item>
-          <el-form-item :label="'渠道类型'" prop="channelType">
-            <el-select v-model="form.channelType" style="width: 100%">
-              <el-option v-for="c in CHANNEL_OPTIONS" :key="c" :label="c" :value="c" />
+          <el-form-item
+            :label="'渠道类型'"
+            prop="channelType"
+          >
+            <el-select
+              v-model="form.channelType"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="c in CHANNEL_OPTIONS"
+                :key="c"
+                :label="c"
+                :value="c"
+              />
             </el-select>
           </el-form-item>
-          <el-form-item v-if="form.channelType === 'WEBHOOK'" :label="'Webhook 地址'" prop="channelConfig">
-            <el-input v-model="form.channelConfig" placeholder="https://hooks.example.com/alert" />
+          <el-form-item
+            v-if="form.channelType === 'WEBHOOK'"
+            :label="'Webhook 地址'"
+            prop="channelConfig"
+          >
+            <el-input
+              v-model="form.channelConfig"
+              placeholder="https://hooks.example.com/alert"
+            />
           </el-form-item>
-          <el-form-item :label="'启用'" prop="enabled">
+          <el-form-item
+            :label="'启用'"
+            prop="enabled"
+          >
             <el-switch v-model="form.enabled" />
           </el-form-item>
-          <el-form-item :label="'备注'" prop="remark">
-            <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="255" />
+          <el-form-item
+            :label="'备注'"
+            prop="remark"
+          >
+            <el-input
+              v-model="form.remark"
+              type="textarea"
+              :rows="2"
+              maxlength="255"
+            />
           </el-form-item>
         </el-form>
         <template #footer>
-          <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-          <el-button type="primary" :loading="saving" @click="submit">{{ '保存' }}</el-button>
+          <el-button @click="dialogVisible = false">
+            {{ '取消' }}
+          </el-button>
+          <el-button
+            type="primary"
+            :loading="saving"
+            @click="submit"
+          >
+            {{ '保存' }}
+          </el-button>
         </template>
       </el-dialog>
     </template>

@@ -1,8 +1,15 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '代码生成' }}</h2>
+    <h2 class="page-title">
+      {{ '代码生成' }}
+    </h2>
 
-    <el-alert class="mb-12" type="info" :closable="false" show-icon>
+    <el-alert
+      class="mb-12"
+      type="info"
+      :closable="false"
+      show-icon
+    >
       <template #title>
         按数据库表结构生成 CRUD 骨架：后端六层（DO / VO / Query / Controller / Service / ServiceImpl）与前端两文件（Vue 页面 / api.js）。
         生成结果为<b>{{ '文本预览' }}</b>，服务端不落盘——可单文件复制或打包 zip 下载后自行入库，业务规则需手工补齐。
@@ -10,7 +17,10 @@
     </el-alert>
 
     <!-- 生成条件区 -->
-    <el-card class="mb-12" shadow="never">
+    <el-card
+      class="mb-12"
+      shadow="never"
+    >
       <div class="toolbar-filters">
         <div class="filter-group">
           <span class="filter-label">{{ '数据表' }}</span>
@@ -23,37 +33,71 @@
             :loading="tablesLoading"
             @change="onTableChange"
           >
-            <el-option v-for="t in tables" :key="t" :label="t" :value="t" />
+            <el-option
+              v-for="t in tables"
+              :key="t"
+              :label="t"
+              :value="t"
+            />
           </el-select>
         </div>
         <div class="filter-group">
           <span class="filter-label">{{ '模块名' }}</span>
-          <el-input v-model="form.moduleName" :placeholder="'如 user / order-item'" style="width: 160px" />
+          <el-input
+            v-model="form.moduleName"
+            :placeholder="'如 user / order-item'"
+            style="width: 160px"
+          />
         </div>
         <div class="filter-group">
           <span class="filter-label">{{ '功能名' }}</span>
-          <el-input v-model="form.functionName" :placeholder="'页面标题，如 用户管理'" style="width: 160px" />
+          <el-input
+            v-model="form.functionName"
+            :placeholder="'页面标题，如 用户管理'"
+            style="width: 160px"
+          />
         </div>
         <div class="filter-group">
           <span class="filter-label">{{ '实体类名' }}</span>
-          <el-input v-model="form.className" :placeholder="'留空按表名推导'" style="width: 140px" />
+          <el-input
+            v-model="form.className"
+            :placeholder="'留空按表名推导'"
+            style="width: 140px"
+          />
         </div>
         <div class="filter-group">
           <span class="filter-label">{{ '作者' }}</span>
-          <el-input v-model="form.author" :placeholder="'文件头注释作者'" style="width: 120px" />
+          <el-input
+            v-model="form.author"
+            :placeholder="'文件头注释作者'"
+            style="width: 120px"
+          />
         </div>
         <div class="filter-group">
-          <el-checkbox v-model="form.withFrontend">{{ '同时生成前端（Vue + api.js）' }}</el-checkbox>
+          <el-checkbox v-model="form.withFrontend">
+            {{ '同时生成前端（Vue + api.js）' }}
+          </el-checkbox>
         </div>
       </div>
 
       <div class="toolbar-actions">
         <span class="window-hint">{{ tableHint }}</span>
         <div class="action-buttons">
-          <el-button type="primary" :icon="MagicStick" :loading="previewing" :disabled="!form.tableName" @click="onPreview">
+          <el-button
+            type="primary"
+            :icon="MagicStick"
+            :loading="previewing"
+            :disabled="!form.tableName"
+            @click="onPreview"
+          >
             生成预览
           </el-button>
-          <el-button :icon="Download" :loading="downloading" :disabled="!form.tableName" @click="onDownload">
+          <el-button
+            :icon="Download"
+            :loading="downloading"
+            :disabled="!form.tableName"
+            @click="onDownload"
+          >
             打包下载 zip
           </el-button>
         </div>
@@ -61,56 +105,140 @@
     </el-card>
 
     <!-- 字段元信息（选表后展示） -->
-    <el-card v-if="meta" class="mb-12" shadow="never" :header="'字段元信息'">
-      <el-table :data="meta.columns" border stripe size="small" max-height="280">
-        <el-table-column prop="columnName" :label="'列名'" min-width="140" />
-        <el-table-column prop="dataType" :label="'数据库类型'" min-width="110" />
-        <el-table-column prop="javaType" :label="'Java 类型'" min-width="110" />
-        <el-table-column prop="javaField" :label="'字段名'" min-width="120" />
-        <el-table-column prop="comment" :label="'注释'" min-width="140" show-overflow-tooltip />
-        <el-table-column :label="'主键'" width="70">
+    <el-card
+      v-if="meta"
+      class="mb-12"
+      shadow="never"
+      :header="'字段元信息'"
+    >
+      <el-table
+        :data="meta.columns"
+        border
+        stripe
+        size="small"
+        max-height="280"
+      >
+        <el-table-column
+          prop="columnName"
+          :label="'列名'"
+          min-width="140"
+        />
+        <el-table-column
+          prop="dataType"
+          :label="'数据库类型'"
+          min-width="110"
+        />
+        <el-table-column
+          prop="javaType"
+          :label="'Java 类型'"
+          min-width="110"
+        />
+        <el-table-column
+          prop="javaField"
+          :label="'字段名'"
+          min-width="120"
+        />
+        <el-table-column
+          prop="comment"
+          :label="'注释'"
+          min-width="140"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'主键'"
+          width="70"
+        >
           <template #default="{ row }">
-            <el-tag v-if="row.primaryKey" type="danger" size="small">PK</el-tag>
+            <el-tag
+              v-if="row.primaryKey"
+              type="danger"
+              size="small"
+            >
+              PK
+            </el-tag>
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'自增'" width="70">
+        <el-table-column
+          :label="'自增'"
+          width="70"
+        >
           <template #default="{ row }">
-            <el-tag v-if="row.autoIncrement" type="warning" size="small">AI</el-tag>
+            <el-tag
+              v-if="row.autoIncrement"
+              type="warning"
+              size="small"
+            >
+              AI
+            </el-tag>
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'可空'" width="70">
+        <el-table-column
+          :label="'可空'"
+          width="70"
+        >
           <template #default="{ row }">
-            <el-tag :type="row.nullable ? 'info' : 'success'" size="small">{{ row.nullable ? '是' : '否' }}</el-tag>
+            <el-tag
+              :type="row.nullable ? 'info' : 'success'"
+              size="small"
+            >
+              {{ row.nullable ? '是' : '否' }}
+            </el-tag>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
     <!-- 生成结果预览 -->
-    <el-card v-if="files.length" shadow="never">
+    <el-card
+      v-if="files.length"
+      shadow="never"
+    >
       <template #header>
         <div class="preview-header">
           <span>生成预览（{{ files.length }} 个文件）</span>
-          <el-button link type="primary" :icon="CopyDocument" @click="copyActive">{{ '复制当前文件' }}</el-button>
+          <el-button
+            link
+            type="primary"
+            :icon="CopyDocument"
+            @click="copyActive"
+          >
+            {{ '复制当前文件' }}
+          </el-button>
         </div>
       </template>
-      <el-tabs v-model="activeTab" type="border-card">
-        <el-tab-pane v-for="f in files" :key="f.path" :name="f.path">
+      <el-tabs
+        v-model="activeTab"
+        type="border-card"
+      >
+        <el-tab-pane
+          v-for="f in files"
+          :key="f.path"
+          :name="f.path"
+        >
           <template #label>
             <span class="tab-label">
-              <el-tag size="small" :type="langType(f.language)" effect="plain">{{ f.language }}</el-tag>
+              <el-tag
+                size="small"
+                :type="langType(f.language)"
+                effect="plain"
+              >{{ f.language }}</el-tag>
               {{ fileName(f.path) }}
             </span>
           </template>
-          <div class="file-path">{{ f.path }}</div>
+          <div class="file-path">
+            {{ f.path }}
+          </div>
           <pre class="code-block"><code>{{ f.content }}</code></pre>
         </el-tab-pane>
       </el-tabs>
     </el-card>
 
-    <el-empty v-else-if="!previewing" :description="'选择数据表并点击「生成预览」查看骨架代码'" />
+    <el-empty
+      v-else-if="!previewing"
+      :description="'选择数据表并点击「生成预览」查看骨架代码'"
+    />
   </div>
 </template>
 

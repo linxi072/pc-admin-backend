@@ -1,76 +1,146 @@
 <template>
   <div>
-    <el-empty v-if="denied" :description="'无「幂等记录读取」权限（system:idempotency:read），请联系管理员授权后重试'">
-      <el-button type="primary" @click="load">{{ '重新加载' }}</el-button>
+    <el-empty
+      v-if="denied"
+      :description="'无「幂等记录读取」权限（system:idempotency:read），请联系管理员授权后重试'"
+    >
+      <el-button
+        type="primary"
+        @click="load"
+      >
+        {{ '重新加载' }}
+      </el-button>
     </el-empty>
 
     <template v-else>
       <!-- 统计摘要（随筛选联动） -->
-      <el-row :gutter="16" class="summary-row">
+      <el-row
+        :gutter="16"
+        class="summary-row"
+      >
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ summary.total ?? '--' }}</div>
-            <div class="stat-label">{{ '筛选口径总数' }}</div>
+            <div class="stat-num">
+              {{ summary.total ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '筛选口径总数' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num" :class="summary.processing > 0 ? 'stat-danger' : ''">
+            <div
+              class="stat-num"
+              :class="summary.processing > 0 ? 'stat-danger' : ''"
+            >
               {{ summary.processing ?? 0 }}
             </div>
-            <div class="stat-label">{{ 'PROCESSING（在途残留）' }}</div>
+            <div class="stat-label">
+              {{ 'PROCESSING（在途残留）' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-ok">{{ summary.success ?? 0 }}</div>
-            <div class="stat-label">SUCCESS</div>
+            <div class="stat-num stat-ok">
+              {{ summary.success ?? 0 }}
+            </div>
+            <div class="stat-label">
+              SUCCESS
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-danger">{{ summary.failed ?? 0 }}</div>
-            <div class="stat-label">FAILED</div>
+            <div class="stat-num stat-danger">
+              {{ summary.failed ?? 0 }}
+            </div>
+            <div class="stat-label">
+              FAILED
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num" :class="summary.expiredPending > 0 ? 'stat-danger' : ''">
+            <div
+              class="stat-num"
+              :class="summary.expiredPending > 0 ? 'stat-danger' : ''"
+            >
               {{ summary.expiredPending ?? 0 }}
             </div>
-            <div class="stat-label">{{ '已过期待清理' }}</div>
+            <div class="stat-label">
+              {{ '已过期待清理' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-time">{{ fmtDateTime(summary.lastCreatedAt) }}</div>
-            <div class="stat-label">{{ '最近登记时间' }}</div>
+            <div class="stat-num stat-time">
+              {{ fmtDateTime(summary.lastCreatedAt) }}
+            </div>
+            <div class="stat-label">
+              {{ '最近登记时间' }}
+            </div>
           </div>
         </el-col>
       </el-row>
 
-      <el-card class="page-card" shadow="never">
+      <el-card
+        class="page-card"
+        shadow="never"
+      >
         <div class="toolbar">
           <div class="toolbar-filters">
             <div class="filter-group">
               <span class="filter-label">{{ '状态' }}</span>
-              <el-select v-model="query.status" :placeholder="'全部'" clearable style="width: 150px">
-                <el-option label="PROCESSING" value="PROCESSING" />
-                <el-option label="SUCCESS" value="SUCCESS" />
-                <el-option label="FAILED" value="FAILED" />
+              <el-select
+                v-model="query.status"
+                :placeholder="'全部'"
+                clearable
+                style="width: 150px"
+              >
+                <el-option
+                  label="PROCESSING"
+                  value="PROCESSING"
+                />
+                <el-option
+                  label="SUCCESS"
+                  value="SUCCESS"
+                />
+                <el-option
+                  label="FAILED"
+                  value="FAILED"
+                />
               </el-select>
             </div>
             <div class="filter-group">
               <span class="filter-label">{{ '接口域' }}</span>
-              <el-input v-model="query.apiScope" placeholder="@Idempotent scope" clearable style="width: 160px" />
+              <el-input
+                v-model="query.apiScope"
+                placeholder="@Idempotent scope"
+                clearable
+                style="width: 160px"
+              />
             </div>
             <div class="filter-group">
               <span class="filter-label">{{ '用户 ID' }}</span>
-              <el-input v-model="query.userId" :placeholder="'精确匹配'" clearable style="width: 120px" />
+              <el-input
+                v-model="query.userId"
+                :placeholder="'精确匹配'"
+                clearable
+                style="width: 120px"
+              />
             </div>
             <div class="filter-group">
               <span class="filter-label">{{ '关键字' }}</span>
-              <el-input v-model="query.keyword" :placeholder="'幂等键/错误信息'" clearable style="width: 220px" @keyup.enter="onSearch" />
+              <el-input
+                v-model="query.keyword"
+                :placeholder="'幂等键/错误信息'"
+                clearable
+                style="width: 220px"
+                @keyup.enter="onSearch"
+              />
             </div>
             <div class="filter-group">
               <span class="filter-label">{{ '时间范围' }}</span>
@@ -87,44 +157,134 @@
           </div>
           <div class="toolbar-actions">
             <div class="action-buttons">
-              <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-              <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-              <el-button type="danger" :icon="Delete" @click="onPurge">{{ '清理过期' }}</el-button>
-              <el-button :icon="Download" @click="onExportCsv">{{ '导出当前页 CSV' }}</el-button>
+              <el-button
+                type="primary"
+                :icon="Search"
+                @click="onSearch"
+              >
+                {{ '查询' }}
+              </el-button>
+              <el-button
+                :icon="RefreshLeft"
+                @click="resetQuery"
+              >
+                {{ '重置' }}
+              </el-button>
+              <el-button
+                type="danger"
+                :icon="Delete"
+                @click="onPurge"
+              >
+                {{ '清理过期' }}
+              </el-button>
+              <el-button
+                :icon="Download"
+                @click="onExportCsv"
+              >
+                {{ '导出当前页 CSV' }}
+              </el-button>
             </div>
           </div>
         </div>
 
-        <el-table :data="rows" v-loading="loading" border stripe>
-          <el-table-column prop="idempotencyKey" :label="'幂等键'" min-width="220" show-overflow-tooltip />
-          <el-table-column prop="apiScope" :label="'接口域'" width="150" show-overflow-tooltip />
-          <el-table-column prop="status" :label="'状态'" width="120">
+        <el-table
+          v-loading="loading"
+          :data="rows"
+          border
+          stripe
+        >
+          <el-table-column
+            prop="idempotencyKey"
+            :label="'幂等键'"
+            min-width="220"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="apiScope"
+            :label="'接口域'"
+            width="150"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="status"
+            :label="'状态'"
+            width="120"
+          >
             <template #default="{ row }">
-              <el-tag :type="row.status === 'FAILED' ? 'danger' : row.status === 'PROCESSING' ? 'warning' : 'success'" size="small">
+              <el-tag
+                :type="row.status === 'FAILED' ? 'danger' : row.status === 'PROCESSING' ? 'warning' : 'success'"
+                size="small"
+              >
                 {{ row.status }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="userId" :label="'用户'" width="90">
-            <template #default="{ row }">{{ row.userId ?? '匿名' }}</template>
-          </el-table-column>
-          <el-table-column prop="errorCode" :label="'错误码'" width="150" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.errorCode || '--' }}</template>
-          </el-table-column>
-          <el-table-column prop="expiresAt" :label="'过期时间'" width="170">
+          <el-table-column
+            prop="userId"
+            :label="'用户'"
+            width="90"
+          >
             <template #default="{ row }">
-              <span :class="{ 'expired-flag': row.expired }">{{ fmtDateTime(row.expiresAt) }}</span>
-              <el-tag v-if="row.expired" type="danger" size="small" style="margin-left: 4px">{{ '已过期' }}</el-tag>
+              {{ row.userId ?? '匿名' }}
             </template>
           </el-table-column>
-          <el-table-column prop="createdAt" :label="'登记时间'" width="170">
-            <template #default="{ row }">{{ fmtDateTime(row.createdAt) }}</template>
-          </el-table-column>
-          <el-table-column prop="requestFingerprint" :label="'请求指纹'" width="150" show-overflow-tooltip />
-          <el-table-column prop="errorMessage" :label="'失败原因'" min-width="180" show-overflow-tooltip>
+          <el-table-column
+            prop="errorCode"
+            :label="'错误码'"
+            width="150"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
-              <span v-if="row.errorMessage" class="error-text">{{ row.errorMessage }}</span>
-              <span v-else class="muted">--</span>
+              {{ row.errorCode || '--' }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="expiresAt"
+            :label="'过期时间'"
+            width="170"
+          >
+            <template #default="{ row }">
+              <span :class="{ 'expired-flag': row.expired }">{{ fmtDateTime(row.expiresAt) }}</span>
+              <el-tag
+                v-if="row.expired"
+                type="danger"
+                size="small"
+                style="margin-left: 4px"
+              >
+                {{ '已过期' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="createdAt"
+            :label="'登记时间'"
+            width="170"
+          >
+            <template #default="{ row }">
+              {{ fmtDateTime(row.createdAt) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="requestFingerprint"
+            :label="'请求指纹'"
+            width="150"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="errorMessage"
+            :label="'失败原因'"
+            min-width="180"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span
+                v-if="row.errorMessage"
+                class="error-text"
+              >{{ row.errorMessage }}</span>
+              <span
+                v-else
+                class="muted"
+              >--</span>
             </template>
           </el-table-column>
         </el-table>

@@ -10,6 +10,9 @@ check-api-contract.py：前后端契约扫描（信息性检查，重刻版）�
   的 HTTP 方法，按 (method, path) 比对，避免 GET 改写 POST 后契约门禁仍放行；
 - 输出四类差异：frontend_only（前端调用但后端未见）、method_mismatch（后端有同形路径但无同方法）、
   backend_only（信息性，不必处置）、duplicate_backend（后端同路径同方法重复注册）；
+- backend_only 按「类级 @RequestMapping 别名组」归并：同一控制器同一方法级路径的多个 base
+  别名（如 {"/api/system/messages", "/api/system/message-reads"}）只要任一别名被前端消费，
+  整组视为已消费、不再逐个别名刷 backend_only（避免双路径别名产生幽灵差异误导契约审计）；
 - 默认不阻断；--strict 时 frontend_only 或 method_mismatch 非空返回 1。
 
 退出码：0 通过（或 strict 下无 frontend_only / method_mismatch）；1 strict 且存在差异。
@@ -210,6 +213,45 @@ def backend_routes() -> dict:
     return routes
 
 
+def backend_alias_groups() -> list:
+    """提取「同组别名」：同一控制器文件内、同一方法级 @*Mapping 子路径经多个类级 base
+    展开出的全部归一路径。双路径别名（如 MessageReadController 的
+    {"/api/system/messages", "/api/system/message-reads"}）展开为两条独立路由后，
+    前端只消费其一，另一条会沦为永久的 backend_only 噪音——归组后按「任一别名被消费
+    即整组已消费」裁决。"""
+    groups = []
+    for path in walk_files(BACKEND_ROOT, (".java",)):
+        if path.replace("\\", "/").endswith("/CodeTemplates.java"):
+            continue
+        text = read_text(path)
+        if "@RestController" not in text and "@Controller" not in text:
+            continue
+        bases = class_bases(text)
+        if len(bases) < 2:
+            continue
+        cls = os.path.splitext(os.path.basename(path))[0]
+        for m in METHOD_MAP_RE.finditer(text):
+            method = m.group(1).upper()
+            sub = m.group(2) or ""
+            aliases = []
+            for base in bases:
+                full = (base + sub) if sub.startswith("/") else (base + ("/" + sub if sub else ""))
+                aliases.append(norm(full))
+            if len(set(aliases)) > 1:
+                groups.append({"class": cls, "method": method, "aliases": sorted(set(aliases))})
+    return groups
+
+
+def filter_backend_only(be_paths: set, fe_paths: set, alias_groups: list) -> list:
+    """backend_only 过滤（纯函数，供离线单测）：路径未被前端消费，且不属于
+    「任一别名已被前端消费」的别名组。"""
+    suppressed = set()
+    for group in alias_groups:
+        if any(alias in fe_paths for alias in group["aliases"]):
+            suppressed.update(group["aliases"])
+    return sorted(p for p in be_paths if p not in fe_paths and p not in suppressed)
+
+
 def frontend_urls() -> dict:
     urls = {}
     for path in walk_files(FRONTEND_ROOT, (".js",), skip_dirs=(".git", "node_modules", "dist")):
@@ -236,9 +278,11 @@ def main() -> int:
     be_paths = {path for _, path in be}
     dupes = {k: v for k, v in be.items() if len(v) > 1}
     fe_only = sorted(u for u in fe if u not in be_paths)
-    be_only = sorted(path for path in be_paths if path not in fe)
+    alias_groups = backend_alias_groups()
+    be_only = filter_backend_only(be_paths, set(fe), alias_groups)
     method_mismatch = sorted(k for k in fe_calls if k not in be)
     unknown_method_paths = len(set(fe) - {path for _, path in fe_calls})
+    alias_suppressed = len([p for p in be_paths if p not in fe]) - len(be_only)
 
     for (method, u), classes in sorted(dupes.items()):
         print(f"[WARN] duplicate_backend: {method} {u} 注册于 {classes}")
@@ -252,7 +296,8 @@ def main() -> int:
     info(
         f"后端路由 {len(be)} 条；前端路径 {len(fe)} 条；方法级调用 {len(fe_calls)} 条"
         f"（未识别方法 {unknown_method_paths} 条）；frontend_only {len(fe_only)}；"
-        f"method_mismatch {len(method_mismatch)}；duplicate {len(dupes)}"
+        f"method_mismatch {len(method_mismatch)}；duplicate {len(dupes)}；"
+        f"backend_only {len(be_only)}（别名归组抑制 {alias_suppressed} 条）"
     )
     reasons = []
     if fe_only:

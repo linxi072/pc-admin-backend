@@ -1,17 +1,33 @@
 <template>
   <div>
-    <h2 class="page-title">{{ title }}</h2>
+    <h2 class="page-title">
+      {{ title }}
+    </h2>
 
     <!-- 筛选工具栏：上「条件区」+ 下「操作区」两行布局，按钮与条件分区展示，避免挤压堆积 -->
-    <el-card class="toolbar" shadow="never">
+    <el-card
+      class="toolbar"
+      shadow="never"
+    >
       <div class="toolbar-filters">
         <div class="filter-group">
           <span class="filter-label">{{ '时间范围' }}</span>
-          <el-radio-group v-model="rangeType" @change="onFilterChange">
-            <el-radio-button value="TODAY">{{ '今日' }}</el-radio-button>
-            <el-radio-button value="LAST_7D">{{ '近 7 天' }}</el-radio-button>
-            <el-radio-button value="LAST_30D">{{ '近 30 天' }}</el-radio-button>
-            <el-radio-button value="CUSTOM">{{ '自定义' }}</el-radio-button>
+          <el-radio-group
+            v-model="rangeType"
+            @change="onFilterChange"
+          >
+            <el-radio-button value="TODAY">
+              {{ '今日' }}
+            </el-radio-button>
+            <el-radio-button value="LAST_7D">
+              {{ '近 7 天' }}
+            </el-radio-button>
+            <el-radio-button value="LAST_30D">
+              {{ '近 30 天' }}
+            </el-radio-button>
+            <el-radio-button value="CUSTOM">
+              {{ '自定义' }}
+            </el-radio-button>
           </el-radio-group>
           <el-date-picker
             v-if="rangeType === 'CUSTOM'"
@@ -44,26 +60,69 @@
       <div class="toolbar-actions">
         <span class="window-hint">{{ '统计窗口' }}：{{ report?.start }} ~ {{ report?.end }}</span>
         <span class="action-buttons">
-          <el-button type="primary" :loading="loading" @click="load">{{ '查询' }}</el-button>
+          <el-button
+            type="primary"
+            :loading="loading"
+            @click="load"
+          >{{ '查询' }}</el-button>
           <el-button @click="reset">{{ '重置' }}</el-button>
-          <el-button type="success" :loading="exporting" @click="download">{{ '导出 CSV' }}</el-button>
+          <el-button
+            type="success"
+            :loading="exporting"
+            @click="download"
+          >{{ '导出 CSV' }}</el-button>
         </span>
       </div>
     </el-card>
 
     <!-- 错误态：alert + 重试入口（重试与「查询」按钮等价，复用当前筛选条件） -->
-    <div v-if="error" class="mt-12 error-row">
-      <el-alert type="error" show-icon :closable="false" :title="error" class="error-alert" />
-      <el-button :loading="loading" @click="load">{{ '重试' }}</el-button>
+    <div
+      v-if="error"
+      class="mt-12 error-row"
+    >
+      <el-alert
+        type="error"
+        show-icon
+        :closable="false"
+        :title="error"
+        class="error-alert"
+      />
+      <el-button
+        :loading="loading"
+        @click="load"
+      >
+        {{ '重试' }}
+      </el-button>
     </div>
-    <el-skeleton v-else-if="loading" :rows="8" animated class="mt-12" />
+    <el-skeleton
+      v-else-if="loading"
+      :rows="8"
+      animated
+      class="mt-12"
+    />
 
     <template v-else>
       <!-- 汇总指标卡片 -->
-      <el-row :gutter="16" class="summary-row">
-        <el-col :xs="12" :sm="12" :md="8" :lg="8" :xl="8" v-for="s in summaries" :key="s.key">
-          <el-card shadow="hover" class="summary-card">
-            <div class="summary-label">{{ s.label }}</div>
+      <el-row
+        :gutter="16"
+        class="summary-row"
+      >
+        <el-col
+          v-for="s in summaries"
+          :key="s.key"
+          :xs="12"
+          :sm="12"
+          :md="8"
+          :lg="8"
+          :xl="8"
+        >
+          <el-card
+            shadow="hover"
+            class="summary-card"
+          >
+            <div class="summary-label">
+              {{ s.label }}
+            </div>
             <div class="summary-value">
               {{ s.value }}<span class="summary-unit">{{ s.unit }}</span>
             </div>
@@ -72,31 +131,78 @@
       </el-row>
 
       <!-- 趋势（使用视角：访问量/活跃用户；统计视角：主指标/次指标/失败数） -->
-      <el-card class="mt-16" :header="trendTitle">
-        <BaseChart :option="trendOption" height="340px" @chart-click="onTrendClick" />
+      <el-card
+        class="mt-16"
+        :header="trendTitle"
+      >
+        <BaseChart
+          :option="trendOption"
+          height="340px"
+          @chart-click="onTrendClick"
+        />
       </el-card>
 
       <template>
-        <el-row :gutter="16" class="mt-16">
+        <el-row
+          :gutter="16"
+          class="mt-16"
+        >
           <!-- 分布分桶（耗时 / 响应时间 / 登录类型） -->
-          <el-col :xs="24" :sm="24" :md="10" :lg="10" :xl="10">
+          <el-col
+            :xs="24"
+            :sm="24"
+            :md="10"
+            :lg="10"
+            :xl="10"
+          >
             <el-card :header="distributionTitle">
-              <el-empty v-if="!distribution.length" :description="'该筛选条件下暂无数据'" />
-              <BaseChart v-else :option="distributionOption" height="420px" @chart-click="onDistributionClick" />
+              <el-empty
+                v-if="!distribution.length"
+                :description="'该筛选条件下暂无数据'"
+              />
+              <BaseChart
+                v-else
+                :option="distributionOption"
+                height="420px"
+                @chart-click="onDistributionClick"
+              />
             </el-card>
           </el-col>
           <!-- 状态分布 -->
-          <el-col :xs="24" :sm="24" :md="14" :lg="14" :xl="14">
+          <el-col
+            :xs="24"
+            :sm="24"
+            :md="14"
+            :lg="14"
+            :xl="14"
+          >
             <el-card :header="'状态分布（成功 / 失败）'">
-              <BaseChart :option="statusOption" height="420px" @chart-click="onStatusClick" />
+              <BaseChart
+                :option="statusOption"
+                height="420px"
+                @chart-click="onStatusClick"
+              />
             </el-card>
           </el-col>
         </el-row>
 
         <!-- 明细表（最近执行 / 异常登录 / Top 接口） -->
-        <el-card class="mt-16" :header="detailsTitle">
-          <el-empty v-if="!detailsRows.length" :description="'该筛选条件下暂无数据'" />
-          <el-table v-else :data="detailsRows" border stripe size="small" max-height="460">
+        <el-card
+          class="mt-16"
+          :header="detailsTitle"
+        >
+          <el-empty
+            v-if="!detailsRows.length"
+            :description="'该筛选条件下暂无数据'"
+          />
+          <el-table
+            v-else
+            :data="detailsRows"
+            border
+            stripe
+            size="small"
+            max-height="460"
+          >
             <el-table-column
               v-for="c in detailsColumns"
               :key="c.key"

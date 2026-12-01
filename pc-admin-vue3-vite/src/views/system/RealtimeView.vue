@@ -1,14 +1,25 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '实时推送' }}</h2>
+    <h2 class="page-title">
+      {{ '实时推送' }}
+    </h2>
 
-    <div class="toolbar" style="margin-bottom: 12px">
+    <div
+      class="toolbar"
+      style="margin-bottom: 12px"
+    >
       <div class="toolbar-filters">
         <span class="filter-label">{{ '在线会话与手动推送运维：只读查看在线连接，必要时向在线用户广播或定向推送实时消息' }}</span>
       </div>
       <div class="toolbar-actions">
         <div class="action-buttons">
-          <el-button :icon="Refresh" :loading="loading" @click="load">{{ '刷新' }}</el-button>
+          <el-button
+            :icon="Refresh"
+            :loading="loading"
+            @click="load"
+          >
+            {{ '刷新' }}
+          </el-button>
         </div>
       </div>
     </div>
@@ -32,39 +43,81 @@
       style="margin-bottom: 12px"
     />
 
-    <el-card class="page-card section" :header="'在线总览'">
+    <el-card
+      class="page-card section"
+      :header="'在线总览'"
+    >
       <div class="stat-grid">
         <div class="stat-card">
-          <div class="label">{{ '在线会话总数' }}</div>
-          <div class="value">{{ onlineCount }}</div>
+          <div class="label">
+            {{ '在线会话总数' }}
+          </div>
+          <div class="value">
+            {{ onlineCount }}
+          </div>
         </div>
         <div class="stat-card">
-          <div class="label">{{ '在线用户数' }}</div>
-          <div class="value">{{ sessions.length }}</div>
+          <div class="label">
+            {{ '在线用户数' }}
+          </div>
+          <div class="value">
+            {{ sessions.length }}
+          </div>
         </div>
       </div>
     </el-card>
 
-    <el-card class="page-card section" :header="'在线会话列表'">
-      <el-table :data="sessions" v-loading="loading" :empty-text="'暂无在线会话'" style="width: 100%">
-        <el-table-column prop="userId" :label="'用户 ID'" min-width="160" />
-        <el-table-column prop="sessionCount" :label="'活跃会话数'" min-width="140">
+    <el-card
+      class="page-card section"
+      :header="'在线会话列表'"
+    >
+      <el-table
+        v-loading="loading"
+        :data="sessions"
+        :empty-text="'暂无在线会话'"
+        style="width: 100%"
+      >
+        <el-table-column
+          prop="userId"
+          :label="'用户 ID'"
+          min-width="160"
+        />
+        <el-table-column
+          prop="sessionCount"
+          :label="'活跃会话数'"
+          min-width="140"
+        >
           <template #default="{ row }">
-            <el-tag size="small">{{ row.sessionCount }}</el-tag>
+            <el-tag size="small">
+              {{ row.sessionCount }}
+            </el-tag>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
-    <el-card class="page-card section" :header="'广播推送（向所有在线会话）'">
-      <el-form :model="broadcastForm" label-width="96px" @submit.prevent>
+    <el-card
+      class="page-card section"
+      :header="'广播推送（向所有在线会话）'"
+    >
+      <el-form
+        :model="broadcastForm"
+        label-width="96px"
+        @submit.prevent
+      >
         <el-form-item :label="'使用模板'">
-          <el-switch v-model="broadcastForm.useTemplate" @change="onUseTemplateChange(broadcastForm)" />
+          <el-switch
+            v-model="broadcastForm.useTemplate"
+            @change="onUseTemplateChange(broadcastForm)"
+          />
           <span class="hint">{{ '开启后从通知模板中心（WEBSOCKET 渠道）选取模板，自动渲染标题/正文，无需手填负载' }}</span>
         </el-form-item>
 
         <template v-if="broadcastForm.useTemplate">
-          <el-form-item :label="'模板'" required>
+          <el-form-item
+            :label="'模板'"
+            required
+          >
             <el-select
               v-model="broadcastForm.template"
               value-key="templateCode"
@@ -81,7 +134,11 @@
               />
             </el-select>
           </el-form-item>
-          <el-form-item v-for="v in broadcastForm.template?.variableNames || []" :key="v" :label="`变量 ${v}`">
+          <el-form-item
+            v-for="v in broadcastForm.template?.variableNames || []"
+            :key="v"
+            :label="`变量 ${v}`"
+          >
             <el-input
               v-model="broadcastForm.variables[v]"
               :placeholder="`请输入 ${v}`"
@@ -89,15 +146,30 @@
               @input="refreshPreview(broadcastForm)"
             />
           </el-form-item>
-          <el-form-item :label="'渲染预览'" v-if="broadcastForm.preview">
+          <el-form-item
+            v-if="broadcastForm.preview"
+            :label="'渲染预览'"
+          >
             <pre class="tpl-preview">{{ broadcastForm.preview }}</pre>
           </el-form-item>
         </template>
 
         <template v-else>
-          <el-form-item :label="'推送类型'" required>
-            <el-select v-model="broadcastForm.type" :placeholder="'请选择推送类型'" style="width: 260px">
-              <el-option v-for="t in pushTypes" :key="t.value" :label="t.label" :value="t.value" />
+          <el-form-item
+            :label="'推送类型'"
+            required
+          >
+            <el-select
+              v-model="broadcastForm.type"
+              :placeholder="'请选择推送类型'"
+              style="width: 260px"
+            >
+              <el-option
+                v-for="t in pushTypes"
+                :key="t.value"
+                :label="t.label"
+                :value="t.value"
+              />
             </el-select>
           </el-form-item>
           <el-form-item :label="'业务负载'">
@@ -117,14 +189,26 @@
             :icon="Promotion"
             :loading="broadcastLoading"
             @click="doBroadcast"
-          >{{ '广播推送' }}</el-button>
+          >
+            {{ '广播推送' }}
+          </el-button>
         </el-form-item>
       </el-form>
     </el-card>
 
-    <el-card class="page-card section" :header="'定向推送（向指定用户）'">
-      <el-form :model="userForm" label-width="96px" @submit.prevent>
-        <el-form-item :label="'目标用户 ID'" required>
+    <el-card
+      class="page-card section"
+      :header="'定向推送（向指定用户）'"
+    >
+      <el-form
+        :model="userForm"
+        label-width="96px"
+        @submit.prevent
+      >
+        <el-form-item
+          :label="'目标用户 ID'"
+          required
+        >
           <el-input
             v-model="userForm.userIdsText"
             type="textarea"
@@ -135,12 +219,18 @@
         </el-form-item>
 
         <el-form-item :label="'使用模板'">
-          <el-switch v-model="userForm.useTemplate" @change="onUseTemplateChange(userForm)" />
+          <el-switch
+            v-model="userForm.useTemplate"
+            @change="onUseTemplateChange(userForm)"
+          />
           <span class="hint">{{ '开启后从通知模板中心（WEBSOCKET 渠道）选取模板，自动渲染标题/正文，无需手填负载' }}</span>
         </el-form-item>
 
         <template v-if="userForm.useTemplate">
-          <el-form-item :label="'模板'" required>
+          <el-form-item
+            :label="'模板'"
+            required
+          >
             <el-select
               v-model="userForm.template"
               value-key="templateCode"
@@ -157,7 +247,11 @@
               />
             </el-select>
           </el-form-item>
-          <el-form-item v-for="v in userForm.template?.variableNames || []" :key="v" :label="`变量 ${v}`">
+          <el-form-item
+            v-for="v in userForm.template?.variableNames || []"
+            :key="v"
+            :label="`变量 ${v}`"
+          >
             <el-input
               v-model="userForm.variables[v]"
               :placeholder="`请输入 ${v}`"
@@ -165,15 +259,30 @@
               @input="refreshPreview(userForm)"
             />
           </el-form-item>
-          <el-form-item :label="'渲染预览'" v-if="userForm.preview">
+          <el-form-item
+            v-if="userForm.preview"
+            :label="'渲染预览'"
+          >
             <pre class="tpl-preview">{{ userForm.preview }}</pre>
           </el-form-item>
         </template>
 
         <template v-else>
-          <el-form-item :label="'推送类型'" required>
-            <el-select v-model="userForm.type" :placeholder="'请选择推送类型'" style="width: 260px">
-              <el-option v-for="t in pushTypes" :key="t.value" :label="t.label" :value="t.value" />
+          <el-form-item
+            :label="'推送类型'"
+            required
+          >
+            <el-select
+              v-model="userForm.type"
+              :placeholder="'请选择推送类型'"
+              style="width: 260px"
+            >
+              <el-option
+                v-for="t in pushTypes"
+                :key="t.value"
+                :label="t.label"
+                :value="t.value"
+              />
             </el-select>
           </el-form-item>
           <el-form-item :label="'业务负载'">
@@ -193,7 +302,9 @@
             :icon="Promotion"
             :loading="userLoading"
             @click="doPushToUser"
-          >{{ '定向推送' }}</el-button>
+          >
+            {{ '定向推送' }}
+          </el-button>
         </el-form-item>
       </el-form>
     </el-card>

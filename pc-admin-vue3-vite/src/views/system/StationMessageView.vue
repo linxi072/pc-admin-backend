@@ -1,60 +1,148 @@
 <template>
   <div>
-    <h2 v-if="!embedded" class="page-title">{{ '站内信' }}<el-badge :value="unread" :hidden="unread === 0" type="danger" class="unread-badge">
+    <h2
+      v-if="!embedded"
+      class="page-title"
+    >
+      {{ '站内信' }}<el-badge
+        :value="unread"
+        :hidden="unread === 0"
+        type="danger"
+        class="unread-badge"
+      >
         <span class="unread-label">未读 {{ unread }}</span>
       </el-badge>
     </h2>
 
-    <el-tabs v-model="activeTab" @tab-change="onTabChange">
+    <el-tabs
+      v-model="activeTab"
+      @tab-change="onTabChange"
+    >
       <!-- 收件箱 -->
-      <el-tab-pane :label="'我的消息'" name="mine">
+      <el-tab-pane
+        :label="'我的消息'"
+        name="mine"
+      >
         <el-card class="page-card">
           <div class="toolbar">
             <div class="toolbar-filters">
               <div class="filter-group">
-                <el-checkbox v-model="onlyUnread" @change="onSearch">{{ '仅看未读' }}</el-checkbox>
+                <el-checkbox
+                  v-model="onlyUnread"
+                  @change="onSearch"
+                >
+                  {{ '仅看未读' }}
+                </el-checkbox>
               </div>
             </div>
             <div class="toolbar-actions">
               <div class="action-buttons">
-                <el-button :icon="Select" @click="onReadAll">{{ '全部标记已读' }}</el-button>
+                <el-button
+                  :icon="Select"
+                  @click="onReadAll"
+                >
+                  {{ '全部标记已读' }}
+                </el-button>
               </div>
               <div class="action-buttons">
-                <el-button type="primary" :icon="Promotion" @click="openSend">{{ '发送站内信' }}</el-button>
-                <el-button :icon="Download" @click="onExportMine">{{ '导出当前页 CSV' }}</el-button>
+                <el-button
+                  type="primary"
+                  :icon="Promotion"
+                  @click="openSend"
+                >
+                  {{ '发送站内信' }}
+                </el-button>
+                <el-button
+                  :icon="Download"
+                  @click="onExportMine"
+                >
+                  {{ '导出当前页 CSV' }}
+                </el-button>
               </div>
             </div>
           </div>
 
-          <el-table :data="list" v-loading="loading" border stripe>
-            <el-table-column :label="'标题'" min-width="200" show-overflow-tooltip>
+          <el-table
+            v-loading="loading"
+            :data="list"
+            border
+            stripe
+          >
+            <el-table-column
+              :label="'标题'"
+              min-width="200"
+              show-overflow-tooltip
+            >
               <template #default="{ row }">
-                <el-badge :is-dot="!row.isRead" class="dot-badge">
+                <el-badge
+                  :is-dot="!row.isRead"
+                  class="dot-badge"
+                >
                   <a @click="openDetail(row)">{{ row.title }}</a>
                 </el-badge>
               </template>
             </el-table-column>
-            <el-table-column prop="msgType" :label="'类型'" width="90">
+            <el-table-column
+              prop="msgType"
+              :label="'类型'"
+              width="90"
+            >
               <template #default="{ row }">
-                <el-tag size="small" :type="row.msgType === 'ALERT' ? 'danger' : 'info'">
+                <el-tag
+                  size="small"
+                  :type="row.msgType === 'ALERT' ? 'danger' : 'info'"
+                >
                   {{ typeText(row.msgType) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="senderName" :label="'发送人'" width="120" />
-            <el-table-column prop="sentAt" :label="'发送时间'" width="160" />
-            <el-table-column :label="'状态'" width="150">
+            <el-table-column
+              prop="senderName"
+              :label="'发送人'"
+              width="120"
+            />
+            <el-table-column
+              prop="sentAt"
+              :label="'发送时间'"
+              width="160"
+            />
+            <el-table-column
+              :label="'状态'"
+              width="150"
+            >
               <template #default="{ row }">
-                <el-tag :type="row.isRead ? 'success' : 'warning'" size="small">
+                <el-tag
+                  :type="row.isRead ? 'success' : 'warning'"
+                  size="small"
+                >
                   {{ row.isRead ? '已读' : '未读' }}
                 </el-tag>
-                <div v-if="row.isRead && row.readAt" class="read-at">回执 {{ row.readAt }}</div>
+                <div
+                  v-if="row.isRead && row.readAt"
+                  class="read-at"
+                >
+                  回执 {{ row.readAt }}
+                </div>
               </template>
             </el-table-column>
-            <el-table-column :label="'操作'" width="90" fixed="right">
+            <el-table-column
+              :label="'操作'"
+              width="90"
+              fixed="right"
+            >
               <template #default="{ row }">
-                <el-button v-if="!row.isRead" link type="primary" @click="onRead(row)">{{ '标记已读' }}</el-button>
-                <span v-else class="text-muted">—</span>
+                <el-button
+                  v-if="!row.isRead"
+                  link
+                  type="primary"
+                  @click="onRead(row)"
+                >
+                  {{ '标记已读' }}
+                </el-button>
+                <span
+                  v-else
+                  class="text-muted"
+                >—</span>
               </template>
             </el-table-column>
           </el-table>
@@ -75,22 +163,53 @@
       </el-tab-pane>
 
       <!-- 我发出的 -->
-      <el-tab-pane :label="'我发出的'" name="sent">
+      <el-tab-pane
+        :label="'我发出的'"
+        name="sent"
+      >
         <el-card class="page-card">
           <div class="toolbar">
             <div class="toolbar-actions">
               <div class="action-buttons">
-                <el-button :icon="Download" @click="onExportSent">{{ '导出当前页 CSV' }}</el-button>
+                <el-button
+                  :icon="Download"
+                  @click="onExportSent"
+                >
+                  {{ '导出当前页 CSV' }}
+                </el-button>
               </div>
             </div>
           </div>
-          <el-table :data="sentList" v-loading="sentLoading" border stripe>
-            <el-table-column prop="title" :label="'标题'" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="msgType" :label="'类型'" width="90">
-              <template #default="{ row }">{{ typeText(row.msgType) }}</template>
+          <el-table
+            v-loading="sentLoading"
+            :data="sentList"
+            border
+            stripe
+          >
+            <el-table-column
+              prop="title"
+              :label="'标题'"
+              min-width="180"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="msgType"
+              :label="'类型'"
+              width="90"
+            >
+              <template #default="{ row }">
+                {{ typeText(row.msgType) }}
+              </template>
             </el-table-column>
-            <el-table-column prop="totalCount" :label="'接收人'" width="90" />
-            <el-table-column :label="'已读/未读'" width="140">
+            <el-table-column
+              prop="totalCount"
+              :label="'接收人'"
+              width="90"
+            />
+            <el-table-column
+              :label="'已读/未读'"
+              width="140"
+            >
               <template #default="{ row }">
                 <el-progress
                   :percentage="readPercent(row)"
@@ -99,10 +218,25 @@
                 />
               </template>
             </el-table-column>
-            <el-table-column prop="sentAt" :label="'发送时间'" width="160" />
-            <el-table-column :label="'操作'" width="120" fixed="right">
+            <el-table-column
+              prop="sentAt"
+              :label="'发送时间'"
+              width="160"
+            />
+            <el-table-column
+              :label="'操作'"
+              width="120"
+              fixed="right"
+            >
               <template #default="{ row }">
-                <el-button link type="info" :icon="Reading" @click="openReceipts(row)">{{ '已读回执' }}</el-button>
+                <el-button
+                  link
+                  type="info"
+                  :icon="Reading"
+                  @click="openReceipts(row)"
+                >
+                  {{ '已读回执' }}
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -123,66 +257,156 @@
     </el-tabs>
 
     <!-- 发送弹窗：渠道（站内信 / 邮件 / 短信）× 单条 / 批量 -->
-    <el-dialog v-model="sendVisible" :title="sendDialogTitle" width="640px">
-      <el-form :model="sendForm" :rules="sendRules" ref="sendFormRef" label-width="90px">
+    <el-dialog
+      v-model="sendVisible"
+      :title="sendDialogTitle"
+      width="640px"
+    >
+      <el-form
+        ref="sendFormRef"
+        :model="sendForm"
+        :rules="sendRules"
+        label-width="90px"
+      >
         <el-form-item :label="'通知渠道'">
           <el-radio-group v-model="sendChannel">
-            <el-radio label="IN_APP">{{ '站内信' }}</el-radio>
-            <el-radio label="EMAIL">{{ '邮件' }}</el-radio>
-            <el-radio label="SMS">{{ '短信' }}</el-radio>
+            <el-radio label="IN_APP">
+              {{ '站内信' }}
+            </el-radio>
+            <el-radio label="EMAIL">
+              {{ '邮件' }}
+            </el-radio>
+            <el-radio label="SMS">
+              {{ '短信' }}
+            </el-radio>
           </el-radio-group>
         </el-form-item>
 
         <!-- 站内信：既有完整形态不变 -->
         <template v-if="sendChannel === 'IN_APP'">
-          <el-form-item :label="'标题'" prop="title">
-            <el-input v-model="sendForm.title" maxlength="200" show-word-limit />
+          <el-form-item
+            :label="'标题'"
+            prop="title"
+          >
+            <el-input
+              v-model="sendForm.title"
+              maxlength="200"
+              show-word-limit
+            />
           </el-form-item>
-          <el-form-item :label="'内容'" prop="content">
-            <el-input v-model="sendForm.content" type="textarea" :rows="5" />
+          <el-form-item
+            :label="'内容'"
+            prop="content"
+          >
+            <el-input
+              v-model="sendForm.content"
+              type="textarea"
+              :rows="5"
+            />
           </el-form-item>
           <el-form-item :label="'类型'">
             <el-radio-group v-model="sendForm.msgType">
-              <el-radio label="NOTICE">{{ '通知' }}</el-radio>
-              <el-radio label="ALERT">{{ '告警' }}</el-radio>
-              <el-radio label="SYSTEM">{{ '系统' }}</el-radio>
+              <el-radio label="NOTICE">
+                {{ '通知' }}
+              </el-radio>
+              <el-radio label="ALERT">
+                {{ '告警' }}
+              </el-radio>
+              <el-radio label="SYSTEM">
+                {{ '系统' }}
+              </el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item :label="'发送方式'">
             <el-radio-group v-model="sendMode">
-              <el-radio label="batch">{{ '按角色/部门批量' }}</el-radio>
-              <el-radio label="single">{{ '指定接收人' }}</el-radio>
+              <el-radio label="batch">
+                {{ '按角色/部门批量' }}
+              </el-radio>
+              <el-radio label="single">
+                {{ '指定接收人' }}
+              </el-radio>
             </el-radio-group>
           </el-form-item>
 
           <template v-if="sendMode === 'batch'">
             <el-form-item :label="'按角色'">
-              <el-select v-model="sendForm.roleIds" multiple :placeholder="'选择角色（与部门为或关系）'" style="width: 100%">
-                <el-option v-for="r in roleOptions" :key="r.id" :label="r.roleName" :value="r.id" />
+              <el-select
+                v-model="sendForm.roleIds"
+                multiple
+                :placeholder="'选择角色（与部门为或关系）'"
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="r in roleOptions"
+                  :key="r.id"
+                  :label="r.roleName"
+                  :value="r.id"
+                />
               </el-select>
             </el-form-item>
             <el-form-item :label="'按部门'">
-              <el-select v-model="sendForm.orgIds" multiple :placeholder="'选择部门（与角色为或关系）'" style="width: 100%">
-                <el-option v-for="o in orgFlatOptions" :key="o.id" :label="o.orgName" :value="o.id" />
+              <el-select
+                v-model="sendForm.orgIds"
+                multiple
+                :placeholder="'选择部门（与角色为或关系）'"
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="o in orgFlatOptions"
+                  :key="o.id"
+                  :label="o.orgName"
+                  :value="o.id"
+                />
               </el-select>
             </el-form-item>
           </template>
-          <el-form-item v-else :label="'接收人'">
-            <el-select v-model="sendForm.receiverIds" multiple filterable :placeholder="'选择接收人'" style="width: 100%">
-              <el-option v-for="u in userOptions" :key="u.id" :label="`${u.displayName}(${u.username})`" :value="u.id" />
+          <el-form-item
+            v-else
+            :label="'接收人'"
+          >
+            <el-select
+              v-model="sendForm.receiverIds"
+              multiple
+              filterable
+              :placeholder="'选择接收人'"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="u in userOptions"
+                :key="u.id"
+                :label="`${u.displayName}(${u.username})`"
+                :value="u.id"
+              />
             </el-select>
           </el-form-item>
         </template>
 
         <!-- 邮件：主题 + 正文 + 收件人地址列表 -->
         <template v-if="sendChannel === 'EMAIL'">
-          <el-form-item :label="'邮件主题'" prop="title">
-            <el-input v-model="sendForm.title" maxlength="200" show-word-limit />
+          <el-form-item
+            :label="'邮件主题'"
+            prop="title"
+          >
+            <el-input
+              v-model="sendForm.title"
+              maxlength="200"
+              show-word-limit
+            />
           </el-form-item>
-          <el-form-item :label="'邮件正文'" prop="content">
-            <el-input v-model="sendForm.content" type="textarea" :rows="5" />
+          <el-form-item
+            :label="'邮件正文'"
+            prop="content"
+          >
+            <el-input
+              v-model="sendForm.content"
+              type="textarea"
+              :rows="5"
+            />
           </el-form-item>
-          <el-form-item :label="'收件人'" prop="emails">
+          <el-form-item
+            :label="'收件人'"
+            prop="emails"
+          >
             <el-input
               v-model="sendForm.emails"
               type="textarea"
@@ -194,10 +418,22 @@
 
         <!-- 短信：正文 + 接收手机号列表（无主题；渠道未启用时后端返回校验错误） -->
         <template v-if="sendChannel === 'SMS'">
-          <el-form-item :label="'短信内容'" prop="content">
-            <el-input v-model="sendForm.content" type="textarea" :rows="4" maxlength="500" show-word-limit />
+          <el-form-item
+            :label="'短信内容'"
+            prop="content"
+          >
+            <el-input
+              v-model="sendForm.content"
+              type="textarea"
+              :rows="4"
+              maxlength="500"
+              show-word-limit
+            />
           </el-form-item>
-          <el-form-item :label="'接收手机'" prop="mobiles">
+          <el-form-item
+            :label="'接收手机'"
+            prop="mobiles"
+          >
             <el-input
               v-model="sendForm.mobiles"
               type="textarea"
@@ -208,26 +444,55 @@
         </template>
       </el-form>
       <template #footer>
-        <el-button @click="sendVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="sending" @click="onSend">{{ '发送' }}</el-button>
+        <el-button @click="sendVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="sending"
+          @click="onSend"
+        >
+          {{ '发送' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 详情 -->
-    <el-dialog v-model="detailVisible" :title="'消息详情'" width="640px">
-      <h3 class="detail-title">{{ current?.title }}</h3>
+    <el-dialog
+      v-model="detailVisible"
+      :title="'消息详情'"
+      width="640px"
+    >
+      <h3 class="detail-title">
+        {{ current?.title }}
+      </h3>
       <div class="detail-meta">
         <span class="meta-item">发送人：{{ current?.senderName || '系统' }}</span>
         <span class="meta-item">时间：{{ current?.sentAt }}</span>
-        <el-tag v-if="current?.isRead" type="success" size="small">已读 {{ current?.readAt }}</el-tag>
+        <el-tag
+          v-if="current?.isRead"
+          type="success"
+          size="small"
+        >
+          已读 {{ current?.readAt }}
+        </el-tag>
       </div>
       <el-divider />
-      <div class="detail-content">{{ current?.content }}</div>
+      <div class="detail-content">
+        {{ current?.content }}
+      </div>
     </el-dialog>
 
     <!-- 已读回执中心（M8）：统计 + 回执分页 + 催办未读（eager 投递模型，分母=回执总行数） -->
-    <el-dialog v-model="receiptVisible" :title="'站内信已读回执'" width="680px">
-      <div v-if="receiptStats" class="receipt-summary">
+    <el-dialog
+      v-model="receiptVisible"
+      :title="'站内信已读回执'"
+      width="680px"
+    >
+      <div
+        v-if="receiptStats"
+        class="receipt-summary"
+      >
         <el-progress
           :percentage="receiptStats.readRate ?? 0"
           :stroke-width="14"
@@ -239,7 +504,12 @@
           接收人 {{ receiptStats.totalCount ?? 0 }} 人
         </span>
       </div>
-      <div v-else class="receipt-figures">{{ '统计加载中…' }}</div>
+      <div
+        v-else
+        class="receipt-figures"
+      >
+        {{ '统计加载中…' }}
+      </div>
 
       <div class="toolbar receipt-toolbar">
         <div class="toolbar-filters">
@@ -255,42 +525,85 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="receiptQuery.readStatus" :placeholder="'全部'" clearable style="width: 120px">
-              <el-option :label="'已读'" value="READ" />
-              <el-option :label="'未读'" value="UNREAD" />
+            <el-select
+              v-model="receiptQuery.readStatus"
+              :placeholder="'全部'"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                :label="'已读'"
+                value="READ"
+              />
+              <el-option
+                :label="'未读'"
+                value="UNREAD"
+              />
             </el-select>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button :icon="Search" @click="loadReceipts">{{ '查询' }}</el-button>
+            <el-button
+              :icon="Search"
+              @click="loadReceipts"
+            >
+              {{ '查询' }}
+            </el-button>
             <el-popconfirm
               :title="'将给未读用户发送站内信催办，确认继续？'"
               @confirm="onRemindUnread"
             >
               <template #reference>
-                <el-button type="warning" :icon="Bell" :loading="reminding">{{ '催办未读' }}</el-button>
+                <el-button
+                  type="warning"
+                  :icon="Bell"
+                  :loading="reminding"
+                >
+                  {{ '催办未读' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </div>
         </div>
       </div>
 
-      <el-table :data="receipts" v-loading="receiptLoading" border stripe max-height="360">
-        <el-table-column :label="'接收人'" min-width="160">
+      <el-table
+        v-loading="receiptLoading"
+        :data="receipts"
+        border
+        stripe
+        max-height="360"
+      >
+        <el-table-column
+          :label="'接收人'"
+          min-width="160"
+        >
           <template #default="{ row }">
             {{ row.displayName || ('用户#' + row.userId) }}
           </template>
         </el-table-column>
-        <el-table-column :label="'状态'" width="100">
+        <el-table-column
+          :label="'状态'"
+          width="100"
+        >
           <template #default="{ row }">
-            <el-tag :type="row.isRead ? 'success' : 'warning'" size="small">
+            <el-tag
+              :type="row.isRead ? 'success' : 'warning'"
+              size="small"
+            >
               {{ row.isRead ? '已读' : '未读' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="readAt" :label="'已读时间'" min-width="180">
-          <template #default="{ row }">{{ row.readAt || '未读' }}</template>
+        <el-table-column
+          prop="readAt"
+          :label="'已读时间'"
+          min-width="180"
+        >
+          <template #default="{ row }">
+            {{ row.readAt || '未读' }}
+          </template>
         </el-table-column>
       </el-table>
 

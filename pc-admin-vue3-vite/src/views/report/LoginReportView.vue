@@ -1,5 +1,8 @@
 <template>
-  <ReportPanel type="LOGIN" :title="'登录统计'" />
+  <ReportPanel
+    type="LOGIN"
+    :title="'登录统计'"
+  />
 </template>
 
 <script setup>

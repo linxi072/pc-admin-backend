@@ -1,232 +1,585 @@
 <template>
   <div>
     <div class="designer-header">
-      <el-button :icon="ArrowLeft" @click="goBack">{{ '返回' }}</el-button>
-      <h2 class="page-title" style="margin: 0 12px">{{ def.processName || '工作流设计器' }}</h2>
+      <el-button
+        :icon="ArrowLeft"
+        @click="goBack"
+      >
+        {{ '返回' }}
+      </el-button>
+      <h2
+        class="page-title"
+        style="margin: 0 12px"
+      >
+        {{ def.processName || '工作流设计器' }}
+      </h2>
       <el-tag :type="def.status === 'PUBLISHED' ? 'success' : 'info'">
         {{ def.status === 'PUBLISHED' ? '已发布 v' + def.version : '草稿' }}
       </el-tag>
       <span class="spacer" />
-      <el-button :icon="View" @click="previewBpmn">{{ '预览 BPMN' }}</el-button>
-      <el-button type="primary" :icon="Document" :loading="saving" @click="saveDraft">{{ '保存草稿' }}</el-button>
+      <el-button
+        :icon="View"
+        @click="previewBpmn"
+      >
+        {{ '预览 BPMN' }}
+      </el-button>
+      <el-button
+        type="primary"
+        :icon="Document"
+        :loading="saving"
+        @click="saveDraft"
+      >
+        {{ '保存草稿' }}
+      </el-button>
       <el-button
         v-if="def.status !== 'PUBLISHED'"
-        type="success" :icon="Upload" :loading="publishing" @click="doPublish">{{ '发布并生效' }}</el-button>
+        type="success"
+        :icon="Upload"
+        :loading="publishing"
+        @click="doPublish"
+      >
+        {{ '发布并生效' }}
+      </el-button>
       <el-button
-        v-else type="warning" :icon="Download" :loading="publishing" @click="doUnpublish">{{ '取消发布' }}</el-button>
+        v-else
+        type="warning"
+        :icon="Download"
+        :loading="publishing"
+        @click="doUnpublish"
+      >
+        {{ '取消发布' }}
+      </el-button>
     </div>
 
     <el-row :gutter="16">
       <!-- 节点列表（可增删/排序） -->
       <el-col :span="10">
-        <el-card class="page-card" shadow="never">
+        <el-card
+          class="page-card"
+          shadow="never"
+        >
           <template #header>
             <div class="card-head">
               <span>{{ '节点（按顺序流转）' }}</span>
               <el-dropdown @command="addNode">
-                <el-button size="small" type="primary" :icon="Plus">{{ '新增节点' }}</el-button>
+                <el-button
+                  size="small"
+                  type="primary"
+                  :icon="Plus"
+                >
+                  {{ '新增节点' }}
+                </el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="APPROVAL">{{ '审批节点' }}</el-dropdown-item>
-                    <el-dropdown-item command="SERVICE">{{ '执行步骤' }}</el-dropdown-item>
-                    <el-dropdown-item command="CC">{{ '抄送' }}</el-dropdown-item>
-                    <el-dropdown-item command="GATEWAY">{{ '条件分支' }}</el-dropdown-item>
-                    <el-dropdown-item command="END">{{ '结束' }}</el-dropdown-item>
+                    <el-dropdown-item command="APPROVAL">
+                      {{ '审批节点' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="SERVICE">
+                      {{ '执行步骤' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="CC">
+                      {{ '抄送' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="GATEWAY">
+                      {{ '条件分支' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="END">
+                      {{ '结束' }}
+                    </el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
             </div>
           </template>
-          <div v-for="(n, idx) in nodes" :key="n.id" class="node-row" :class="{ active: idx === selectedIndex }">
-            <el-tag :type="nodeTagType(n.type)" size="small" style="width: 64px; text-align: center">
+          <div
+            v-for="(n, idx) in nodes"
+            :key="n.id"
+            class="node-row"
+            :class="{ active: idx === selectedIndex }"
+          >
+            <el-tag
+              :type="nodeTagType(n.type)"
+              size="small"
+              style="width: 64px; text-align: center"
+            >
               {{ nodeTypeLabel(n.type) }}
             </el-tag>
             <span class="node-name">{{ n.name || '(未命名)' }}</span>
             <span class="spacer" />
-            <el-button link :icon="Top" :disabled="idx === 0" @click="move(idx, -1)" :title="'上移'" />
-            <el-button link :icon="Bottom" :disabled="idx === nodes.length - 1" @click="move(idx, 1)" :title="'下移'" />
-            <el-button link :icon="Edit" @click="selectNode(idx)" :title="'编辑'" />
-            <el-button link type="danger" :icon="Delete" :disabled="n.type === 'START'" @click="removeNode(idx)" :title="'删除'" />
+            <el-button
+              link
+              :icon="Top"
+              :disabled="idx === 0"
+              :title="'上移'"
+              @click="move(idx, -1)"
+            />
+            <el-button
+              link
+              :icon="Bottom"
+              :disabled="idx === nodes.length - 1"
+              :title="'下移'"
+              @click="move(idx, 1)"
+            />
+            <el-button
+              link
+              :icon="Edit"
+              :title="'编辑'"
+              @click="selectNode(idx)"
+            />
+            <el-button
+              link
+              type="danger"
+              :icon="Delete"
+              :disabled="n.type === 'START'"
+              :title="'删除'"
+              @click="removeNode(idx)"
+            />
           </div>
-          <el-empty v-if="nodes.length === 0" :description="'请新增节点'" :image-size="60" />
+          <el-empty
+            v-if="nodes.length === 0"
+            :description="'请新增节点'"
+            :image-size="60"
+          />
         </el-card>
       </el-col>
 
       <!-- 节点属性 + 连线 -->
       <el-col :span="14">
-        <el-card v-if="current" class="page-card" shadow="never">
-          <template #header><span>节点属性（{{ nodeTypeLabel(current.type) }}）</span></template>
-          <el-form label-width="110px" :model="current">
+        <el-card
+          v-if="current"
+          class="page-card"
+          shadow="never"
+        >
+          <template #header>
+            <span>节点属性（{{ nodeTypeLabel(current.type) }}）</span>
+          </template>
+          <el-form
+            label-width="110px"
+            :model="current"
+          >
             <el-form-item :label="'节点名称'">
-              <el-input v-model="current.name" :placeholder="'如 直属主管审批'" />
+              <el-input
+                v-model="current.name"
+                :placeholder="'如 直属主管审批'"
+              />
             </el-form-item>
 
             <template v-if="current.type === 'APPROVAL'">
               <el-form-item :label="'审批模式'">
-                <el-select v-model="current.approvalMode" style="width: 100%">
-                  <el-option :label="'或签（任一通过）'" value="ANY" />
-                  <el-option :label="'会签（全部通过）'" value="ALL" />
-                  <el-option :label="'按比例通过'" value="RATIO" />
+                <el-select
+                  v-model="current.approvalMode"
+                  style="width: 100%"
+                >
+                  <el-option
+                    :label="'或签（任一通过）'"
+                    value="ANY"
+                  />
+                  <el-option
+                    :label="'会签（全部通过）'"
+                    value="ALL"
+                  />
+                  <el-option
+                    :label="'按比例通过'"
+                    value="RATIO"
+                  />
                 </el-select>
               </el-form-item>
-              <el-form-item v-if="current.approvalMode === 'RATIO'" :label="'通过比例'">
-                <el-input-number v-model="current.approvalRatio" :min="0.01" :max="1" :step="0.1" :precision="2" />
+              <el-form-item
+                v-if="current.approvalMode === 'RATIO'"
+                :label="'通过比例'"
+              >
+                <el-input-number
+                  v-model="current.approvalRatio"
+                  :min="0.01"
+                  :max="1"
+                  :step="0.1"
+                  :precision="2"
+                />
               </el-form-item>
               <el-form-item :label="'受让人类型'">
-                <el-select v-model="current.assigneeType" style="width: 100%">
-                  <el-option :label="'指定人员'" value="USER" />
-                  <el-option :label="'按角色'" value="ROLE" />
-                  <el-option :label="'按部门'" value="ORG" />
-                  <el-option :label="'发起人本人'" value="INITIATOR" />
-                  <el-option :label="'发起人主管'" value="INITIATOR_MANAGER" />
+                <el-select
+                  v-model="current.assigneeType"
+                  style="width: 100%"
+                >
+                  <el-option
+                    :label="'指定人员'"
+                    value="USER"
+                  />
+                  <el-option
+                    :label="'按角色'"
+                    value="ROLE"
+                  />
+                  <el-option
+                    :label="'按部门'"
+                    value="ORG"
+                  />
+                  <el-option
+                    :label="'发起人本人'"
+                    value="INITIATOR"
+                  />
+                  <el-option
+                    :label="'发起人主管'"
+                    value="INITIATOR_MANAGER"
+                  />
                 </el-select>
               </el-form-item>
               <el-form-item
                 v-if="current.assigneeType === 'USER'"
-                :label="'人员ID'">
-                <el-input v-model="current.assigneeExpression" :placeholder="'逗号分隔，如 10,11'" />
+                :label="'人员ID'"
+              >
+                <el-input
+                  v-model="current.assigneeExpression"
+                  :placeholder="'逗号分隔，如 10,11'"
+                />
               </el-form-item>
               <el-form-item
                 v-else-if="current.assigneeType === 'ROLE' || current.assigneeType === 'ORG'"
-                :label="current.assigneeType === 'ROLE' ? '角色编码' : '部门ID'">
-                <el-input v-model="current.assigneeExpression" :placeholder="current.assigneeType === 'ROLE' ? '如 MANAGER' : '如 3'" />
+                :label="current.assigneeType === 'ROLE' ? '角色编码' : '部门ID'"
+              >
+                <el-input
+                  v-model="current.assigneeExpression"
+                  :placeholder="current.assigneeType === 'ROLE' ? '如 MANAGER' : '如 3'"
+                />
               </el-form-item>
               <el-form-item :label="'驳回策略'">
-                <el-select v-model="current.rejectPolicy" style="width: 100%">
-                  <el-option :label="'不允许驳回'" value="NONE" />
-                  <el-option :label="'驳回到上一审批'" value="PREVIOUS" />
-                  <el-option :label="'驳回到结束'" value="END" />
-                  <el-option :label="'驳回到指定节点'" value="SPECIFIC" />
+                <el-select
+                  v-model="current.rejectPolicy"
+                  style="width: 100%"
+                >
+                  <el-option
+                    :label="'不允许驳回'"
+                    value="NONE"
+                  />
+                  <el-option
+                    :label="'驳回到上一审批'"
+                    value="PREVIOUS"
+                  />
+                  <el-option
+                    :label="'驳回到结束'"
+                    value="END"
+                  />
+                  <el-option
+                    :label="'驳回到指定节点'"
+                    value="SPECIFIC"
+                  />
                 </el-select>
               </el-form-item>
-              <el-form-item v-if="current.rejectPolicy === 'SPECIFIC'" :label="'驳回目标节点'">
-                <el-select v-model="current.rejectTargetNodeId" style="width: 100%" :placeholder="'选择节点'">
-                  <el-option v-for="o in nodeIdOptions" :key="o" :label="nodeName(o)" :value="o" />
+              <el-form-item
+                v-if="current.rejectPolicy === 'SPECIFIC'"
+                :label="'驳回目标节点'"
+              >
+                <el-select
+                  v-model="current.rejectTargetNodeId"
+                  style="width: 100%"
+                  :placeholder="'选择节点'"
+                >
+                  <el-option
+                    v-for="o in nodeIdOptions"
+                    :key="o"
+                    :label="nodeName(o)"
+                    :value="o"
+                  />
                 </el-select>
               </el-form-item>
             </template>
 
             <template v-if="current.type === 'SERVICE'">
               <el-form-item :label="'步骤类型'">
-                <el-input v-model="current.stepType" :placeholder="'如 SYNC_ERP'" />
+                <el-input
+                  v-model="current.stepType"
+                  :placeholder="'如 SYNC_ERP'"
+                />
               </el-form-item>
               <el-form-item :label="'步骤配置'">
-                <el-input v-model="current.stepConfig" type="textarea" :rows="2" :placeholder="'JSON 或自由文本'" />
+                <el-input
+                  v-model="current.stepConfig"
+                  type="textarea"
+                  :rows="2"
+                  :placeholder="'JSON 或自由文本'"
+                />
               </el-form-item>
             </template>
 
             <template v-if="current.type === 'CC'">
               <el-form-item :label="'抄送人ID'">
-                <el-input v-model="current.assigneeExpression" :placeholder="'逗号分隔，如 20,21'" />
+                <el-input
+                  v-model="current.assigneeExpression"
+                  :placeholder="'逗号分隔，如 20,21'"
+                />
               </el-form-item>
             </template>
 
             <!-- 节点受让人预览：接已发布判定 -->
-            <el-divider content-position="left">{{ '受让人预览' }}</el-divider>
+            <el-divider content-position="left">
+              {{ '受让人预览' }}
+            </el-divider>
             <el-alert
               v-if="isPublished"
-              type="success" :closable="false" show-icon
+              type="success"
+              :closable="false"
+              show-icon
               :title="`当前设计已发布（v${publishedVersion}）生效中；以下为草稿受让人预览，重新发布后生效。`"
             />
             <el-alert
-              v-else type="info" :closable="false" show-icon
+              v-else
+              type="info"
+              :closable="false"
+              show-icon
               :title="'未发布（草稿预览）：该设计尚未生效，保存并发布后受让人按此解析。'"
             />
-            <el-descriptions :column="1" border size="small" style="margin-top: 8px">
-              <el-descriptions-item v-if="current.type === 'APPROVAL'" :label="'审批模式'">
+            <el-descriptions
+              :column="1"
+              border
+              size="small"
+              style="margin-top: 8px"
+            >
+              <el-descriptions-item
+                v-if="current.type === 'APPROVAL'"
+                :label="'审批模式'"
+              >
                 {{ approvalModeText(current) }}
               </el-descriptions-item>
               <el-descriptions-item :label="'受让人（草稿）'">
                 {{ assigneePreviewText(current) }}
               </el-descriptions-item>
-              <el-descriptions-item v-if="isPublished" :label="'受让人（生效）'">
+              <el-descriptions-item
+                v-if="isPublished"
+                :label="'受让人（生效）'"
+              >
                 {{ assigneePreviewText(publishedNode) || '（该节点尚未在生效版本中）' }}
               </el-descriptions-item>
-              <el-descriptions-item v-if="current.type === 'APPROVAL'" :label="'驳回策略'">
+              <el-descriptions-item
+                v-if="current.type === 'APPROVAL'"
+                :label="'驳回策略'"
+              >
                 {{ rejectPolicyText(current) }}
               </el-descriptions-item>
             </el-descriptions>
           </el-form>
         </el-card>
 
-        <el-card class="page-card" shadow="never">
-          <template #header><span>{{ '连线与条件分支' }}</span></template>
-          <el-table :data="edges" border size="small">
-            <el-table-column :label="'来源'" width="120">
+        <el-card
+          class="page-card"
+          shadow="never"
+        >
+          <template #header>
+            <span>{{ '连线与条件分支' }}</span>
+          </template>
+          <el-table
+            :data="edges"
+            border
+            size="small"
+          >
+            <el-table-column
+              :label="'来源'"
+              width="120"
+            >
               <template #default="{ row }">
-                <el-select v-model="row.sourceNodeId" style="width: 100%">
-                  <el-option v-for="o in nodeIdOptions" :key="o" :label="nodeName(o)" :value="o" />
+                <el-select
+                  v-model="row.sourceNodeId"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="o in nodeIdOptions"
+                    :key="o"
+                    :label="nodeName(o)"
+                    :value="o"
+                  />
                 </el-select>
               </template>
             </el-table-column>
-            <el-table-column :label="'去向'" width="120">
+            <el-table-column
+              :label="'去向'"
+              width="120"
+            >
               <template #default="{ row }">
-                <el-select v-model="row.targetNodeId" style="width: 100%">
-                  <el-option v-for="o in nodeIdOptions" :key="o" :label="nodeName(o)" :value="o" />
+                <el-select
+                  v-model="row.targetNodeId"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="o in nodeIdOptions"
+                    :key="o"
+                    :label="nodeName(o)"
+                    :value="o"
+                  />
                 </el-select>
               </template>
             </el-table-column>
             <el-table-column :label="'条件表达式 (EL)'">
               <template #default="{ row }">
-                <el-input v-model="row.conditionExpression" :placeholder="'如 amount <= 1000'" />
+                <el-input
+                  v-model="row.conditionExpression"
+                  :placeholder="'如 amount <= 1000'"
+                />
               </template>
             </el-table-column>
-            <el-table-column :label="'默认分支'" width="90" align="center">
+            <el-table-column
+              :label="'默认分支'"
+              width="90"
+              align="center"
+            >
               <template #default="{ row }">
-                <el-checkbox v-model="row.isDefault" :true-value="true" :false-value="false" />
+                <el-checkbox
+                  v-model="row.isDefault"
+                  :true-value="true"
+                  :false-value="false"
+                />
               </template>
             </el-table-column>
-            <el-table-column label="" width="50" align="center">
+            <el-table-column
+              label=""
+              width="50"
+              align="center"
+            >
               <template #default="{ row }">
-                <el-button link type="danger" :icon="Delete" @click="removeEdge(row)" />
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                  @click="removeEdge(row)"
+                />
               </template>
             </el-table-column>
           </el-table>
           <div style="margin-top: 10px">
-            <el-button size="small" :icon="Plus" @click="addEdge">{{ '添加连线' }}</el-button>
+            <el-button
+              size="small"
+              :icon="Plus"
+              @click="addEdge"
+            >
+              {{ '添加连线' }}
+            </el-button>
           </div>
           <el-alert
             style="margin-top: 10px"
-            type="info" :closable="false"
-            :title="'提示：条件分支节点(网关)可有多条出边；每条出边可配置条件表达式，或指定一条为默认分支（无符合条件时走默认）。'" />
+            type="info"
+            :closable="false"
+            :title="'提示：条件分支节点(网关)可有多条出边；每条出边可配置条件表达式，或指定一条为默认分支（无符合条件时走默认）。'"
+          />
         </el-card>
 
-        <el-card class="page-card" shadow="never" style="margin-top: 16px">
-          <template #header><span>{{ '业务表单字段（发起时动态渲染）' }}</span></template>
-          <el-table :data="formFields" border size="small">
-            <el-table-column :label="'字段 key'" width="140">
-              <template #default="{ row }"><el-input v-model="row.field" :placeholder="'如 amount'" /></template>
+        <el-card
+          class="page-card"
+          shadow="never"
+          style="margin-top: 16px"
+        >
+          <template #header>
+            <span>{{ '业务表单字段（发起时动态渲染）' }}</span>
+          </template>
+          <el-table
+            :data="formFields"
+            border
+            size="small"
+          >
+            <el-table-column
+              :label="'字段 key'"
+              width="140"
+            >
+              <template #default="{ row }">
+                <el-input
+                  v-model="row.field"
+                  :placeholder="'如 amount'"
+                />
+              </template>
             </el-table-column>
-            <el-table-column :label="'标签'" width="140">
-              <template #default="{ row }"><el-input v-model="row.label" :placeholder="'如 报销金额'" /></template>
+            <el-table-column
+              :label="'标签'"
+              width="140"
+            >
+              <template #default="{ row }">
+                <el-input
+                  v-model="row.label"
+                  :placeholder="'如 报销金额'"
+                />
+              </template>
             </el-table-column>
-            <el-table-column :label="'类型'" width="110">
+            <el-table-column
+              :label="'类型'"
+              width="110"
+            >
               <template #default="{ row }">
                 <el-select v-model="row.type">
-                  <el-option :label="'文本'" value="text" />
-                  <el-option :label="'多行'" value="textarea" />
-                  <el-option :label="'数字'" value="number" />
-                  <el-option :label="'日期'" value="date" />
-                  <el-option :label="'下拉'" value="select" />
-                  <el-option :label="'开关'" value="switch" />
+                  <el-option
+                    :label="'文本'"
+                    value="text"
+                  />
+                  <el-option
+                    :label="'多行'"
+                    value="textarea"
+                  />
+                  <el-option
+                    :label="'数字'"
+                    value="number"
+                  />
+                  <el-option
+                    :label="'日期'"
+                    value="date"
+                  />
+                  <el-option
+                    :label="'下拉'"
+                    value="select"
+                  />
+                  <el-option
+                    :label="'开关'"
+                    value="switch"
+                  />
                 </el-select>
               </template>
             </el-table-column>
-            <el-table-column :label="'必填'" width="64" align="center">
-              <template #default="{ row }"><el-checkbox v-model="row.required" :true-value="true" :false-value="false" /></template>
-            </el-table-column>
-            <el-table-column :label="'占位提示 / 选项'" min-width="180">
+            <el-table-column
+              :label="'必填'"
+              width="64"
+              align="center"
+            >
               <template #default="{ row }">
-                <el-input v-if="row.type === 'select'" v-model="row.optionsText" :placeholder="'逗号分隔，如 差旅,办公'" />
-                <el-input v-else v-model="row.placeholder" :placeholder="'占位提示'" />
+                <el-checkbox
+                  v-model="row.required"
+                  :true-value="true"
+                  :false-value="false"
+                />
               </template>
             </el-table-column>
-            <el-table-column label="" width="50" align="center">
-              <template #default="{ row }"><el-button link type="danger" :icon="Delete" @click="removeFormField(row)" /></template>
+            <el-table-column
+              :label="'占位提示 / 选项'"
+              min-width="180"
+            >
+              <template #default="{ row }">
+                <el-input
+                  v-if="row.type === 'select'"
+                  v-model="row.optionsText"
+                  :placeholder="'逗号分隔，如 差旅,办公'"
+                />
+                <el-input
+                  v-else
+                  v-model="row.placeholder"
+                  :placeholder="'占位提示'"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column
+              label=""
+              width="50"
+              align="center"
+            >
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                  @click="removeFormField(row)"
+                />
+              </template>
             </el-table-column>
           </el-table>
           <div style="margin-top: 10px">
-            <el-button size="small" :icon="Plus" @click="addFormField">{{ '新增字段' }}</el-button>
+            <el-button
+              size="small"
+              :icon="Plus"
+              @click="addFormField"
+            >
+              {{ '新增字段' }}
+            </el-button>
             <span style="margin-left: 10px; color: var(--el-text-color-secondary); font-size: 12px">
               字段将在发起流程时按类型动态渲染，提交值随流程变量下发。
             </span>
@@ -235,7 +588,11 @@
       </el-col>
     </el-row>
 
-    <el-dialog v-model="bpmnVisible" :title="'BPMN 预览'" width="760px">
+    <el-dialog
+      v-model="bpmnVisible"
+      :title="'BPMN 预览'"
+      width="760px"
+    >
       <pre class="bpmn-pre">{{ bpmnXml }}</pre>
     </el-dialog>
   </div>

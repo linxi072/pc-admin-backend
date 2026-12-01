@@ -1,6 +1,8 @@
 <template>
   <div class="api-doc">
-    <h2 class="page-title">{{ 'API 文档中心' }}</h2>
+    <h2 class="page-title">
+      {{ 'API 文档中心' }}
+    </h2>
 
     <!-- 工具栏：搜索 + 统计 + 分组筛选 -->
     <el-card class="page-card">
@@ -18,12 +20,21 @@
           </span>
         </div>
         <div class="toolbar-actions">
-          <el-button :icon="Refresh" :loading="loading" @click="load">{{ '刷新' }}</el-button>
+          <el-button
+            :icon="Refresh"
+            :loading="loading"
+            @click="load"
+          >
+            {{ '刷新' }}
+          </el-button>
         </div>
       </div>
 
       <!-- 分组 chips -->
-      <div v-if="tags.length" class="tag-chips">
+      <div
+        v-if="tags.length"
+        class="tag-chips"
+      >
         <el-tag
           :effect="activeTag === '' ? 'dark' : 'plain'"
           class="tag-chip"
@@ -44,7 +55,12 @@
     </el-card>
 
     <!-- 加载中 -->
-    <el-skeleton v-if="loading" :rows="10" animated class="page-card" />
+    <el-skeleton
+      v-if="loading"
+      :rows="10"
+      animated
+      class="page-card"
+    />
 
     <!-- 加载失败：优雅降级 + 重试 -->
     <el-alert
@@ -57,7 +73,12 @@
     >
       <template #default>
         <div class="alert-actions">
-          <el-button size="small" type="primary" :loading="loading" @click="load">
+          <el-button
+            size="small"
+            type="primary"
+            :loading="loading"
+            @click="load"
+          >
             {{ '重试' }}
           </el-button>
           <span class="alert-hint">{{ '加载 OpenAPI 文档失败，请确认后端已启用 springdoc（开发/本地环境）' }}</span>
@@ -74,11 +95,21 @@
 
     <!-- 按分组渲染接口列表 -->
     <template v-else>
-      <div v-for="(ops, tag) in grouped" :key="tag" class="tag-group">
+      <div
+        v-for="(ops, tag) in grouped"
+        :key="tag"
+        class="tag-group"
+      >
         <div class="tag-group-title">
           <el-icon><FolderOpened /></el-icon>
           <span>{{ tag }}</span>
-          <el-tag size="small" type="info" effect="plain">{{ ops.length }}</el-tag>
+          <el-tag
+            size="small"
+            type="info"
+            effect="plain"
+          >
+            {{ ops.length }}
+          </el-tag>
         </div>
 
         <el-card
@@ -88,58 +119,136 @@
           :class="{ 'is-expanded': expanded[op.key] }"
           shadow="hover"
         >
-          <div class="op-head" @click="toggle(op.key)">
-            <el-tag :type="methodType(op.method)" size="small" effect="dark" class="op-method">
+          <div
+            class="op-head"
+            @click="toggle(op.key)"
+          >
+            <el-tag
+              :type="methodType(op.method)"
+              size="small"
+              effect="dark"
+              class="op-method"
+            >
               {{ op.method }}
             </el-tag>
-            <span class="op-path" :title="op.path">{{ op.path }}</span>
-            <span v-if="op.deprecated" class="op-deprecated">{{ '已废弃' }}</span>
+            <span
+              class="op-path"
+              :title="op.path"
+            >{{ op.path }}</span>
+            <span
+              v-if="op.deprecated"
+              class="op-deprecated"
+            >{{ '已废弃' }}</span>
             <span class="op-summary">{{ op.summary }}</span>
-            <el-icon class="op-caret" :class="{ 'is-open': expanded[op.key] }">
+            <el-icon
+              class="op-caret"
+              :class="{ 'is-open': expanded[op.key] }"
+            >
               <ArrowRight />
             </el-icon>
           </div>
 
           <!-- 详情 -->
-          <div v-show="expanded[op.key]" class="op-detail">
+          <div
+            v-show="expanded[op.key]"
+            class="op-detail"
+          >
             <div class="detail-actions">
-              <el-button size="small" :icon="DocumentCopy" @click="copyPath(op.path)">
+              <el-button
+                size="small"
+                :icon="DocumentCopy"
+                @click="copyPath(op.path)"
+              >
                 {{ '复制路径' }}
               </el-button>
             </div>
 
-            <div v-if="op.description" class="detail-block">
-              <div class="detail-label">{{ '描述' }}</div>
-              <div class="detail-value">{{ op.description }}</div>
+            <div
+              v-if="op.description"
+              class="detail-block"
+            >
+              <div class="detail-label">
+                {{ '描述' }}
+              </div>
+              <div class="detail-value">
+                {{ op.description }}
+              </div>
             </div>
 
-            <div v-if="op.parameters.length" class="detail-block">
-              <div class="detail-label">{{ '参数' }}</div>
-              <el-table :data="op.parameters" border size="small" class="param-table">
-                <el-table-column :label="'名称'" prop="name" min-width="140" />
-                <el-table-column :label="'位置'" prop="in" width="120" />
-                <el-table-column :label="'类型'" width="100">
-                  <template #default="{ row }">{{ row.schema?.type || (row.schema?.$ref ? refName(row.schema.$ref) : '-') }}</template>
-                </el-table-column>
-                <el-table-column :label="'状态'" width="100">
+            <div
+              v-if="op.parameters.length"
+              class="detail-block"
+            >
+              <div class="detail-label">
+                {{ '参数' }}
+              </div>
+              <el-table
+                :data="op.parameters"
+                border
+                size="small"
+                class="param-table"
+              >
+                <el-table-column
+                  :label="'名称'"
+                  prop="name"
+                  min-width="140"
+                />
+                <el-table-column
+                  :label="'位置'"
+                  prop="in"
+                  width="120"
+                />
+                <el-table-column
+                  :label="'类型'"
+                  width="100"
+                >
                   <template #default="{ row }">
-                    <el-tag :type="row.required ? 'danger' : 'info'" size="small">
+                    {{ row.schema?.type || (row.schema?.$ref ? refName(row.schema.$ref) : '-') }}
+                  </template>
+                </el-table-column>
+                <el-table-column
+                  :label="'状态'"
+                  width="100"
+                >
+                  <template #default="{ row }">
+                    <el-tag
+                      :type="row.required ? 'danger' : 'info'"
+                      size="small"
+                    >
                       {{ row.required ? '必填' : '可选' }}
                     </el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column :label="'描述'" min-width="200" show-overflow-tooltip>
-                  <template #default="{ row }">{{ row.description || '-' }}</template>
+                <el-table-column
+                  :label="'描述'"
+                  min-width="200"
+                  show-overflow-tooltip
+                >
+                  <template #default="{ row }">
+                    {{ row.description || '-' }}
+                  </template>
                 </el-table-column>
               </el-table>
             </div>
-            <div v-else class="detail-block">
-              <div class="detail-label">{{ '参数' }}</div>
-              <div class="detail-value muted">{{ '无参数' }}</div>
+            <div
+              v-else
+              class="detail-block"
+            >
+              <div class="detail-label">
+                {{ '参数' }}
+              </div>
+              <div class="detail-value muted">
+                {{ '无参数' }}
+              </div>
             </div>
 
-            <div v-if="op.requestBody" class="detail-block">
-              <div class="detail-label">{{ '请求体' }}</div>
+            <div
+              v-if="op.requestBody"
+              class="detail-block"
+            >
+              <div class="detail-label">
+                {{ '请求体' }}
+              </div>
               <div class="detail-value">
                 <el-tag
                   v-for="(schema, ct) in requestBodyContent(op.requestBody)"
@@ -148,8 +257,12 @@
                   effect="plain"
                   class="rb-tag"
                 >
-                  {{ ct }}<template v-if="schema.$ref"> · {{ refName(schema.$ref) }}</template>
-                  <template v-else-if="schema.type"> · {{ schema.type }}</template>
+                  {{ ct }}<template v-if="schema.$ref">
+                    · {{ refName(schema.$ref) }}
+                  </template>
+                  <template v-else-if="schema.type">
+                    · {{ schema.type }}
+                  </template>
                 </el-tag>
               </div>
             </div>

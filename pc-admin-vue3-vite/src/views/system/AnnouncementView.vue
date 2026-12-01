@@ -1,9 +1,21 @@
 <template>
   <div>
-    <h2 v-if="!embedded" class="page-title">{{ '系统公告' }}</h2>
+    <h2
+      v-if="!embedded"
+      class="page-title"
+    >
+      {{ '系统公告' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
-      <el-alert type="info" :closable="false" show-icon>
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+      >
         <template #title>
           状态说明：<b>{{ '草稿' }}</b>{{ '（仅管理员可见，可编辑） →' }}<b>{{ '已发布' }}</b>（到达生效时间后对所有人可见） →
           <b>{{ '已下线' }}</b>（停止展示）。已发布公告需先下线才能编辑，避免线上内容被静默篡改。
@@ -26,45 +38,121 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.status" :placeholder="'状态'" clearable style="width: 140px">
-              <el-option :label="'草稿'" value="DRAFT" />
-              <el-option :label="'已发布'" value="PUBLISHED" />
-              <el-option :label="'已下线'" value="OFFLINE" />
+            <el-select
+              v-model="query.status"
+              :placeholder="'状态'"
+              clearable
+              style="width: 140px"
+            >
+              <el-option
+                :label="'草稿'"
+                value="DRAFT"
+              />
+              <el-option
+                :label="'已发布'"
+                value="PUBLISHED"
+              />
+              <el-option
+                :label="'已下线'"
+                value="OFFLINE"
+              />
             </el-select>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
           </div>
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新建公告' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新建公告' }}
+            </el-button>
           </div>
         </div>
       </div>
 
-      <el-table :data="list" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column :label="'标题'" min-width="220" show-overflow-tooltip prop="title" sortable="custom">
+      <el-table
+        v-loading="loading"
+        :data="list"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          :label="'标题'"
+          min-width="220"
+          show-overflow-tooltip
+          prop="title"
+          sortable="custom"
+        >
           <template #default="{ row }">
-            <el-tag v-if="row.isTop === 1" type="danger" size="small" style="margin-right: 6px">{{ '置顶' }}</el-tag>
+            <el-tag
+              v-if="row.isTop === 1"
+              type="danger"
+              size="small"
+              style="margin-right: 6px"
+            >
+              {{ '置顶' }}
+            </el-tag>
             <a @click="openDetail(row)">{{ row.title }}</a>
           </template>
         </el-table-column>
-        <el-table-column :label="'状态'" width="100">
+        <el-table-column
+          :label="'状态'"
+          width="100"
+        >
           <template #default="{ row }">
             <!-- 状态标签统一走 utils/status 映射 -->
-            <el-tag :type="statusTag(row.status).type" size="small">{{ statusTag(row.status).label }}</el-tag>
-            <el-tag v-if="row.status === 'PUBLISHED' && !row.effective" type="warning" size="small">
+            <el-tag
+              :type="statusTag(row.status).type"
+              size="small"
+            >
+              {{ statusTag(row.status).label }}
+            </el-tag>
+            <el-tag
+              v-if="row.status === 'PUBLISHED' && !row.effective"
+              type="warning"
+              size="small"
+            >
               未生效/已过期
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="publishAt" :label="'生效时间'" width="160" sortable="custom" />
-        <el-table-column prop="expireAt" :label="'有效期至'" width="160" sortable="custom">
-          <template #default="{ row }">{{ row.expireAt || '长期有效' }}</template>
+        <el-table-column
+          prop="publishAt"
+          :label="'生效时间'"
+          width="160"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="expireAt"
+          :label="'有效期至'"
+          width="160"
+          sortable="custom"
+        >
+          <template #default="{ row }">
+            {{ row.expireAt || '长期有效' }}
+          </template>
         </el-table-column>
-        <el-table-column prop="viewCount" :label="'浏览'" width="80" />
-        <el-table-column :label="'已读进度'" width="150">
+        <el-table-column
+          prop="viewCount"
+          :label="'浏览'"
+          width="80"
+        />
+        <el-table-column
+          :label="'已读进度'"
+          width="150"
+        >
           <template #default="{ row }">
             <!-- audienceCount 为发布时活跃用户快照（已读率分母）；0 表示 V40 前存量公告，无分母不展示 -->
             <template v-if="row.audienceCount > 0">
@@ -76,10 +164,17 @@
               />
               <span class="receipt-count">{{ row.readCount ?? 0 }}/{{ row.audienceCount }} 人</span>
             </template>
-            <span v-else class="receipt-count">—</span>
+            <span
+              v-else
+              class="receipt-count"
+            >—</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="380" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="380"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button
               v-if="row.status !== 'PUBLISHED'"
@@ -87,22 +182,54 @@
               type="success"
               :icon="Promotion"
               @click="openPublish(row)"
-            >{{ '发布' }}</el-button>
+            >
+              {{ '发布' }}
+            </el-button>
             <el-button
               v-if="row.status === 'PUBLISHED'"
               link
               type="warning"
               :icon="VideoPause"
               @click="onOffline(row)"
-            >{{ '下线' }}</el-button>
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-button link type="warning" :icon="Top" @click="onToggleTop(row)">
+            >
+              {{ '下线' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-button
+              link
+              type="warning"
+              :icon="Top"
+              @click="onToggleTop(row)"
+            >
               {{ row.isTop === 1 ? '取消置顶' : '置顶' }}
             </el-button>
-            <el-button link type="info" :icon="Reading" @click="openReceipts(row)">{{ '已读回执' }}</el-button>
-            <el-popconfirm :title="'确认删除该公告？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="info"
+              :icon="Reading"
+              @click="openReceipts(row)"
+            >
+              {{ '已读回执' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该公告？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -124,16 +251,45 @@
     </el-card>
 
     <!-- 新建 / 编辑 -->
-    <el-dialog v-model="dialogVisible" :title="editingId !== null ? '编辑公告' : '新建公告'" width="680px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="90px">
-        <el-form-item :label="'标题'" prop="title">
-          <el-input v-model="form.title" :placeholder="'请输入公告标题'" maxlength="200" show-word-limit />
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId !== null ? '编辑公告' : '新建公告'"
+      width="680px"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'标题'"
+          prop="title"
+        >
+          <el-input
+            v-model="form.title"
+            :placeholder="'请输入公告标题'"
+            maxlength="200"
+            show-word-limit
+          />
         </el-form-item>
-        <el-form-item :label="'内容'" prop="content">
-          <el-input v-model="form.content" type="textarea" :rows="6" :placeholder="'请输入公告内容'" />
+        <el-form-item
+          :label="'内容'"
+          prop="content"
+        >
+          <el-input
+            v-model="form.content"
+            type="textarea"
+            :rows="6"
+            :placeholder="'请输入公告内容'"
+          />
         </el-form-item>
         <el-form-item :label="'立即置顶'">
-          <el-switch v-model="form.isTop" :active-value="1" :inactive-value="0" />
+          <el-switch
+            v-model="form.isTop"
+            :active-value="1"
+            :inactive-value="0"
+          />
         </el-form-item>
         <el-form-item :label="'生效时间'">
           <el-date-picker
@@ -155,13 +311,25 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存为草稿' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存为草稿' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 发布（可定时生效） -->
-    <el-dialog v-model="publishVisible" :title="'发布公告'" width="520px">
+    <el-dialog
+      v-model="publishVisible"
+      :title="'发布公告'"
+      width="520px"
+    >
       <el-form label-width="100px">
         <el-form-item :label="'生效时间'">
           <el-date-picker
@@ -183,27 +351,55 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="publishVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="publishing" @click="onPublish">{{ '确认发布' }}</el-button>
+        <el-button @click="publishVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="publishing"
+          @click="onPublish"
+        >
+          {{ '确认发布' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 详情 -->
-    <el-dialog v-model="detailVisible" :title="'公告详情'" width="680px">
-      <h3 class="detail-title">{{ current?.title }}</h3>
+    <el-dialog
+      v-model="detailVisible"
+      :title="'公告详情'"
+      width="680px"
+    >
+      <h3 class="detail-title">
+        {{ current?.title }}
+      </h3>
       <div class="detail-meta">
-        <el-tag :type="statusTag(current?.status).type" size="small">{{ statusTag(current?.status).label }}</el-tag>
+        <el-tag
+          :type="statusTag(current?.status).type"
+          size="small"
+        >
+          {{ statusTag(current?.status).label }}
+        </el-tag>
         <span class="meta-item">生效：{{ current?.publishAt || '立即' }}</span>
         <span class="meta-item">有效期至：{{ current?.expireAt || '长期有效' }}</span>
         <span class="meta-item">浏览：{{ current?.viewCount ?? 0 }}</span>
       </div>
       <el-divider />
-      <div class="detail-content">{{ current?.content }}</div>
+      <div class="detail-content">
+        {{ current?.content }}
+      </div>
     </el-dialog>
 
     <!-- 已读回执中心（V40）：统计 + 回执分页 + 催办未读 -->
-    <el-dialog v-model="receiptVisible" :title="'已读回执'" width="680px">
-      <div v-if="receiptStats" class="receipt-summary">
+    <el-dialog
+      v-model="receiptVisible"
+      :title="'已读回执'"
+      width="680px"
+    >
+      <div
+        v-if="receiptStats"
+        class="receipt-summary"
+      >
         <el-progress
           :percentage="receiptStats.readRate ?? 0"
           :stroke-width="14"
@@ -215,7 +411,12 @@
           受众 {{ receiptStats.audienceCount ?? 0 }} 人
         </span>
       </div>
-      <div v-else class="receipt-figures">{{ '统计加载中…' }}</div>
+      <div
+        v-else
+        class="receipt-figures"
+      >
+        {{ '统计加载中…' }}
+      </div>
 
       <div class="toolbar receipt-toolbar">
         <div class="toolbar-filters">
@@ -232,26 +433,50 @@
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button :icon="Search" @click="loadReceipts">{{ '查询' }}</el-button>
+            <el-button
+              :icon="Search"
+              @click="loadReceipts"
+            >
+              {{ '查询' }}
+            </el-button>
             <el-popconfirm
               :title="'将给未读用户发送站内信催办，确认继续？'"
               @confirm="onRemindUnread"
             >
               <template #reference>
-                <el-button type="warning" :icon="Bell" :loading="reminding">{{ '催办未读' }}</el-button>
+                <el-button
+                  type="warning"
+                  :icon="Bell"
+                  :loading="reminding"
+                >
+                  {{ '催办未读' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </div>
         </div>
       </div>
 
-      <el-table :data="receipts" v-loading="receiptLoading" border stripe max-height="360">
-        <el-table-column :label="'阅读人'" min-width="160">
+      <el-table
+        v-loading="receiptLoading"
+        :data="receipts"
+        border
+        stripe
+        max-height="360"
+      >
+        <el-table-column
+          :label="'阅读人'"
+          min-width="160"
+        >
           <template #default="{ row }">
             {{ row.displayName || ('用户#' + row.userId) }}
           </template>
         </el-table-column>
-        <el-table-column prop="readAt" :label="'已读时间'" min-width="180" />
+        <el-table-column
+          prop="readAt"
+          :label="'已读时间'"
+          min-width="180"
+        />
       </el-table>
 
       <div class="pager">

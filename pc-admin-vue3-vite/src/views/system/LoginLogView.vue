@@ -1,35 +1,77 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '登录日志' }}</h2>
+    <h2 class="page-title">
+      {{ '登录日志' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
           <div class="filter-group">
             <span class="filter-label">{{ '用户名' }}</span>
-            <el-input v-model="query.username" :placeholder="'用户名（模糊）'" clearable style="width: 160px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.username"
+              :placeholder="'用户名（模糊）'"
+              clearable
+              style="width: 160px"
+              @keyup.enter="onSearch"
+            />
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '结果' }}</span>
-            <el-select v-model="query.result" :placeholder="'全部'" clearable style="width: 120px">
-              <el-option :label="'成功'" value="SUCCESS" />
-              <el-option :label="'失败'" value="FAILURE" />
+            <el-select
+              v-model="query.result"
+              :placeholder="'全部'"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                :label="'成功'"
+                value="SUCCESS"
+              />
+              <el-option
+                :label="'失败'"
+                value="FAILURE"
+              />
             </el-select>
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '登录类型' }}</span>
-            <el-select v-model="query.loginType" :placeholder="'全部'" clearable style="width: 120px">
-              <el-option label="PASSWORD" value="PASSWORD" />
+            <el-select
+              v-model="query.loginType"
+              :placeholder="'全部'"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                label="PASSWORD"
+                value="PASSWORD"
+              />
             </el-select>
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '失败码' }}</span>
-            <el-input v-model="query.failureCode" :placeholder="'如 AUTH_001'" clearable style="width: 140px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.failureCode"
+              :placeholder="'如 AUTH_001'"
+              clearable
+              style="width: 140px"
+              @keyup.enter="onSearch"
+            />
           </div>
           <div class="filter-group">
             <span class="filter-label">IP</span>
-            <el-input v-model="query.ipAddress" :placeholder="'IP（模糊）'" clearable style="width: 140px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.ipAddress"
+              :placeholder="'IP（模糊）'"
+              clearable
+              style="width: 140px"
+              @keyup.enter="onSearch"
+            />
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '时间范围' }}</span>
@@ -46,54 +88,103 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '关键字' }}</span>
-            <el-input v-model="query.keyword" :placeholder="'用户名/IP/失败码/traceId'" clearable style="width: 200px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.keyword"
+              :placeholder="'用户名/IP/失败码/traceId'"
+              clearable
+              style="width: 200px"
+              @keyup.enter="onSearch"
+            />
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-            <el-button :icon="Download" @click="onExportCsv">{{ '导出当前页 CSV' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
+            <el-button
+              :icon="Download"
+              @click="onExportCsv"
+            >
+              {{ '导出当前页 CSV' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 统计摘要（随筛选联动） -->
-      <el-row :gutter="16" class="summary-row">
+      <el-row
+        :gutter="16"
+        class="summary-row"
+      >
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ summary.total ?? '--' }}</div>
-            <div class="stat-label">{{ '总记录' }}</div>
+            <div class="stat-num">
+              {{ summary.total ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '总记录' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-ok">{{ summary.success ?? '--' }}</div>
-            <div class="stat-label">{{ '成功' }}</div>
+            <div class="stat-num stat-ok">
+              {{ summary.success ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '成功' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-danger">{{ summary.failure ?? '--' }}</div>
-            <div class="stat-label">{{ '失败' }}</div>
+            <div class="stat-num stat-danger">
+              {{ summary.failure ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '失败' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ fmtPct(summary.failureRate) }}</div>
-            <div class="stat-label">{{ '失败率' }}</div>
+            <div class="stat-num">
+              {{ fmtPct(summary.failureRate) }}
+            </div>
+            <div class="stat-label">
+              {{ '失败率' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ summary.distinctUsers ?? '--' }}</div>
-            <div class="stat-label">{{ '独立用户' }}</div>
+            <div class="stat-num">
+              {{ summary.distinctUsers ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '独立用户' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-time">{{ fmtTime(summary.lastLoginAt) }}</div>
-            <div class="stat-label">{{ '最近成功登录' }}</div>
+            <div class="stat-num stat-time">
+              {{ fmtTime(summary.lastLoginAt) }}
+            </div>
+            <div class="stat-label">
+              {{ '最近成功登录' }}
+            </div>
           </div>
         </el-col>
       </el-row>
@@ -108,31 +199,89 @@
         show-icon
       >
         <span>{{ loadError }}</span>
-        <el-button type="primary" link @click="load">{{ '重试' }}</el-button>
+        <el-button
+          type="primary"
+          link
+          @click="load"
+        >
+          {{ '重试' }}
+        </el-button>
       </el-alert>
 
       <!-- 明细表格 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="occurredAt" :label="'时间'" width="180" sortable="custom" />
-        <el-table-column prop="username" :label="'用户名'" width="140" sortable="custom" />
-        <el-table-column prop="userId" :label="'用户 ID'" width="90" />
-        <el-table-column prop="loginType" :label="'登录类型'" width="110" />
-        <el-table-column :label="'结果'" width="90">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="occurredAt"
+          :label="'时间'"
+          width="180"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="username"
+          :label="'用户名'"
+          width="140"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="userId"
+          :label="'用户 ID'"
+          width="90"
+        />
+        <el-table-column
+          prop="loginType"
+          :label="'登录类型'"
+          width="110"
+        />
+        <el-table-column
+          :label="'结果'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag :type="row.result === 'SUCCESS' ? 'success' : 'danger'" size="small">
+            <el-tag
+              :type="row.result === 'SUCCESS' ? 'success' : 'danger'"
+              size="small"
+            >
               {{ row.result === 'SUCCESS' ? '成功' : '失败' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="failureCode" :label="'失败码'" width="120">
+        <el-table-column
+          prop="failureCode"
+          :label="'失败码'"
+          width="120"
+        >
           <template #default="{ row }">
             <span v-if="row.failureCode">{{ row.failureCode }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column prop="ipAddress" :label="'IP 地址'" width="150" sortable="custom" />
-        <el-table-column prop="userAgent" label="User-Agent" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="traceId" label="TraceId" width="150" show-overflow-tooltip />
+        <el-table-column
+          prop="ipAddress"
+          :label="'IP 地址'"
+          width="150"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="userAgent"
+          label="User-Agent"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="traceId"
+          label="TraceId"
+          width="150"
+          show-overflow-tooltip
+        />
       </el-table>
 
       <!-- 分页统一到全局形态：<div class="pager"> 包裹 + v-model + current/size 事件 + jumper -->
@@ -147,7 +296,9 @@
           @size-change="onSizeChange"
         />
       </div>
-      <div class="hint">{{ '默认查询最近 7 天记录；登录失败时用户可能不存在，「用户 ID」为空属正常。' }}</div>
+      <div class="hint">
+        {{ '默认查询最近 7 天记录；登录失败时用户可能不存在，「用户 ID」为空属正常。' }}
+      </div>
     </el-card>
   </div>
 </template>

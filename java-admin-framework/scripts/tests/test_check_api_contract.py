@@ -32,6 +32,8 @@ frontend_urls = _contract.frontend_urls
 frontend_calls = _contract.frontend_calls
 frontend_calls_from_text = _contract.frontend_calls_from_text
 backend_routes = _contract.backend_routes
+backend_alias_groups = _contract.backend_alias_groups
+filter_backend_only = _contract.filter_backend_only
 
 
 class ContractScannerTests(unittest.TestCase):
@@ -76,6 +78,42 @@ class ContractScannerTests(unittest.TestCase):
         self.assertEqual(frontend - backend, set())
         # 修复前 backend_only=144；模板串纳管后应大幅收敛（剩余为 OAuth2/探针/未接入端点）。
         self.assertLess(len(backend - frontend), 60)
+
+    def test_filter_backend_only_suppresses_consumed_alias_group(self):
+        # 双路径别名组：任一别名被前端消费 → 整组不再报 backend_only（纯函数回归）
+        be_paths = {"/api/system/messages/{}/receipts", "/api/system/message-reads/{}/receipts"}
+        fe_paths = {"/api/system/messages/{}/receipts"}
+        groups = [{"class": "MessageReadController", "method": "GET",
+                   "aliases": ["/api/system/messages/{}/receipts",
+                               "/api/system/message-reads/{}/receipts"]}]
+        self.assertEqual(filter_backend_only(be_paths, fe_paths, groups), [])
+        # 整组均未被消费 → 维持原样上报
+        self.assertEqual(
+            filter_backend_only(be_paths, set(), groups),
+            sorted(be_paths))
+
+    def test_filter_backend_only_keeps_unrelated_paths(self):
+        # 非别名组的孤立路径不受归组影响
+        be_paths = {"/api/x/one", "/api/x/two"}
+        fe_paths = {"/api/x/one"}
+        groups = [{"class": "A", "method": "GET",
+                   "aliases": ["/api/x/one", "/api/x/one-alt"]}]
+        self.assertEqual(filter_backend_only(be_paths, fe_paths, groups), ["/api/x/two"])
+
+    def test_repo_alias_groups_cover_known_dual_base_controllers(self):
+        # 真实仓库：MessageReadController 的双 base 别名组必须被识别
+        groups = backend_alias_groups()
+        message_groups = [g for g in groups if g["class"] == "MessageReadController"]
+        self.assertTrue(message_groups, "MessageReadController 应识别出别名组")
+        all_aliases = {a for g in message_groups for a in g["aliases"]}
+        self.assertIn("/api/system/messages/{}/receipts", all_aliases)
+        self.assertIn("/api/system/message-reads/{}/receipts", all_aliases)
+        # 别名归组应把真实仓库的 backend_only 数量压到未归组口径之下
+        backend = {path for _, path in backend_routes()}
+        frontend = set(frontend_urls())
+        raw = len([p for p in backend if p not in frontend])
+        grouped = len(filter_backend_only(backend, frontend, groups))
+        self.assertLess(grouped, raw)
 
     def test_object_literal_method_with_nested_braces_and_template(self):
         sample = """

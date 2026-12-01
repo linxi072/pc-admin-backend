@@ -1,17 +1,37 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '流程实例治理' }}</h2>
+    <h2 class="page-title">
+      {{ '流程实例治理' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.status" :placeholder="'运行中'" clearable style="width: 130px" @change="onSearch">
-              <el-option :label="'运行中'" value="RUNNING" />
-              <el-option :label="'已通过'" value="APPROVED" />
-              <el-option :label="'已驳回'" value="REJECTED" />
+            <el-select
+              v-model="query.status"
+              :placeholder="'运行中'"
+              clearable
+              style="width: 130px"
+              @change="onSearch"
+            >
+              <el-option
+                :label="'运行中'"
+                value="RUNNING"
+              />
+              <el-option
+                :label="'已通过'"
+                value="APPROVED"
+              />
+              <el-option
+                :label="'已驳回'"
+                value="REJECTED"
+              />
             </el-select>
           </div>
           <div class="filter-group">
@@ -27,50 +47,134 @@
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-            <el-button :icon="Download" @click="onExportCsv">{{ '导出当前页 CSV' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
+            <el-button
+              :icon="Download"
+              @click="onExportCsv"
+            >
+              {{ '导出当前页 CSV' }}
+            </el-button>
           </div>
         </div>
       </div>
 
-      <el-table :data="rows" v-loading="loading" border stripe empty-text=" ">
-        <el-table-column prop="processInstanceId" :label="'流程实例'" width="280" show-overflow-tooltip />
-        <el-table-column prop="title" :label="'标题'" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="businessType" :label="'业务类型'" width="110" />
-        <el-table-column prop="businessId" :label="'业务单号'" width="120" show-overflow-tooltip />
-        <el-table-column :label="'状态'" width="100">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        empty-text=" "
+      >
+        <el-table-column
+          prop="processInstanceId"
+          :label="'流程实例'"
+          width="280"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="title"
+          :label="'标题'"
+          min-width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="businessType"
+          :label="'业务类型'"
+          width="110"
+        />
+        <el-table-column
+          prop="businessId"
+          :label="'业务单号'"
+          width="120"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'状态'"
+          width="100"
+        >
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.status).type" size="small">
+            <el-tag
+              :type="statusTag(row.status).type"
+              size="small"
+            >
               {{ statusTag(row.status).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'已挂起'" width="90">
+        <el-table-column
+          :label="'已挂起'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag v-if="isSuspended(row)" type="warning" size="small">{{ '已挂起' }}</el-tag>
-            <span v-else class="muted">--</span>
+            <el-tag
+              v-if="isSuspended(row)"
+              type="warning"
+              size="small"
+            >
+              {{ '已挂起' }}
+            </el-tag>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'当前节点'" width="120" show-overflow-tooltip>
+        <el-table-column
+          :label="'当前节点'"
+          width="120"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span v-if="row.currentActivityId">{{ row.currentActivityId }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'发起人'" width="120" show-overflow-tooltip>
+        <el-table-column
+          :label="'发起人'"
+          width="120"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span v-if="row.starterUsername">{{ row.starterUsername }}</span>
-            <span v-else class="muted">#{{ row.starterUserId }}</span>
+            <span
+              v-else
+              class="muted"
+            >#{{ row.starterUserId }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="startedAt" :label="'发起时间'" width="170" />
-        <el-table-column :label="'停留'" width="100">
+        <el-table-column
+          prop="startedAt"
+          :label="'发起时间'"
+          width="170"
+        />
+        <el-table-column
+          :label="'停留'"
+          width="100"
+        >
           <template #default="{ row }">
             <span :class="{ 'overdue-text': row.stayedMinutes >= 1440 }">{{ formatMinutes(row.stayedMinutes) }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="260" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="260"
+          fixed="right"
+        >
           <template #default="{ row }">
             <el-button
               v-if="!isSuspended(row)"
@@ -79,7 +183,9 @@
               :icon="VideoPause"
               :loading="acting === row.processInstanceId + ':suspend'"
               @click="onSuspend(row)"
-            >{{ '挂起' }}</el-button>
+            >
+              {{ '挂起' }}
+            </el-button>
             <el-button
               v-else
               link
@@ -87,21 +193,27 @@
               :icon="VideoPlay"
               :loading="acting === row.processInstanceId + ':resume'"
               @click="onResume(row)"
-            >{{ '恢复' }}</el-button>
+            >
+              {{ '恢复' }}
+            </el-button>
             <el-button
               link
               type="primary"
               :icon="Switch"
               :loading="acting === row.processInstanceId + ':reassign'"
               @click="openReassign(row)"
-            >{{ '改派' }}</el-button>
+            >
+              {{ '改派' }}
+            </el-button>
             <el-button
               link
               type="primary"
               :icon="Promotion"
               :loading="acting === row.processInstanceId + ':migrate'"
               @click="openMigrate(row)"
-            >{{ '迁移' }}</el-button>
+            >
+              {{ '迁移' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -117,11 +229,18 @@
           @size-change="onSizeChange"
         />
       </div>
-      <div class="hint">{{ '对运行中的流程实例执行挂起 / 恢复 / 改派 / 迁移等治理操作，用于异常处理与版本热升级。挂起态为引擎态，列表中仍标记为「运行中」。' }}</div>
+      <div class="hint">
+        {{ '对运行中的流程实例执行挂起 / 恢复 / 改派 / 迁移等治理操作，用于异常处理与版本热升级。挂起态为引擎态，列表中仍标记为「运行中」。' }}
+      </div>
     </el-card>
 
     <!-- 改派对话框 -->
-    <el-dialog v-model="reassignVisible" :title="'改派流程实例'" width="460px" @open="loadUsers">
+    <el-dialog
+      v-model="reassignVisible"
+      :title="'改派流程实例'"
+      width="460px"
+      @open="loadUsers"
+    >
       <el-form label-width="100px">
         <el-form-item :label="'目标办理人'">
           <el-select
@@ -144,15 +263,27 @@
         {{ `确认将实例「${currentRow?.title || '--'}」的全部活跃任务改派给「${selectedUserName || '--'}」？` }}
       </div>
       <template #footer>
-        <el-button @click="reassignVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting" :disabled="!reassignForm.toUserId" @click="submitReassign">
+        <el-button @click="reassignVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          :disabled="!reassignForm.toUserId"
+          @click="submitReassign"
+        >
           {{ '确认' }}
         </el-button>
       </template>
     </el-dialog>
 
     <!-- 迁移对话框 -->
-    <el-dialog v-model="migrateVisible" :title="'迁移流程实例'" width="460px" @open="loadDefinitions">
+    <el-dialog
+      v-model="migrateVisible"
+      :title="'迁移流程实例'"
+      width="460px"
+      @open="loadDefinitions"
+    >
       <el-form label-width="100px">
         <el-form-item :label="'目标流程定义'">
           <el-select
@@ -175,8 +306,15 @@
         {{ `确认将实例「${currentRow?.title || '--'}」迁移到「${selectedDefName || '--'}」？` }}
       </div>
       <template #footer>
-        <el-button @click="migrateVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting" :disabled="!migrateForm.toProcessDefinitionId" @click="submitMigrate">
+        <el-button @click="migrateVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          :disabled="!migrateForm.toProcessDefinitionId"
+          @click="submitMigrate"
+        >
           {{ '确认' }}
         </el-button>
       </template>

@@ -1,6 +1,8 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '部门管理' }}</h2>
+    <h2 class="page-title">
+      {{ '部门管理' }}
+    </h2>
     <el-card class="page-card">
       <div class="toolbar">
         <div class="toolbar-filters">
@@ -18,47 +20,102 @@
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新增部门' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新增部门' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <el-table
-        :data="treeData"
         v-loading="loading"
+        :data="treeData"
         row-key="id"
         :tree-props="{ children: 'children' }"
         border
         stripe
         default-expand-all
       >
-        <el-table-column prop="orgName" :label="'部门名称'" min-width="160" />
-        <el-table-column prop="orgCode" :label="'部门编码'" width="150" />
-        <el-table-column :label="'类型'" width="100">
+        <el-table-column
+          prop="orgName"
+          :label="'部门名称'"
+          min-width="160"
+        />
+        <el-table-column
+          prop="orgCode"
+          :label="'部门编码'"
+          width="150"
+        />
+        <el-table-column
+          :label="'类型'"
+          width="100"
+        >
           <template #default="{ row }">
-            <el-tag size="small">{{ typeLabel(row.orgType) }}</el-tag>
+            <el-tag size="small">
+              {{ typeLabel(row.orgType) }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="sortNo" :label="'排序'" width="80" />
-        <el-table-column :label="'负责人'" min-width="140">
+        <el-table-column
+          prop="sortNo"
+          :label="'排序'"
+          width="80"
+        />
+        <el-table-column
+          :label="'负责人'"
+          min-width="140"
+        >
           <template #default="{ row }">
             <span v-if="row.leaderUserName">{{ row.leaderUserName }}</span>
-            <span v-else class="text-muted">{{ '未设置' }}</span>
+            <span
+              v-else
+              class="text-muted"
+            >{{ '未设置' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'状态'" width="90">
+        <el-table-column
+          :label="'状态'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'" size="small">
+            <el-tag
+              :type="row.status === 'ACTIVE' ? 'success' : 'info'"
+              size="small"
+            >
               {{ row.status === 'ACTIVE' ? '启用' : '禁用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="170" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="170"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-popconfirm :title="'确认删除该部门？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该部门？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -66,28 +123,74 @@
       </el-table>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="editingId !== null ? '编辑部门' : '新增部门'" width="600px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId !== null ? '编辑部门' : '新增部门'"
+      width="600px"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="100px"
+      >
         <el-form-item :label="'上级部门'">
-          <el-select v-model="form.parentId" clearable :placeholder="'顶级部门'" style="width: 100%">
-            <el-option v-for="m in parentOptions" :key="m.id" :label="m.label" :value="m.id" />
+          <el-select
+            v-model="form.parentId"
+            clearable
+            :placeholder="'顶级部门'"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="m in parentOptions"
+              :key="m.id"
+              :label="m.label"
+              :value="m.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item :label="'部门编码'" prop="orgCode">
-          <el-input v-model="form.orgCode" :placeholder="'如 tech-dept'" />
+        <el-form-item
+          :label="'部门编码'"
+          prop="orgCode"
+        >
+          <el-input
+            v-model="form.orgCode"
+            :placeholder="'如 tech-dept'"
+          />
         </el-form-item>
-        <el-form-item :label="'部门名称'" prop="orgName">
+        <el-form-item
+          :label="'部门名称'"
+          prop="orgName"
+        >
           <el-input v-model="form.orgName" />
         </el-form-item>
-        <el-form-item :label="'部门类型'" prop="orgType">
-          <el-select v-model="form.orgType" style="width: 100%">
-            <el-option :label="'公司 (COMPANY)'" value="COMPANY" />
-            <el-option :label="'部门 (DEPARTMENT)'" value="DEPARTMENT" />
-            <el-option :label="'小组 (TEAM)'" value="TEAM" />
+        <el-form-item
+          :label="'部门类型'"
+          prop="orgType"
+        >
+          <el-select
+            v-model="form.orgType"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'公司 (COMPANY)'"
+              value="COMPANY"
+            />
+            <el-option
+              :label="'部门 (DEPARTMENT)'"
+              value="DEPARTMENT"
+            />
+            <el-option
+              :label="'小组 (TEAM)'"
+              value="TEAM"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'排序'">
-          <el-input-number v-model="form.sortNo" :min="0" />
+          <el-input-number
+            v-model="form.sortNo"
+            :min="0"
+          />
         </el-form-item>
         <el-form-item :label="'负责人'">
           <el-select
@@ -115,15 +218,32 @@
           </el-select>
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-select v-model="form.status" style="width: 100%">
-            <el-option :label="'启用'" value="ACTIVE" />
-            <el-option :label="'禁用'" value="DISABLED" />
+          <el-select
+            v-model="form.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ACTIVE"
+            />
+            <el-option
+              :label="'禁用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

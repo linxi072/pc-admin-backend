@@ -1,14 +1,29 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '工作台' }}</h2>
+    <h2 class="page-title">
+      {{ '工作台' }}
+    </h2>
 
     <!-- 统计卡片：数据全部来自 GET /api/workbench/stats，前端不硬编码 -->
-    <div v-if="loading" class="stat-grid">
-      <div class="stat-card" v-for="n in 5" :key="n">
+    <div
+      v-if="loading"
+      class="stat-grid"
+    >
+      <div
+        v-for="n in 5"
+        :key="n"
+        class="stat-card"
+      >
         <el-skeleton animated>
           <template #template>
-            <el-skeleton-item variant="text" style="width: 45%" />
-            <el-skeleton-item variant="h1" style="width: 60%; margin-top: 12px" />
+            <el-skeleton-item
+              variant="text"
+              style="width: 45%"
+            />
+            <el-skeleton-item
+              variant="h1"
+              style="width: 60%; margin-top: 12px"
+            />
           </template>
         </el-skeleton>
       </div>
@@ -23,28 +38,55 @@
     >
       <template #title>
         <span>{{ error }}</span>
-        <el-button size="small" text type="primary" class="retry-btn" @click="loadStats">{{ '重试' }}</el-button>
+        <el-button
+          size="small"
+          text
+          type="primary"
+          class="retry-btn"
+          @click="loadStats"
+        >
+          {{ '重试' }}
+        </el-button>
       </template>
     </el-alert>
 
-    <el-empty v-else-if="!cards.length" :description="'暂无统计数据'" />
+    <el-empty
+      v-else-if="!cards.length"
+      :description="'暂无统计数据'"
+    />
 
-    <div v-else class="stat-grid">
+    <div
+      v-else
+      class="stat-grid"
+    >
       <div
-        class="stat-card"
         v-for="c in cards"
         :key="c.key"
+        class="stat-card"
         :class="{ 'is-clickable': CARD_ACTION[c.key] }"
         @click="onStatCardClick(c)"
       >
-        <el-icon class="stat-icon" :class="trendClass(c.trend)"><component :is="iconFor(c.key)" /></el-icon>
-        <div class="label">{{ c.label }}</div>
+        <el-icon
+          class="stat-icon"
+          :class="trendClass(c.trend)"
+        >
+          <component :is="iconFor(c.key)" />
+        </el-icon>
+        <div class="label">
+          {{ c.label }}
+        </div>
         <div class="value">
           {{ fmtCount(c.value) }}<span class="unit">{{ c.unit }}</span>
         </div>
-        <div class="trend" :class="trendClass(c.trend)">
+        <div
+          class="trend"
+          :class="trendClass(c.trend)"
+        >
           <span>{{ trendText(c) }}</span>
-          <span v-if="c.trend !== 'FLAT'" class="prev">
+          <span
+            v-if="c.trend !== 'FLAT'"
+            class="prev"
+          >
             较昨日 {{ c.previousValue }}{{ c.unit }}
           </span>
         </div>
@@ -52,49 +94,150 @@
     </div>
 
     <!-- 下半区：最近动态 + 快捷入口/系统信息 -->
-    <el-row :gutter="16" class="lower-row">
-      <el-col :xs="24" :sm="24" :md="16" :lg="16" :xl="16">
-        <el-card class="page-card" :header="'最近动态'">
-          <el-skeleton v-if="recentLoading" :rows="4" animated />
-          <el-alert v-else-if="recentError" type="error" show-icon :closable="false">
+    <el-row
+      :gutter="16"
+      class="lower-row"
+    >
+      <el-col
+        :xs="24"
+        :sm="24"
+        :md="16"
+        :lg="16"
+        :xl="16"
+      >
+        <el-card
+          class="page-card"
+          :header="'最近动态'"
+        >
+          <el-skeleton
+            v-if="recentLoading"
+            :rows="4"
+            animated
+          />
+          <el-alert
+            v-else-if="recentError"
+            type="error"
+            show-icon
+            :closable="false"
+          >
             <template #title>
               <span>{{ recentError }}</span>
-              <el-button size="small" text type="primary" class="retry-btn" @click="loadRecent">{{ '重试' }}</el-button>
+              <el-button
+                size="small"
+                text
+                type="primary"
+                class="retry-btn"
+                @click="loadRecent"
+              >
+                {{ '重试' }}
+              </el-button>
             </template>
           </el-alert>
-          <el-empty v-else-if="!recent.length" :description="'暂无操作记录'" :image-size="60" />
-          <ul v-else class="recent-list">
-            <li v-for="(r, i) in recent" :key="i" class="recent-item">
-              <el-icon class="recent-dot" :class="r.success ? 'is-ok' : 'is-fail'">
+          <el-empty
+            v-else-if="!recent.length"
+            :description="'暂无操作记录'"
+            :image-size="60"
+          />
+          <ul
+            v-else
+            class="recent-list"
+          >
+            <li
+              v-for="(r, i) in recent"
+              :key="i"
+              class="recent-item"
+            >
+              <el-icon
+                class="recent-dot"
+                :class="r.success ? 'is-ok' : 'is-fail'"
+              >
                 <CircleCheck v-if="r.success" /><CircleClose v-else />
               </el-icon>
               <span class="recent-name">{{ r.operationName || '操作' }}</span>
-              <el-tag size="small" type="info" effect="plain">{{ r.moduleCode || '—' }}</el-tag>
-              <span class="recent-time" :title="fmtTime(r.occurredAt)">{{ relativeTime(r.occurredAt) }}</span>
+              <el-tag
+                size="small"
+                type="info"
+                effect="plain"
+              >
+                {{ r.moduleCode || '—' }}
+              </el-tag>
+              <span
+                class="recent-time"
+                :title="fmtTime(r.occurredAt)"
+              >{{ relativeTime(r.occurredAt) }}</span>
             </li>
           </ul>
         </el-card>
       </el-col>
 
-      <el-col :xs="24" :sm="24" :md="8" :lg="8" :xl="8">
-          <el-card class="page-card" :header="'快捷入口'">
+      <el-col
+        :xs="24"
+        :sm="24"
+        :md="8"
+        :lg="8"
+        :xl="8"
+      >
+        <el-card
+          class="page-card"
+          :header="'快捷入口'"
+        >
           <div class="quick">
-            <el-button type="primary" @click="go('user')">{{ '用户管理' }}</el-button>
-            <el-button type="primary" @click="go('role')">{{ '角色管理' }}</el-button>
-            <el-button type="primary" @click="go('task')">{{ '我的待办' }}</el-button>
-            <el-button type="primary" @click="go('instance')">{{ '我发起的流程' }}</el-button>
-            <el-button type="success" @click="go('reportJobExec')">
-              <el-icon class="btn-icon"><DataAnalysis /></el-icon>{{ '报表管理' }}
+            <el-button
+              type="primary"
+              @click="go('user')"
+            >
+              {{ '用户管理' }}
             </el-button>
-            <el-button type="success" @click="go('jobList')">
-              <el-icon class="btn-icon"><Timer /></el-icon>{{ '定时任务' }}
+            <el-button
+              type="primary"
+              @click="go('role')"
+            >
+              {{ '角色管理' }}
+            </el-button>
+            <el-button
+              type="primary"
+              @click="go('task')"
+            >
+              {{ '我的待办' }}
+            </el-button>
+            <el-button
+              type="primary"
+              @click="go('instance')"
+            >
+              {{ '我发起的流程' }}
+            </el-button>
+            <el-button
+              type="success"
+              @click="go('reportJobExec')"
+            >
+              <el-icon class="btn-icon">
+                <DataAnalysis />
+              </el-icon>{{ '报表管理' }}
+            </el-button>
+            <el-button
+              type="success"
+              @click="go('jobList')"
+            >
+              <el-icon class="btn-icon">
+                <Timer />
+              </el-icon>{{ '定时任务' }}
             </el-button>
           </div>
         </el-card>
-        <el-card class="page-card" :header="'系统信息'">
-          <el-descriptions :column="1" border>
-            <el-descriptions-item :label="'前端框架'">Vue 3 + Element Plus + Vite</el-descriptions-item>
-            <el-descriptions-item :label="'后端服务'">java-admin-framework（jOOQ / JobRunr / Flowable）</el-descriptions-item>
+        <el-card
+          class="page-card"
+          :header="'系统信息'"
+        >
+          <el-descriptions
+            :column="1"
+            border
+          >
+            <el-descriptions-item :label="'前端框架'">
+              Vue 3 + Element Plus + Vite
+            </el-descriptions-item>
+            <el-descriptions-item :label="'后端服务'">
+              java-admin-framework（jOOQ / JobRunr / Flowable）
+            </el-descriptions-item>
           </el-descriptions>
         </el-card>
       </el-col>

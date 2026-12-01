@@ -1,5 +1,8 @@
 <template>
-  <ReportPanel type="API_CALL" :title="'接口调用统计'" />
+  <ReportPanel
+    type="API_CALL"
+    :title="'接口调用统计'"
+  />
 </template>
 
 <script setup>

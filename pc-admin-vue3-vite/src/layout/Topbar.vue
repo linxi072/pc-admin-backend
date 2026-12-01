@@ -1,11 +1,19 @@
 <template>
   <div class="topbar">
     <div class="left">
-      <el-button text class="hamburger" @click="$emit('toggle')">
-        <el-icon size="20"><component :is="collapsed ? 'Expand' : 'Fold'" /></el-icon>
+      <el-button
+        text
+        class="hamburger"
+        @click="$emit('toggle')"
+      >
+        <el-icon size="20">
+          <component :is="collapsed ? 'Expand' : 'Fold'" />
+        </el-icon>
       </el-button>
       <el-breadcrumb separator="/">
-        <el-breadcrumb-item :to="{ path: '/dashboard' }">{{ '首页' }}</el-breadcrumb-item>
+        <el-breadcrumb-item :to="{ path: '/dashboard' }">
+          {{ '首页' }}
+        </el-breadcrumb-item>
         <el-breadcrumb-item>{{ currentTitle }}</el-breadcrumb-item>
       </el-breadcrumb>
     </div>
@@ -17,32 +25,71 @@
       @mouseenter="paused = true"
       @mouseleave="paused = false"
     >
-      <el-icon class="notice-icon"><Bell /></el-icon>
-      <el-tag v-if="notice.isTop" size="small" type="danger" effect="dark" class="top-tag">{{ '置顶' }}</el-tag>
+      <el-icon class="notice-icon">
+        <Bell />
+      </el-icon>
+      <el-tag
+        v-if="notice.isTop"
+        size="small"
+        type="danger"
+        effect="dark"
+        class="top-tag"
+      >
+        {{ '置顶' }}
+      </el-tag>
       <div class="notice-viewport">
-        <div class="notice-track" :style="trackStyle">
+        <div
+          class="notice-track"
+          :style="trackStyle"
+        >
           <!-- 仅在内容超出可视区时才滚动，否则静态展示，避免无意义位移 -->
-          <span class="notice-item" @click="openAnnouncement">
+          <span
+            class="notice-item"
+            @click="openAnnouncement"
+          >
             {{ notice.title }}
           </span>
         </div>
       </div>
-      <el-button text class="notice-more" @click="goNotice('announcement')">{{ '详情' }}</el-button>
+      <el-button
+        text
+        class="notice-more"
+        @click="goNotice('announcement')"
+      >
+        {{ '详情' }}
+      </el-button>
     </div>
-    <div v-else class="notice-placeholder" aria-hidden="true" />
+    <div
+      v-else
+      class="notice-placeholder"
+      aria-hidden="true"
+    />
 
     <div class="right">
       <!-- 后端连通性探针指示灯：实时反映存活/时钟漂移/语言协商；点击立即探测 -->
-      <el-tooltip placement="bottom" :disabled="false">
+      <el-tooltip
+        placement="bottom"
+        :disabled="false"
+      >
         <template #content>
           <div class="conn-tip">
-            <div v-for="(line, i) in tipLines" :key="i" :class="{ 'conn-tip-title': i === 0 }">
+            <div
+              v-for="(line, i) in tipLines"
+              :key="i"
+              :class="{ 'conn-tip-title': i === 0 }"
+            >
               {{ line }}
             </div>
-            <div class="conn-tip-hint">{{ '点击指示灯立即探测' }}</div>
+            <div class="conn-tip-hint">
+              {{ '点击指示灯立即探测' }}
+            </div>
           </div>
         </template>
-        <span class="conn-indicator" :class="'conn-' + status" @click="refreshProbe">
+        <span
+          class="conn-indicator"
+          :class="'conn-' + status"
+          @click="refreshProbe"
+        >
           <span class="conn-dot" />
         </span>
       </el-tooltip>
@@ -50,32 +97,59 @@
       <NotificationBell />
       <el-dropdown @command="onCmd">
         <span class="user">
-          <el-avatar :size="28" class="avatar">U</el-avatar>
+          <el-avatar
+            :size="28"
+            class="avatar"
+          >U</el-avatar>
           <span class="uname">{{ username }}</span>
           <el-icon><ArrowDown /></el-icon>
         </span>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item command="profile">{{ '个人中心' }}</el-dropdown-item>
-            <el-dropdown-item command="settings">{{ '账号设置' }}</el-dropdown-item>
-            <el-dropdown-item command="logout" divided>{{ '退出登录' }}</el-dropdown-item>
+            <el-dropdown-item command="profile">
+              {{ '个人中心' }}
+            </el-dropdown-item>
+            <el-dropdown-item command="settings">
+              {{ '账号设置' }}
+            </el-dropdown-item>
+            <el-dropdown-item
+              command="logout"
+              divided
+            >
+              {{ '退出登录' }}
+            </el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
     </div>
 
     <!-- 点击公告查看详情 -->
-    <el-dialog v-model="detailVisible" :title="'公告详情'" width="680px">
-      <h3 class="detail-title">{{ current?.title }}</h3>
+    <el-dialog
+      v-model="detailVisible"
+      :title="'公告详情'"
+      width="680px"
+    >
+      <h3 class="detail-title">
+        {{ current?.title }}
+      </h3>
       <div class="detail-meta">
         <span class="meta-item">{{ '生效：' }}{{ current?.publishAt || '全部' }}</span>
         <span class="meta-item">{{ '有效期至：' }}{{ current?.expireAt || '长期有效' }}</span>
         <span class="meta-item">{{ '浏览：' }}{{ current?.viewCount ?? 0 }}</span>
       </div>
-      <div class="detail-content">{{ current?.content }}</div>
+      <div class="detail-content">
+        {{ current?.content }}
+      </div>
       <template #footer>
-        <el-button @click="detailVisible = false">{{ '关闭' }}</el-button>
-        <el-button type="primary" @click="goNotice('announcement')">{{ '查看全部公告' }}</el-button>
+        <el-button @click="detailVisible = false">
+          {{ '关闭' }}
+        </el-button>
+        <el-button
+          type="primary"
+          @click="goNotice('announcement')"
+        >
+          {{ '查看全部公告' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

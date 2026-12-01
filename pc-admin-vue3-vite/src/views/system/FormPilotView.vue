@@ -1,8 +1,13 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '低代码表单' }}</h2>
+    <h2 class="page-title">
+      {{ '低代码表单' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="toolbar-filters">
           <div class="filter-group">
@@ -26,7 +31,12 @@
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button :icon="RefreshLeft" @click="loadForms">{{ '刷新列表' }}</el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="loadForms"
+            >
+              {{ '刷新列表' }}
+            </el-button>
           </div>
         </div>
       </div>
@@ -42,23 +52,44 @@
       <template v-else>
         <div class="pilot-body">
           <div class="pilot-form">
-            <h3 class="pilot-title">{{ schemaTitle }}</h3>
+            <h3 class="pilot-title">
+              {{ schemaTitle }}
+            </h3>
             <DynamicForm
               v-if="schema"
               ref="dynamicFormRef"
-              :schema="schema"
               v-model="formData"
+              :schema="schema"
             />
             <div class="pilot-actions">
-              <el-button type="primary" :loading="validating" @click="onValidate">{{ '校验并查看数据' }}</el-button>
-              <el-button type="success" :loading="submitting" :disabled="!schema || submitting" @click="onSubmit">{{ '提交' }}</el-button>
-              <el-button @click="onReset">{{ '重置' }}</el-button>
+              <el-button
+                type="primary"
+                :loading="validating"
+                @click="onValidate"
+              >
+                {{ '校验并查看数据' }}
+              </el-button>
+              <el-button
+                type="success"
+                :loading="submitting"
+                :disabled="!schema || submitting"
+                @click="onSubmit"
+              >
+                {{ '提交' }}
+              </el-button>
+              <el-button @click="onReset">
+                {{ '重置' }}
+              </el-button>
             </div>
           </div>
           <div class="pilot-json">
-            <div class="pilot-json-title">{{ '实时模型（model）' }}</div>
+            <div class="pilot-json-title">
+              {{ '实时模型（model）' }}
+            </div>
             <pre class="pilot-json-body">{{ formattedModel }}</pre>
-            <div class="pilot-json-title">{{ 'Schema 原文' }}</div>
+            <div class="pilot-json-title">
+              {{ 'Schema 原文' }}
+            </div>
             <pre class="pilot-json-body">{{ schemaText }}</pre>
           </div>
         </div>
@@ -66,7 +97,15 @@
         <el-divider />
 
         <div class="submission-block">
-          <h3 class="pilot-title">{{ '提交记录' }}<el-button text type="primary" :loading="submissionsLoading" @click="loadSubmissions">{{ '刷新' }}</el-button>
+          <h3 class="pilot-title">
+            {{ '提交记录' }}<el-button
+              text
+              type="primary"
+              :loading="submissionsLoading"
+              @click="loadSubmissions"
+            >
+              {{ '刷新' }}
+            </el-button>
           </h3>
           <el-table
             v-loading="submissionsLoading"
@@ -75,13 +114,21 @@
             size="small"
             :empty-text="'暂无提交记录'"
           >
-            <el-table-column prop="submittedBy" :label="'提交人'" width="140" />
+            <el-table-column
+              prop="submittedBy"
+              :label="'提交人'"
+              width="140"
+            />
             <el-table-column :label="'提交内容'">
               <template #default="{ row }">
                 <pre class="submission-json">{{ pretty(row.dataJson) }}</pre>
               </template>
             </el-table-column>
-            <el-table-column prop="createdAt" :label="'提交时间'" width="190" />
+            <el-table-column
+              prop="createdAt"
+              :label="'提交时间'"
+              width="190"
+            />
           </el-table>
           <el-pagination
             v-if="submissionTotal > submissionPageSize"
@@ -95,7 +142,8 @@
         </div>
       </template>
 
-      <div class="hint">{{ '本页为' }}<b>{{ 'M22 正式立项' }}</b>：Schema 契约 + 零依赖渲染 + 提交落库（绑定目标 FORM_SUBMISSION）。
+      <div class="hint">
+        {{ '本页为' }}<b>{{ 'M22 正式立项' }}</b>：Schema 契约 + 零依赖渲染 + 提交落库（绑定目标 FORM_SUBMISSION）。
         字段类型白名单 INPUT / TEXTAREA / NUMBER / SELECT / RADIO / SWITCH / DATE；
         提交值经后端按 schema 校验（必填 / 类型 / 长度 / 选项白名单 / 未知字段拒绝）后写入独立
         <code>sys_form_submission</code> 表，不侵入业务表、不做运行时 DDL。

@@ -1,8 +1,13 @@
 <template>
   <div>
-    <h2 class="page-title">{{ 'CMS 栏目管理' }}</h2>
+    <h2 class="page-title">
+      {{ 'CMS 栏目管理' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="filters">
           <el-input
@@ -12,48 +17,138 @@
             style="width: 220px"
             @keyup.enter="load"
           >
-            <template #prefix><el-icon><Search /></el-icon></template>
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
           </el-input>
-          <el-button type="primary" :icon="Search" @click="load">{{ '搜索' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Search"
+            @click="load"
+          >
+            {{ '搜索' }}
+          </el-button>
         </div>
         <div class="actions">
-          <el-button type="primary" :icon="Plus" @click="openCreate">{{ '创建' }}</el-button>
-          <el-button :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Plus"
+            @click="openCreate"
+          >
+            {{ '创建' }}
+          </el-button>
+          <el-button
+            :icon="Refresh"
+            @click="load"
+          >
+            {{ '刷新' }}
+          </el-button>
         </div>
       </div>
 
       <el-table
-        :data="filteredTree"
         v-loading="loading"
+        :data="filteredTree"
         row-key="id"
         border
         default-expand-all
         :tree-props="{ children: 'children' }"
       >
-        <el-table-column prop="categoryName" :label="'栏目名称'" min-width="180" />
-        <el-table-column prop="categoryCode" :label="'栏目编码'" min-width="140" />
-        <el-table-column prop="description" :label="'描述'" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="sortNo" :label="'排序'" width="90" align="center" />
-        <el-table-column :label="'状态'" width="100" align="center">
+        <el-table-column
+          prop="categoryName"
+          :label="'栏目名称'"
+          min-width="180"
+        />
+        <el-table-column
+          prop="categoryCode"
+          :label="'栏目编码'"
+          min-width="140"
+        />
+        <el-table-column
+          prop="description"
+          :label="'描述'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="sortNo"
+          :label="'排序'"
+          width="90"
+          align="center"
+        />
+        <el-table-column
+          :label="'状态'"
+          width="100"
+          align="center"
+        >
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.status).type">{{ statusTag(row.status).label }}</el-tag>
+            <el-tag :type="statusTag(row.status).type">
+              {{ statusTag(row.status).label }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="180" align="center" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="180"
+          align="center"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Plus" @click="openCreate(row)">{{ '加子栏目' }}</el-button>
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-button link type="danger" :icon="Delete" @click="onDelete(row)">{{ '删除' }}</el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Plus"
+              @click="openCreate(row)"
+            >
+              {{ '加子栏目' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-button
+              link
+              type="danger"
+              :icon="Delete"
+              @click="onDelete(row)"
+            >
+              {{ '删除' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px" destroy-on-close>
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="90px">
-        <el-form-item :label="'父栏目'" prop="parentId">
-          <el-select v-model="form.parentId" :placeholder="'选择父栏目（可选）'" clearable style="width: 100%">
-            <el-option :label="'根栏目'" :value="null" />
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="520px"
+      destroy-on-close
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'父栏目'"
+          prop="parentId"
+        >
+          <el-select
+            v-model="form.parentId"
+            :placeholder="'选择父栏目（可选）'"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              :label="'根栏目'"
+              :value="null"
+            />
             <el-option
               v-for="item in parentOptions"
               :key="item.id"
@@ -63,28 +158,70 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item :label="'栏目编码'" prop="categoryCode">
-          <el-input v-model="form.categoryCode" :placeholder="'请输入栏目编码'" />
+        <el-form-item
+          :label="'栏目编码'"
+          prop="categoryCode"
+        >
+          <el-input
+            v-model="form.categoryCode"
+            :placeholder="'请输入栏目编码'"
+          />
         </el-form-item>
-        <el-form-item :label="'栏目名称'" prop="categoryName">
-          <el-input v-model="form.categoryName" :placeholder="'请输入栏目名称'" />
+        <el-form-item
+          :label="'栏目名称'"
+          prop="categoryName"
+        >
+          <el-input
+            v-model="form.categoryName"
+            :placeholder="'请输入栏目名称'"
+          />
         </el-form-item>
-        <el-form-item :label="'描述'" prop="description">
-          <el-input v-model="form.description" type="textarea" :rows="2" :placeholder="'请输入栏目描述'" />
+        <el-form-item
+          :label="'描述'"
+          prop="description"
+        >
+          <el-input
+            v-model="form.description"
+            type="textarea"
+            :rows="2"
+            :placeholder="'请输入栏目描述'"
+          />
         </el-form-item>
-        <el-form-item :label="'排序'" prop="sortNo">
-          <el-input-number v-model="form.sortNo" :min="0" :max="9999" />
+        <el-form-item
+          :label="'排序'"
+          prop="sortNo"
+        >
+          <el-input-number
+            v-model="form.sortNo"
+            :min="0"
+            :max="9999"
+          />
         </el-form-item>
-        <el-form-item :label="'状态'" prop="status">
+        <el-form-item
+          :label="'状态'"
+          prop="status"
+        >
           <el-radio-group v-model="form.status">
-            <el-radio value="ACTIVE">{{ '启用' }}</el-radio>
-            <el-radio value="DISABLED">{{ '停用' }}</el-radio>
+            <el-radio value="ACTIVE">
+              {{ '启用' }}
+            </el-radio>
+            <el-radio value="DISABLED">
+              {{ '停用' }}
+            </el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="onSubmit">{{ '确认' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          @click="onSubmit"
+        >
+          {{ '确认' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

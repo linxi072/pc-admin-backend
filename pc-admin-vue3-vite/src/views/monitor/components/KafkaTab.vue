@@ -1,113 +1,240 @@
 <template>
   <div>
-    <el-empty v-if="denied" :description="'无「Kafka 监控读取」权限（system:kafka:read），请联系管理员授权后重试'">
-      <el-button type="primary" @click="load">{{ '重新加载' }}</el-button>
+    <el-empty
+      v-if="denied"
+      :description="'无「Kafka 监控读取」权限（system:kafka:read），请联系管理员授权后重试'"
+    >
+      <el-button
+        type="primary"
+        @click="load"
+      >
+        {{ '重新加载' }}
+      </el-button>
     </el-empty>
 
     <template v-else>
       <!-- 消费容器运行态 -->
-      <el-row :gutter="16" class="summary-row">
+      <el-row
+        :gutter="16"
+        class="summary-row"
+      >
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num" :class="status.enabled ? 'stat-ok' : 'stat-danger'">
+            <div
+              class="stat-num"
+              :class="status.enabled ? 'stat-ok' : 'stat-danger'"
+            >
               {{ status.enabled ? '已装配' : '未装配' }}
             </div>
-            <div class="stat-label">{{ '消费容器' }}</div>
+            <div class="stat-label">
+              {{ '消费容器' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num" :class="status.running ? 'stat-ok' : 'stat-danger'">
+            <div
+              class="stat-num"
+              :class="status.running ? 'stat-ok' : 'stat-danger'"
+            >
               {{ status.running ? '运行中' : '已停止' }}
             </div>
-            <div class="stat-label">{{ 'Worker 线程' }}</div>
+            <div class="stat-label">
+              {{ 'Worker 线程' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ status.handledCount ?? 0 }}</div>
-            <div class="stat-label">{{ '累计已处理' }}</div>
+            <div class="stat-num">
+              {{ status.handledCount ?? 0 }}
+            </div>
+            <div class="stat-label">
+              {{ '累计已处理' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ status.staleCount ?? 0 }}</div>
-            <div class="stat-label">{{ '旧版/重复丢弃' }}</div>
+            <div class="stat-num">
+              {{ status.staleCount ?? 0 }}
+            </div>
+            <div class="stat-label">
+              {{ '旧版/重复丢弃' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-danger">{{ status.poisonCount ?? 0 }}</div>
-            <div class="stat-label">{{ '累计毒消息' }}</div>
+            <div class="stat-num stat-danger">
+              {{ status.poisonCount ?? 0 }}
+            </div>
+            <div class="stat-label">
+              {{ '累计毒消息' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num" :class="status.poisonPending > 0 ? 'stat-danger' : ''">
+            <div
+              class="stat-num"
+              :class="status.poisonPending > 0 ? 'stat-danger' : ''"
+            >
               {{ status.poisonPending ?? 0 }}
             </div>
-            <div class="stat-label">{{ '待补偿（死信存量）' }}</div>
+            <div class="stat-label">
+              {{ '待补偿（死信存量）' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ status.versionEvictedCount ?? 0 }}</div>
-            <div class="stat-label">{{ '版本表逐出（LRU 累计）' }}</div>
+            <div class="stat-num">
+              {{ status.versionEvictedCount ?? 0 }}
+            </div>
+            <div class="stat-label">
+              {{ '版本表逐出（LRU 累计）' }}
+            </div>
           </div>
         </el-col>
       </el-row>
 
-      <el-card class="page-card" shadow="never">
+      <el-card
+        class="page-card"
+        shadow="never"
+      >
         <div class="toolbar">
           <div class="toolbar-filters">
             <span class="card-title">{{ '死信（毒消息）列表' }}</span>
             <div class="filter-group">
               <span class="filter-label">Message Key</span>
-              <el-input v-model="keyFilter" :placeholder="'精确匹配，可空'" clearable style="width: 220px" @keyup.enter="onSearch" />
+              <el-input
+                v-model="keyFilter"
+                :placeholder="'精确匹配，可空'"
+                clearable
+                style="width: 220px"
+                @keyup.enter="onSearch"
+              />
             </div>
           </div>
           <div class="toolbar-actions">
             <div class="action-buttons">
-              <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-              <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
+              <el-button
+                type="primary"
+                :icon="Search"
+                @click="onSearch"
+              >
+                {{ '查询' }}
+              </el-button>
+              <el-button
+                :icon="RefreshLeft"
+                @click="resetQuery"
+              >
+                {{ '重置' }}
+              </el-button>
               <el-button
                 type="success"
                 :disabled="selection.length === 0"
                 @click="onBatchRetry"
-              >{{ `批量重试${selection.length ? `（${selection.length}）` : ''}` }}</el-button>
+              >
+                {{ `批量重试${selection.length ? `（${selection.length}）` : ''}` }}
+              </el-button>
               <el-button
                 type="danger"
                 :disabled="selection.length === 0"
                 @click="onBatchDiscard"
-              >{{ `批量丢弃${selection.length ? `（${selection.length}）` : ''}` }}</el-button>
+              >
+                {{ `批量丢弃${selection.length ? `（${selection.length}）` : ''}` }}
+              </el-button>
             </div>
           </div>
         </div>
 
         <el-table
-          :data="poison.records"
           v-loading="loading"
+          :data="poison.records"
           border
           stripe
           @selection-change="onSelectionChange"
         >
-          <el-table-column type="selection" width="42" fixed="left" />
-          <el-table-column prop="topic" label="Topic" min-width="160" show-overflow-tooltip />
-          <el-table-column prop="partition" :label="'分区'" width="70" />
-          <el-table-column prop="offset" :label="'位次'" width="90" />
-          <el-table-column prop="key" label="Key" width="160" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.key || '--' }}</template>
-          </el-table-column>
-          <el-table-column prop="attempts" :label="'失败次数'" width="90" sortable />
-          <el-table-column prop="detectedAtEpochMillis" :label="'判定时间'" width="170">
-            <template #default="{ row }">{{ fmtEpoch(row.detectedAtEpochMillis) }}</template>
-          </el-table-column>
-          <el-table-column prop="lastError" :label="'末次异常'" min-width="180" show-overflow-tooltip />
-          <el-table-column prop="payloadPreview" :label="'负载预览'" min-width="200" show-overflow-tooltip />
-          <el-table-column :label="'操作'" width="160" fixed="right">
+          <el-table-column
+            type="selection"
+            width="42"
+            fixed="left"
+          />
+          <el-table-column
+            prop="topic"
+            label="Topic"
+            min-width="160"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="partition"
+            :label="'分区'"
+            width="70"
+          />
+          <el-table-column
+            prop="offset"
+            :label="'位次'"
+            width="90"
+          />
+          <el-table-column
+            prop="key"
+            label="Key"
+            width="160"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
-              <el-button type="primary" size="small" @click="onRetry(row)">{{ '重试' }}</el-button>
-              <el-button type="danger" size="small" @click="onDiscard(row)">{{ '丢弃' }}</el-button>
+              {{ row.key || '--' }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="attempts"
+            :label="'失败次数'"
+            width="90"
+            sortable
+          />
+          <el-table-column
+            prop="detectedAtEpochMillis"
+            :label="'判定时间'"
+            width="170"
+          >
+            <template #default="{ row }">
+              {{ fmtEpoch(row.detectedAtEpochMillis) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="lastError"
+            :label="'末次异常'"
+            min-width="180"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="payloadPreview"
+            :label="'负载预览'"
+            min-width="200"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            :label="'操作'"
+            width="160"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <el-button
+                type="primary"
+                size="small"
+                @click="onRetry(row)"
+              >
+                {{ '重试' }}
+              </el-button>
+              <el-button
+                type="danger"
+                size="small"
+                @click="onDiscard(row)"
+              >
+                {{ '丢弃' }}
+              </el-button>
             </template>
           </el-table-column>
         </el-table>

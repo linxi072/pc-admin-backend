@@ -1,12 +1,22 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '微前端宿主' }}</h2>
+    <h2 class="page-title">
+      {{ '微前端宿主' }}
+    </h2>
 
-    <el-alert :title="'离线安全微前端主壳：扫描 src/micro-apps/*/index.js，按 mount/unmount 契约懒加载子应用（零外部依赖，任意技术栈可挂载）。'" type="info" :closable="false" class="host-alert" />
+    <el-alert
+      :title="'离线安全微前端主壳：扫描 src/micro-apps/*/index.js，按 mount/unmount 契约懒加载子应用（零外部依赖，任意技术栈可挂载）。'"
+      type="info"
+      :closable="false"
+      class="host-alert"
+    />
 
     <div class="host-layout">
       <!-- 子应用清单：由 src/micro-apps/*/index.js 目录结构驱动 -->
-      <el-card shadow="never" class="app-list-card">
+      <el-card
+        shadow="never"
+        class="app-list-card"
+      >
         <template #header>
           <span>{{ '可用子应用' }}（{{ apps.length }}）</span>
         </template>
@@ -21,16 +31,29 @@
           <span class="app-name">{{ app.title }}</span>
           <span class="app-code">{{ app.name }}</span>
         </div>
-        <el-empty v-if="apps.length === 0" :description="'未发现子应用（micro-apps 目录为空）'" :image-size="70" />
+        <el-empty
+          v-if="apps.length === 0"
+          :description="'未发现子应用（micro-apps 目录为空）'"
+          :image-size="70"
+        />
       </el-card>
 
       <!-- 挂载容器：mount/unmount 生命周期由主壳调度 -->
-      <el-card shadow="never" class="mount-card">
+      <el-card
+        shadow="never"
+        class="mount-card"
+      >
         <template #header>
           <span>{{ '已挂载子应用' }}：{{ activeTitle || '无' }}</span>
         </template>
-        <div ref="mountContainer" class="mount-container">
-          <el-empty v-if="!activeAppName" :description="'请选择左侧子应用进行挂载'" />
+        <div
+          ref="mountContainer"
+          class="mount-container"
+        >
+          <el-empty
+            v-if="!activeAppName"
+            :description="'请选择左侧子应用进行挂载'"
+          />
         </div>
       </el-card>
     </div>

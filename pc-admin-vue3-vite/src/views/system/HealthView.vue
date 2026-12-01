@@ -1,19 +1,33 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '健康探针' }}</h2>
+    <h2 class="page-title">
+      {{ '健康探针' }}
+    </h2>
     <p class="scope-hint">
       {{ '存活探针（liveness）仅依赖 JVM，就绪探针（readiness）检查数据库等必需依赖。两者均为 k8s 风格根路径端点，实时反映实例健康态，仅供运维只读诊断。' }}
     </p>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
-        <el-button type="primary" :loading="loading" @click="refresh">{{ '刷新' }}</el-button>
+        <el-button
+          type="primary"
+          :loading="loading"
+          @click="refresh"
+        >
+          {{ '刷新' }}
+        </el-button>
         <el-switch
           v-model="autoRefresh"
           :active-text="'自动刷新（10s）'"
           @change="onAutoToggle"
         />
-        <span v-if="lastRefresh" class="muted">{{ '最近刷新' }}：{{ lastRefreshText }}</span>
+        <span
+          v-if="lastRefresh"
+          class="muted"
+        >{{ '最近刷新' }}：{{ lastRefreshText }}</span>
       </div>
 
       <el-alert
@@ -27,11 +41,20 @@
 
       <el-row :gutter="16">
         <el-col :span="12">
-          <el-card shadow="hover" class="probe-card">
+          <el-card
+            shadow="hover"
+            class="probe-card"
+          >
             <template #header>
               <div class="probe-header">
                 <span>{{ '存活探针' }}</span>
-                <el-tag :type="tagType(live)" effect="dark" size="small">{{ statusText(live) }}</el-tag>
+                <el-tag
+                  :type="tagType(live)"
+                  effect="dark"
+                  size="small"
+                >
+                  {{ statusText(live) }}
+                </el-tag>
               </div>
             </template>
             <div v-loading="liveLoading">
@@ -43,9 +66,19 @@
                 show-icon
               />
               <template v-else-if="live && live.ok">
-                <p class="probe-msg">{{ live.message }}</p>
-                <el-descriptions :column="1" border size="small">
-                  <el-descriptions-item v-for="(val, key) in live.details" :key="key" :label="key">
+                <p class="probe-msg">
+                  {{ live.message }}
+                </p>
+                <el-descriptions
+                  :column="1"
+                  border
+                  size="small"
+                >
+                  <el-descriptions-item
+                    v-for="(val, key) in live.details"
+                    :key="key"
+                    :label="key"
+                  >
                     {{ formatValue(val) }}
                   </el-descriptions-item>
                 </el-descriptions>
@@ -55,11 +88,20 @@
         </el-col>
 
         <el-col :span="12">
-          <el-card shadow="hover" class="probe-card">
+          <el-card
+            shadow="hover"
+            class="probe-card"
+          >
             <template #header>
               <div class="probe-header">
                 <span>{{ '就绪探针' }}</span>
-                <el-tag :type="tagType(ready)" effect="dark" size="small">{{ statusText(ready) }}</el-tag>
+                <el-tag
+                  :type="tagType(ready)"
+                  effect="dark"
+                  size="small"
+                >
+                  {{ statusText(ready) }}
+                </el-tag>
               </div>
             </template>
             <div v-loading="readyLoading">
@@ -71,9 +113,19 @@
                 show-icon
               />
               <template v-else-if="ready && ready.ok">
-                <p class="probe-msg">{{ ready.message }}</p>
-                <el-descriptions :column="1" border size="small">
-                  <el-descriptions-item v-for="(val, key) in ready.details" :key="key" :label="key">
+                <p class="probe-msg">
+                  {{ ready.message }}
+                </p>
+                <el-descriptions
+                  :column="1"
+                  border
+                  size="small"
+                >
+                  <el-descriptions-item
+                    v-for="(val, key) in ready.details"
+                    :key="key"
+                    :label="key"
+                  >
                     {{ formatValue(val) }}
                   </el-descriptions-item>
                 </el-descriptions>

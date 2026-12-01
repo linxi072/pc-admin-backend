@@ -1,40 +1,96 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '字典管理' }}</h2>
+    <h2 class="page-title">
+      {{ '字典管理' }}
+    </h2>
 
     <el-row :gutter="16">
       <!-- 字典类型：原固定 :span="9" 在 1440 宽度下只剩约 410px，
            4 列最小宽度合计 470px，列被压到极窄后中文逐字竖排（E2E F6）。
            改为响应式分栏 + 长文本省略，窄屏下单列堆叠。 -->
-      <el-col :xs="24" :sm="24" :md="11" :lg="10" :xl="10">
-        <el-card class="page-card" v-loading="typeLoading">
+      <el-col
+        :xs="24"
+        :sm="24"
+        :md="11"
+        :lg="10"
+        :xl="10"
+      >
+        <el-card
+          v-loading="typeLoading"
+          class="page-card"
+        >
           <div class="toolbar">
             <span class="card-title">{{ '字典类型' }}</span>
             <span class="spacer" />
-            <el-button type="primary" :icon="Plus" @click="openCreateType">{{ '新增类型' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreateType"
+            >
+              {{ '新增类型' }}
+            </el-button>
           </div>
           <el-table
             :data="types"
             highlight-current-row
             border
             stripe
-            @current-change="onSelectType"
             :row-class-name="typeRowClass"
+            @current-change="onSelectType"
           >
-            <el-table-column prop="dictCode" :label="'编码'" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="dictName" :label="'名称'" min-width="140" show-overflow-tooltip />
-            <el-table-column :label="'状态'" width="90">
+            <el-table-column
+              prop="dictCode"
+              :label="'编码'"
+              min-width="150"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="dictName"
+              :label="'名称'"
+              min-width="140"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              :label="'状态'"
+              width="90"
+            >
               <template #default="{ row }">
                 <!-- 状态标签统一走 utils/status 映射 -->
-                <el-tag :type="statusTag(row.status).type" size="small">{{ statusTag(row.status).label }}</el-tag>
+                <el-tag
+                  :type="statusTag(row.status).type"
+                  size="small"
+                >
+                  {{ statusTag(row.status).label }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'操作'" width="130" fixed="right">
+            <el-table-column
+              :label="'操作'"
+              width="130"
+              fixed="right"
+            >
               <template #default="{ row }">
-                <el-button link type="primary" :icon="Edit" @click.stop="openEditType(row)">{{ '编辑' }}</el-button>
-                <el-popconfirm :title="'确认删除该类型？'" @confirm="onDeleteType(row)">
+                <el-button
+                  link
+                  type="primary"
+                  :icon="Edit"
+                  @click.stop="openEditType(row)"
+                >
+                  {{ '编辑' }}
+                </el-button>
+                <el-popconfirm
+                  :title="'确认删除该类型？'"
+                  @confirm="onDeleteType(row)"
+                >
                   <template #reference>
-                    <el-button link type="danger" :icon="Delete" @click.stop>{{ '删除' }}</el-button>
+                    <el-button
+                      link
+                      type="danger"
+                      :icon="Delete"
+                      @click.stop
+                    >
+                      {{ '删除' }}
+                    </el-button>
                   </template>
                 </el-popconfirm>
               </template>
@@ -44,8 +100,17 @@
       </el-col>
 
       <!-- 字典数据 -->
-      <el-col :xs="24" :sm="24" :md="13" :lg="14" :xl="14">
-        <el-card class="page-card" v-loading="dataLoading">
+      <el-col
+        :xs="24"
+        :sm="24"
+        :md="13"
+        :lg="14"
+        :xl="14"
+      >
+        <el-card
+          v-loading="dataLoading"
+          class="page-card"
+        >
           <div class="toolbar">
             <span class="card-title">
               字典数据{{ selectedType ? '：' + selectedType.dictName : '' }}
@@ -56,7 +121,9 @@
               :icon="Plus"
               :disabled="!selectedType"
               @click="openCreateData"
-            >{{ '新增数据' }}</el-button>
+            >
+              {{ '新增数据' }}
+            </el-button>
           </div>
           <el-alert
             v-if="!selectedType"
@@ -66,23 +133,73 @@
             show-icon
             style="margin-bottom: 12px"
           />
-          <el-table v-else :data="dataList" border stripe>
-            <el-table-column prop="dictLabel" :label="'标签'" min-width="120" />
-            <el-table-column prop="dictValue" :label="'值'" min-width="120" />
-            <el-table-column prop="dictSort" :label="'排序'" width="80" />
-            <el-table-column prop="remark" :label="'备注'" min-width="120" show-overflow-tooltip />
-            <el-table-column :label="'状态'" width="90">
+          <el-table
+            v-else
+            :data="dataList"
+            border
+            stripe
+          >
+            <el-table-column
+              prop="dictLabel"
+              :label="'标签'"
+              min-width="120"
+            />
+            <el-table-column
+              prop="dictValue"
+              :label="'值'"
+              min-width="120"
+            />
+            <el-table-column
+              prop="dictSort"
+              :label="'排序'"
+              width="80"
+            />
+            <el-table-column
+              prop="remark"
+              :label="'备注'"
+              min-width="120"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              :label="'状态'"
+              width="90"
+            >
               <template #default="{ row }">
                 <!-- 状态标签统一走 utils/status 映射 -->
-                <el-tag :type="statusTag(row.status).type" size="small">{{ statusTag(row.status).label }}</el-tag>
+                <el-tag
+                  :type="statusTag(row.status).type"
+                  size="small"
+                >
+                  {{ statusTag(row.status).label }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'操作'" width="130" fixed="right">
+            <el-table-column
+              :label="'操作'"
+              width="130"
+              fixed="right"
+            >
               <template #default="{ row }">
-                <el-button link type="primary" :icon="Edit" @click="openEditData(row)">{{ '编辑' }}</el-button>
-                <el-popconfirm :title="'确认删除该数据？'" @confirm="onDeleteData(row)">
+                <el-button
+                  link
+                  type="primary"
+                  :icon="Edit"
+                  @click="openEditData(row)"
+                >
+                  {{ '编辑' }}
+                </el-button>
+                <el-popconfirm
+                  :title="'确认删除该数据？'"
+                  @confirm="onDeleteData(row)"
+                >
                   <template #reference>
-                    <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                    <el-button
+                      link
+                      type="danger"
+                      :icon="Delete"
+                    >
+                      {{ '删除' }}
+                    </el-button>
                   </template>
                 </el-popconfirm>
               </template>
@@ -93,61 +210,152 @@
     </el-row>
 
     <!-- 字典类型弹窗 -->
-    <el-dialog v-model="typeDialogVisible" :title="typeEditingId !== null ? '编辑类型' : '新增类型'" width="520px">
-      <el-form :model="typeForm" :rules="typeRules" ref="typeFormRef" label-width="90px">
-        <el-form-item :label="'字典编码'" prop="dictCode">
-          <el-input v-model="typeForm.dictCode" :placeholder="'如 sys_normal_disable'" :disabled="typeEditingId !== null" />
+    <el-dialog
+      v-model="typeDialogVisible"
+      :title="typeEditingId !== null ? '编辑类型' : '新增类型'"
+      width="520px"
+    >
+      <el-form
+        ref="typeFormRef"
+        :model="typeForm"
+        :rules="typeRules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'字典编码'"
+          prop="dictCode"
+        >
+          <el-input
+            v-model="typeForm.dictCode"
+            :placeholder="'如 sys_normal_disable'"
+            :disabled="typeEditingId !== null"
+          />
         </el-form-item>
-        <el-form-item :label="'字典名称'" prop="dictName">
+        <el-form-item
+          :label="'字典名称'"
+          prop="dictName"
+        >
           <el-input v-model="typeForm.dictName" />
         </el-form-item>
         <el-form-item :label="'排序'">
-          <el-input-number v-model="typeForm.sortNo" :min="0" />
+          <el-input-number
+            v-model="typeForm.sortNo"
+            :min="0"
+          />
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-select v-model="typeForm.status" style="width: 100%">
-            <el-option :label="'启用'" value="ACTIVE" />
-            <el-option :label="'禁用'" value="DISABLED" />
+          <el-select
+            v-model="typeForm.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ACTIVE"
+            />
+            <el-option
+              :label="'禁用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="typeForm.remark" type="textarea" :rows="2" />
+          <el-input
+            v-model="typeForm.remark"
+            type="textarea"
+            :rows="2"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="typeDialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmitType">{{ '保存' }}</el-button>
+        <el-button @click="typeDialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmitType"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 字典数据弹窗 -->
-    <el-dialog v-model="dataDialogVisible" :title="dataEditingId !== null ? '编辑数据' : '新增数据'" width="520px">
-      <el-form :model="dataForm" :rules="dataRules" ref="dataFormRef" label-width="90px">
+    <el-dialog
+      v-model="dataDialogVisible"
+      :title="dataEditingId !== null ? '编辑数据' : '新增数据'"
+      width="520px"
+    >
+      <el-form
+        ref="dataFormRef"
+        :model="dataForm"
+        :rules="dataRules"
+        label-width="90px"
+      >
         <el-form-item :label="'所属类型'">
-          <el-input :model-value="selectedType?.dictName" disabled />
+          <el-input
+            :model-value="selectedType?.dictName"
+            disabled
+          />
         </el-form-item>
-        <el-form-item :label="'字典标签'" prop="dictLabel">
-          <el-input v-model="dataForm.dictLabel" :placeholder="'如 正常'" />
+        <el-form-item
+          :label="'字典标签'"
+          prop="dictLabel"
+        >
+          <el-input
+            v-model="dataForm.dictLabel"
+            :placeholder="'如 正常'"
+          />
         </el-form-item>
-        <el-form-item :label="'字典值'" prop="dictValue">
-          <el-input v-model="dataForm.dictValue" :placeholder="'如 0'" />
+        <el-form-item
+          :label="'字典值'"
+          prop="dictValue"
+        >
+          <el-input
+            v-model="dataForm.dictValue"
+            :placeholder="'如 0'"
+          />
         </el-form-item>
         <el-form-item :label="'排序'">
-          <el-input-number v-model="dataForm.dictSort" :min="0" />
+          <el-input-number
+            v-model="dataForm.dictSort"
+            :min="0"
+          />
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-select v-model="dataForm.status" style="width: 100%">
-            <el-option :label="'启用'" value="ACTIVE" />
-            <el-option :label="'禁用'" value="DISABLED" />
+          <el-select
+            v-model="dataForm.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ACTIVE"
+            />
+            <el-option
+              :label="'禁用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="dataForm.remark" type="textarea" :rows="2" />
+          <el-input
+            v-model="dataForm.remark"
+            type="textarea"
+            :rows="2"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dataDialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmitData">{{ '保存' }}</el-button>
+        <el-button @click="dataDialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmitData"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

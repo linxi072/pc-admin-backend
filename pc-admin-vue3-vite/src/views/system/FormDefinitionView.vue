@@ -1,16 +1,32 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '表单定义管理' }}</h2>
+    <h2 class="page-title">
+      {{ '表单定义管理' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="toolbar-filters">
           <span class="filter-label">共 {{ definitions.length }} 个表单定义</span>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新建表单' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="loadDefinitions">{{ '刷新' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新建表单' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="loadDefinitions"
+            >
+              {{ '刷新' }}
+            </el-button>
           </div>
         </div>
       </div>
@@ -22,28 +38,77 @@
         size="small"
         :empty-text="'暂无表单定义'"
       >
-        <el-table-column prop="formCode" :label="'表单编码'" width="180" />
-        <el-table-column prop="formName" :label="'表单名称'" min-width="160" />
-        <el-table-column :label="'绑定目标'" width="150">
+        <el-table-column
+          prop="formCode"
+          :label="'表单编码'"
+          width="180"
+        />
+        <el-table-column
+          prop="formName"
+          :label="'表单名称'"
+          min-width="160"
+        />
+        <el-table-column
+          :label="'绑定目标'"
+          width="150"
+        >
           <template #default="{ row }">
-            <el-tag :type="targetTagType(row.targetType)" size="small">
+            <el-tag
+              :type="targetTagType(row.targetType)"
+              size="small"
+            >
               {{ targetLabel(row.targetType) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'状态'" width="90">
+        <el-table-column
+          :label="'状态'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" size="small">
+            <el-tag
+              :type="row.enabled ? 'success' : 'info'"
+              size="small"
+            >
               {{ row.enabled ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="remark" :label="'备注'" min-width="160" show-overflow-tooltip />
-        <el-table-column :label="'操作'" width="220" fixed="right">
+        <el-table-column
+          prop="remark"
+          :label="'备注'"
+          min-width="160"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'操作'"
+          width="220"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button text type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-button text type="warning" @click="openVersions(row)">{{ '版本' }}</el-button>
-            <el-button text type="danger" :icon="Delete" @click="onRemove(row)">{{ '删除' }}</el-button>
+            <el-button
+              text
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-button
+              text
+              type="warning"
+              @click="openVersions(row)"
+            >
+              {{ '版本' }}
+            </el-button>
+            <el-button
+              text
+              type="danger"
+              :icon="Delete"
+              @click="onRemove(row)"
+            >
+              {{ '删除' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -67,43 +132,97 @@
       <el-row :gutter="16">
         <!-- 左：基本信息 + Schema 编辑器 -->
         <el-col :span="13">
-          <el-form :model="form" label-width="92px" :disabled="saving">
-            <el-form-item :label="'表单编码'" required>
-              <el-input v-model="form.formCode" :placeholder="'如 contact-feedback（驼峰/连字符）'" :disabled="isEdit" />
+          <el-form
+            :model="form"
+            label-width="92px"
+            :disabled="saving"
+          >
+            <el-form-item
+              :label="'表单编码'"
+              required
+            >
+              <el-input
+                v-model="form.formCode"
+                :placeholder="'如 contact-feedback（驼峰/连字符）'"
+                :disabled="isEdit"
+              />
             </el-form-item>
-            <el-form-item :label="'表单名称'" required>
-              <el-input v-model="form.formName" :placeholder="'如 联系反馈'" />
+            <el-form-item
+              :label="'表单名称'"
+              required
+            >
+              <el-input
+                v-model="form.formName"
+                :placeholder="'如 联系反馈'"
+              />
             </el-form-item>
             <el-form-item :label="'绑定目标'">
-              <el-select v-model="form.targetType" style="width: 100%">
-                <el-option :label="'无（仅定义）'" value="NONE" />
-                <el-option :label="'业务表'" value="BUSINESS_TABLE" />
-                <el-option :label="'提交表（FORM_SUBMISSION）'" value="FORM_SUBMISSION" />
+              <el-select
+                v-model="form.targetType"
+                style="width: 100%"
+              >
+                <el-option
+                  :label="'无（仅定义）'"
+                  value="NONE"
+                />
+                <el-option
+                  :label="'业务表'"
+                  value="BUSINESS_TABLE"
+                />
+                <el-option
+                  :label="'提交表（FORM_SUBMISSION）'"
+                  value="FORM_SUBMISSION"
+                />
               </el-select>
             </el-form-item>
             <el-form-item :label="'启用'">
               <el-switch v-model="form.enabled" />
             </el-form-item>
             <el-form-item :label="'备注'">
-              <el-input v-model="form.remark" type="textarea" :rows="2" :placeholder="'可选'" />
+              <el-input
+                v-model="form.remark"
+                type="textarea"
+                :rows="2"
+                :placeholder="'可选'"
+              />
             </el-form-item>
           </el-form>
 
           <div class="schema-section">
             <div class="schema-editor-head">
               <span class="schema-editor-tip">{{ '表单 Schema（version + fields[]）' }}</span>
-              <el-radio-group v-model="designMode" size="small">
-                <el-radio-button value="design">{{ '可视化设计' }}</el-radio-button>
-                <el-radio-button value="json">{{ 'JSON 源码' }}</el-radio-button>
+              <el-radio-group
+                v-model="designMode"
+                size="small"
+              >
+                <el-radio-button value="design">
+                  {{ '可视化设计' }}
+                </el-radio-button>
+                <el-radio-button value="json">
+                  {{ 'JSON 源码' }}
+                </el-radio-button>
               </el-radio-group>
             </div>
 
-            <FormDesigner v-if="designMode === 'design'" v-model="form.schemaJson" />
+            <FormDesigner
+              v-if="designMode === 'design'"
+              v-model="form.schemaJson"
+            />
 
             <template v-else>
-              <div class="schema-editor-head" style="margin-top: 8px">
+              <div
+                class="schema-editor-head"
+                style="margin-top: 8px"
+              >
                 <span class="schema-editor-tip">JSON Schema（version + fields[]）</span>
-                <el-button link type="primary" :icon="MagicStick" @click="formatSchema">{{ '格式化' }}</el-button>
+                <el-button
+                  link
+                  type="primary"
+                  :icon="MagicStick"
+                  @click="formatSchema"
+                >
+                  {{ '格式化' }}
+                </el-button>
               </div>
               <el-input
                 v-model="form.schemaJson"
@@ -113,11 +232,17 @@
                 :placeholder="schemaPlaceholder"
                 @input="onSchemaInput"
               />
-              <div v-if="schemaError" class="schema-error">
+              <div
+                v-if="schemaError"
+                class="schema-error"
+              >
                 <el-icon><WarningFilled /></el-icon>
                 <span>{{ schemaError }}</span>
               </div>
-              <div v-else class="schema-ok">
+              <div
+                v-else
+                class="schema-ok"
+              >
                 <el-icon><CircleCheckFilled /></el-icon>
                 <span>{{ 'Schema 可解析，右侧为实时预览' }}</span>
               </div>
@@ -127,59 +252,151 @@
 
         <!-- 右：实时预览 -->
         <el-col :span="11">
-          <div class="preview-title">{{ '实时预览（DynamicForm 渲染）' }}</div>
+          <div class="preview-title">
+            {{ '实时预览（DynamicForm 渲染）' }}
+          </div>
           <div class="preview-body">
             <DynamicForm
               v-if="previewSchema"
               ref="previewFormRef"
-              :schema="previewSchema"
               v-model="previewModel"
+              :schema="previewSchema"
             />
-            <el-empty v-else :description="'Schema 解析失败，无可预览内容'" :image-size="80" />
+            <el-empty
+              v-else
+              :description="'Schema 解析失败，无可预览内容'"
+              :image-size="80"
+            />
           </div>
         </el-col>
       </el-row>
 
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSave">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSave"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- E8 版本管理：发布快照 / 回滚历史 / 字段差异 -->
-    <el-dialog v-model="versionVisible" :title="'版本管理 - ' + (versionForm?.formName || '')" width="760px">
+    <el-dialog
+      v-model="versionVisible"
+      :title="'版本管理 - ' + (versionForm?.formName || '')"
+      width="760px"
+    >
       <div class="version-toolbar">
-        <el-button type="primary" :icon="Upload" :loading="publishing" @click="onPublishVersion">{{ '发布当前版本' }}</el-button>
+        <el-button
+          type="primary"
+          :icon="Upload"
+          :loading="publishing"
+          @click="onPublishVersion"
+        >
+          {{ '发布当前版本' }}
+        </el-button>
         <span class="hint-inline">发布后固化当前 Schema 快照，可随时回滚</span>
       </div>
-      <el-table :data="versions" v-loading="versionLoading" size="small" max-height="360">
-        <el-table-column prop="versionNo" :label="'版本号'" width="90" />
-        <el-table-column prop="formName" :label="'名称'" min-width="140" />
-        <el-table-column :label="'发布时间'" width="170">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column :label="'操作'" width="140" fixed="right">
+      <el-table
+        v-loading="versionLoading"
+        :data="versions"
+        size="small"
+        max-height="360"
+      >
+        <el-table-column
+          prop="versionNo"
+          :label="'版本号'"
+          width="90"
+        />
+        <el-table-column
+          prop="formName"
+          :label="'名称'"
+          min-width="140"
+        />
+        <el-table-column
+          :label="'发布时间'"
+          width="170"
+        >
           <template #default="{ row }">
-            <el-button text type="warning" @click="onRollbackVersion(row)">{{ '回滚到此版' }}</el-button>
+            {{ formatTime(row.createdAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="'操作'"
+          width="140"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              text
+              type="warning"
+              @click="onRollbackVersion(row)"
+            >
+              {{ '回滚到此版' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
-      <div class="diff-panel" v-if="versions.length >= 2">
+      <div
+        v-if="versions.length >= 2"
+        class="diff-panel"
+      >
         <div class="diff-select">
           <span>{{ '对比：' }}</span>
-          <el-select v-model="diffFrom" size="small" style="width: 110px">
-            <el-option v-for="v in versions" :key="v.versionNo" :label="'v' + v.versionNo" :value="v.versionNo" />
+          <el-select
+            v-model="diffFrom"
+            size="small"
+            style="width: 110px"
+          >
+            <el-option
+              v-for="v in versions"
+              :key="v.versionNo"
+              :label="'v' + v.versionNo"
+              :value="v.versionNo"
+            />
           </el-select>
           <span>{{ '→' }}</span>
-          <el-select v-model="diffTo" size="small" style="width: 110px">
-            <el-option v-for="v in versions" :key="v.versionNo" :label="'v' + v.versionNo" :value="v.versionNo" />
+          <el-select
+            v-model="diffTo"
+            size="small"
+            style="width: 110px"
+          >
+            <el-option
+              v-for="v in versions"
+              :key="v.versionNo"
+              :label="'v' + v.versionNo"
+              :value="v.versionNo"
+            />
           </el-select>
-          <el-button size="small" @click="onDiffVersion">{{ '查看差异' }}</el-button>
+          <el-button
+            size="small"
+            @click="onDiffVersion"
+          >
+            {{ '查看差异' }}
+          </el-button>
         </div>
-        <ul v-if="diffResult.length" class="diff-list">
-          <li v-for="(d, i) in diffResult" :key="i">{{ d }}</li>
+        <ul
+          v-if="diffResult.length"
+          class="diff-list"
+        >
+          <li
+            v-for="(d, i) in diffResult"
+            :key="i"
+          >
+            {{ d }}
+          </li>
         </ul>
-        <div v-else-if="diffLoaded" class="hint-inline">{{ '字段无变更' }}</div>
+        <div
+          v-else-if="diffLoaded"
+          class="hint-inline"
+        >
+          {{ '字段无变更' }}
+        </div>
       </div>
     </el-dialog>
   </div>

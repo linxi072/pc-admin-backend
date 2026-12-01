@@ -1,10 +1,18 @@
 <template>
   <div class="panel">
-    <h3 class="panel-title">{{ '通知与隐私偏好' }}</h3>
-    <p class="panel-desc">{{ '控制各类通知的接收方式，以及个人信息的可见范围。' }}</p>
+    <h3 class="panel-title">
+      {{ '通知与隐私偏好' }}
+    </h3>
+    <p class="panel-desc">
+      {{ '控制各类通知的接收方式，以及个人信息的可见范围。' }}
+    </p>
 
     <!-- 加载态 -->
-    <el-skeleton v-if="loading && !loaded" :rows="5" animated />
+    <el-skeleton
+      v-if="loading && !loaded"
+      :rows="5"
+      animated
+    />
 
     <!-- 错误态：仍展示开关默认值，允许重试，不阻断其他 Tab -->
     <el-alert
@@ -14,28 +22,46 @@
       show-icon
       class="load-error"
     >
-      <template #title>偏好设置加载失败：{{ error }}</template>
+      <template #title>
+        偏好设置加载失败：{{ error }}
+      </template>
       <template #default>
-        <el-button size="small" @click="load">{{ '重新加载' }}</el-button>
+        <el-button
+          size="small"
+          @click="load"
+        >
+          {{ '重新加载' }}
+        </el-button>
       </template>
     </el-alert>
 
     <template v-else>
       <div class="group">
-        <h4 class="group-title">{{ '通知方式' }}</h4>
-        <el-form label-width="140px" label-position="left">
+        <h4 class="group-title">
+          {{ '通知方式' }}
+        </h4>
+        <el-form
+          label-width="140px"
+          label-position="left"
+        >
           <el-form-item :label="'站内信通知'">
             <el-switch v-model="form.notifySiteMessage" />
             <span class="hint">{{ '系统消息、审批结果等重要通知' }}</span>
           </el-form-item>
           <el-form-item :label="'邮件通知'">
-            <el-switch v-model="form.notifyEmail" :disabled="!profile?.emailBound" />
+            <el-switch
+              v-model="form.notifyEmail"
+              :disabled="!profile?.emailBound"
+            />
             <span class="hint">
               {{ profile?.emailBound ? '发送至绑定邮箱' : '需先绑定邮箱' }}
             </span>
           </el-form-item>
           <el-form-item :label="'短信通知'">
-            <el-switch v-model="form.notifyMobile" :disabled="!profile?.mobileBound" />
+            <el-switch
+              v-model="form.notifyMobile"
+              :disabled="!profile?.mobileBound"
+            />
             <span class="hint">
               {{ profile?.mobileBound ? '发送至绑定手机号' : '需先绑定手机号' }}
             </span>
@@ -46,8 +72,13 @@
       <el-divider />
 
       <div class="group">
-        <h4 class="group-title">{{ '隐私设置' }}</h4>
-        <el-form label-width="140px" label-position="left">
+        <h4 class="group-title">
+          {{ '隐私设置' }}
+        </h4>
+        <el-form
+          label-width="140px"
+          label-position="left"
+        >
           <el-form-item :label="'展示我的登录记录'">
             <el-switch v-model="form.showLoginLog" />
             <span class="hint">{{ '关闭后仅自己可见完整登录历史' }}</span>
@@ -64,11 +95,24 @@
       </div>
 
       <div class="actions">
-        <el-button type="primary" :loading="saving" :disabled="!dirty" @click="onSave">
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="!dirty"
+          @click="onSave"
+        >
           保存设置
         </el-button>
-        <el-button :disabled="!dirty" @click="reset">{{ '还原' }}</el-button>
-        <span v-if="!dirty && loaded" class="saved-tip">{{ '已保存' }}</span>
+        <el-button
+          :disabled="!dirty"
+          @click="reset"
+        >
+          {{ '还原' }}
+        </el-button>
+        <span
+          v-if="!dirty && loaded"
+          class="saved-tip"
+        >{{ '已保存' }}</span>
       </div>
     </template>
   </div>

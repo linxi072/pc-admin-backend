@@ -1,6 +1,8 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '岗位管理' }}</h2>
+    <h2 class="page-title">
+      {{ '岗位管理' }}
+    </h2>
     <el-card class="page-card">
       <div class="toolbar">
         <div class="toolbar-filters">
@@ -17,39 +19,121 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.status" :placeholder="'状态'" clearable style="width: 140px">
-              <el-option :label="'启用'" value="ACTIVE" />
-              <el-option :label="'禁用'" value="DISABLED" />
+            <el-select
+              v-model="query.status"
+              :placeholder="'状态'"
+              clearable
+              style="width: 140px"
+            >
+              <el-option
+                :label="'启用'"
+                value="ACTIVE"
+              />
+              <el-option
+                :label="'禁用'"
+                value="DISABLED"
+              />
             </el-select>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新增岗位' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新增岗位' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 不设 height：随内容自适应，与其他列表页一致 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="id" label="ID" width="90" sortable="custom" />
-        <el-table-column prop="postCode" :label="'岗位编码'" width="160" sortable="custom" />
-        <el-table-column prop="postName" :label="'岗位名称'" min-width="160" />
-        <el-table-column prop="postSort" :label="'排序'" width="90" align="center" sortable="custom" />
-        <el-table-column :label="'状态'" width="90">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="90"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="postCode"
+          :label="'岗位编码'"
+          width="160"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="postName"
+          :label="'岗位名称'"
+          min-width="160"
+        />
+        <el-table-column
+          prop="postSort"
+          :label="'排序'"
+          width="90"
+          align="center"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'状态'"
+          width="90"
+        >
           <template #default="{ row }">
             <!-- 状态标签统一走 utils/status 映射 -->
-            <el-tag :type="statusTag(row.status).type" size="small">{{ statusTag(row.status).label }}</el-tag>
+            <el-tag
+              :type="statusTag(row.status).type"
+              size="small"
+            >
+              {{ statusTag(row.status).label }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="remark" :label="'备注'" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="createdAt" :label="'创建时间'" width="170" sortable="custom" />
-        <el-table-column :label="'操作'" width="160" fixed="right">
+        <el-table-column
+          prop="remark"
+          :label="'备注'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="createdAt"
+          :label="'创建时间'"
+          width="170"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'操作'"
+          width="160"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-popconfirm :title="'确认删除该岗位？关联用户将被清空岗位'" width="240" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该岗位？关联用户将被清空岗位'"
+              width="240"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -69,30 +153,76 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑岗位' : '新增岗位'" width="520px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="90px">
-        <el-form-item :label="'岗位编码'" prop="postCode">
-          <el-input v-model="form.postCode" :placeholder="'如 GM-001（字母/数字/下划线/连字符）'" />
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? '编辑岗位' : '新增岗位'"
+      width="520px"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'岗位编码'"
+          prop="postCode"
+        >
+          <el-input
+            v-model="form.postCode"
+            :placeholder="'如 GM-001（字母/数字/下划线/连字符）'"
+          />
         </el-form-item>
-        <el-form-item :label="'岗位名称'" prop="postName">
-          <el-input v-model="form.postName" :placeholder="'如 总经理'" />
+        <el-form-item
+          :label="'岗位名称'"
+          prop="postName"
+        >
+          <el-input
+            v-model="form.postName"
+            :placeholder="'如 总经理'"
+          />
         </el-form-item>
         <el-form-item :label="'排序'">
-          <el-input-number v-model="form.postSort" :min="0" />
+          <el-input-number
+            v-model="form.postSort"
+            :min="0"
+          />
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-select v-model="form.status" style="width: 100%">
-            <el-option :label="'启用'" value="ACTIVE" />
-            <el-option :label="'禁用'" value="DISABLED" />
+          <el-select
+            v-model="form.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ACTIVE"
+            />
+            <el-option
+              :label="'禁用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="form.remark" type="textarea" :rows="2" :placeholder="'选填'" />
+          <el-input
+            v-model="form.remark"
+            type="textarea"
+            :rows="2"
+            :placeholder="'选填'"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

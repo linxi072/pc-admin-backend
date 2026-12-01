@@ -1,22 +1,48 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '通知模板' }}</h2>
+    <h2 class="page-title">
+      {{ '通知模板' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
           <div class="filter-group">
             <span class="filter-label">{{ '渠道' }}</span>
-            <el-select v-model="query.channel" :placeholder="'全部'" clearable style="width: 140px">
-              <el-option v-for="c in channelOptions" :key="c.value" :label="c.label" :value="c.value" />
+            <el-select
+              v-model="query.channel"
+              :placeholder="'全部'"
+              clearable
+              style="width: 140px"
+            >
+              <el-option
+                v-for="c in channelOptions"
+                :key="c.value"
+                :label="c.label"
+                :value="c.value"
+              />
             </el-select>
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.enabled" :placeholder="'全部'" clearable style="width: 120px">
-              <el-option :label="'启用'" :value="true" />
-              <el-option :label="'停用'" :value="false" />
+            <el-select
+              v-model="query.enabled"
+              :placeholder="'全部'"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                :label="'启用'"
+                :value="true"
+              />
+              <el-option
+                :label="'停用'"
+                :value="false"
+              />
             </el-select>
           </div>
           <div class="filter-group">
@@ -32,30 +58,88 @@
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-            <el-button type="success" :icon="Plus" @click="openCreate">{{ '新建模板' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
+            <el-button
+              type="success"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新建模板' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 模板列表 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="templateCode" :label="'编码'" width="180" sortable="custom" show-overflow-tooltip />
-        <el-table-column prop="templateName" :label="'名称'" width="160" show-overflow-tooltip />
-        <el-table-column :label="'渠道'" width="120">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="templateCode"
+          :label="'编码'"
+          width="180"
+          sortable="custom"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="templateName"
+          :label="'名称'"
+          width="160"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'渠道'"
+          width="120"
+        >
           <template #default="{ row }">
-            <el-tag :type="channelTag(row.channel).type" size="small">{{ channelTag(row.channel).label }}</el-tag>
+            <el-tag
+              :type="channelTag(row.channel).type"
+              size="small"
+            >
+              {{ channelTag(row.channel).label }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="title" :label="'标题'" width="160" show-overflow-tooltip>
+        <el-table-column
+          prop="title"
+          :label="'标题'"
+          width="160"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span v-if="row.title">{{ row.title }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column prop="content" :label="`正文（含 ${'${var}'} 占位）`" min-width="240" show-overflow-tooltip />
-        <el-table-column :label="'启用'" width="90">
+        <el-table-column
+          prop="content"
+          :label="`正文（含 ${'${var}'} 占位）`"
+          min-width="240"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'启用'"
+          width="90"
+        >
           <template #default="{ row }">
             <el-switch
               v-model="row.enabled"
@@ -64,14 +148,48 @@
             />
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="260" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="260"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Promotion" @click="openSend(row)">{{ '发送' }}</el-button>
-            <el-button link type="primary" :icon="View" @click="openPreview(row)">{{ '预览' }}</el-button>
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-popconfirm :title="'确认删除该模板？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Promotion"
+              @click="openSend(row)"
+            >
+              {{ '发送' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="View"
+              @click="openPreview(row)"
+            >
+              {{ '预览' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该模板？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -102,26 +220,58 @@
       width="640px"
       @closed="resetForm"
     >
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="92px">
-        <el-form-item :label="'模板编码'" prop="templateCode">
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="92px"
+      >
+        <el-form-item
+          :label="'模板编码'"
+          prop="templateCode"
+        >
           <el-input
             v-model="form.templateCode"
             :placeholder="'如 ORDER_SHIPPED（全大写，租户内唯一）'"
             :disabled="editingId !== null"
           />
         </el-form-item>
-        <el-form-item :label="'模板名称'" prop="templateName">
-          <el-input v-model="form.templateName" :placeholder="'如 订单发货通知'" />
+        <el-form-item
+          :label="'模板名称'"
+          prop="templateName"
+        >
+          <el-input
+            v-model="form.templateName"
+            :placeholder="'如 订单发货通知'"
+          />
         </el-form-item>
-        <el-form-item :label="'渠道'" prop="channel">
-          <el-select v-model="form.channel" style="width: 100%" @change="onChannelChange">
-            <el-option v-for="c in channelOptions" :key="c.value" :label="c.label" :value="c.value" />
+        <el-form-item
+          :label="'渠道'"
+          prop="channel"
+        >
+          <el-select
+            v-model="form.channel"
+            style="width: 100%"
+            @change="onChannelChange"
+          >
+            <el-option
+              v-for="c in channelOptions"
+              :key="c.value"
+              :label="c.label"
+              :value="c.value"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'标题'">
-          <el-input v-model="form.title" :placeholder="'短信渠道忽略标题'" />
+          <el-input
+            v-model="form.title"
+            :placeholder="'短信渠道忽略标题'"
+          />
         </el-form-item>
-        <el-form-item :label="'正文'" prop="content">
+        <el-form-item
+          :label="'正文'"
+          prop="content"
+        >
           <el-input
             v-model="form.content"
             type="textarea"
@@ -130,43 +280,103 @@
           />
         </el-form-item>
         <el-form-item :label="'消息类型'">
-          <el-select v-model="form.msgType" style="width: 100%">
-            <el-option :label="'通知 NOTICE'" value="NOTICE" />
-            <el-option :label="'告警 ALERT'" value="ALERT" />
-            <el-option :label="'系统 SYSTEM'" value="SYSTEM" />
+          <el-select
+            v-model="form.msgType"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'通知 NOTICE'"
+              value="NOTICE"
+            />
+            <el-option
+              :label="'告警 ALERT'"
+              value="ALERT"
+            />
+            <el-option
+              :label="'系统 SYSTEM'"
+              value="SYSTEM"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'启用'">
           <el-switch v-model="form.enabled" />
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="form.remark" type="textarea" :rows="2" />
+          <el-input
+            v-model="form.remark"
+            type="textarea"
+            :rows="2"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 渲染预览弹窗 -->
-    <el-dialog v-model="previewVisible" :title="'渲染预览'" width="640px" @closed="closePreview">
+    <el-dialog
+      v-model="previewVisible"
+      :title="'渲染预览'"
+      width="640px"
+      @closed="closePreview"
+    >
       <template v-if="previewRow">
-        <el-descriptions :column="2" border size="small" style="margin-bottom: 12px">
-          <el-descriptions-item :label="'编码'">{{ previewRow.templateCode }}</el-descriptions-item>
-          <el-descriptions-item :label="'渠道'">{{ channelTag(previewRow.channel).label }}</el-descriptions-item>
+        <el-descriptions
+          :column="2"
+          border
+          size="small"
+          style="margin-bottom: 12px"
+        >
+          <el-descriptions-item :label="'编码'">
+            {{ previewRow.templateCode }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="'渠道'">
+            {{ channelTag(previewRow.channel).label }}
+          </el-descriptions-item>
         </el-descriptions>
 
-        <div v-if="previewVariables.length" class="preview-vars">
-          <div class="preview-vars-title">{{ '变量赋值' }}</div>
+        <div
+          v-if="previewVariables.length"
+          class="preview-vars"
+        >
+          <div class="preview-vars-title">
+            {{ '变量赋值' }}
+          </div>
           <el-form label-width="120px">
-            <el-form-item v-for="v in previewVariables" :key="v" :label="v">
-              <el-input v-model="previewVarValues[v]" :placeholder="`请填写 ${v} 的取值`" />
+            <el-form-item
+              v-for="v in previewVariables"
+              :key="v"
+              :label="v"
+            >
+              <el-input
+                v-model="previewVarValues[v]"
+                :placeholder="`请填写 ${v} 的取值`"
+              />
             </el-form-item>
           </el-form>
-          <el-button type="primary" :loading="previewing" @click="renderPreview">{{ '渲染预览' }}</el-button>
+          <el-button
+            type="primary"
+            :loading="previewing"
+            @click="renderPreview"
+          >
+            {{ '渲染预览' }}
+          </el-button>
         </div>
-        <el-empty v-else :description="'该模板未声明变量'" :image-size="60" />
+        <el-empty
+          v-else
+          :description="'该模板未声明变量'"
+          :image-size="60"
+        />
 
         <el-alert
           v-if="previewMissing.length"
@@ -176,27 +386,64 @@
           :title="`以下变量尚未赋值：${previewMissing.join('、')}`"
           style="margin: 12px 0"
         />
-        <div v-if="renderedText !== null" class="preview-result">
-          <div class="preview-result-title">{{ '渲染结果' }}</div>
+        <div
+          v-if="renderedText !== null"
+          class="preview-result"
+        >
+          <div class="preview-result-title">
+            {{ '渲染结果' }}
+          </div>
           <pre class="preview-result-body">{{ renderedText }}</pre>
         </div>
       </template>
     </el-dialog>
 
     <!-- 按模板发送弹窗（M11）：渠道/标题/正文取自模板，请求侧只填变量与接收人 -->
-    <el-dialog v-model="sendVisible" :title="'按模板发送'" width="600px" @closed="closeSend">
+    <el-dialog
+      v-model="sendVisible"
+      :title="'按模板发送'"
+      width="600px"
+      @closed="closeSend"
+    >
       <template v-if="sendRow">
-        <el-descriptions :column="2" border size="small" style="margin-bottom: 12px">
-          <el-descriptions-item :label="'编码'">{{ sendRow.templateCode }}</el-descriptions-item>
-          <el-descriptions-item :label="'渠道'">{{ channelTag(sendRow.channel).label }}</el-descriptions-item>
+        <el-descriptions
+          :column="2"
+          border
+          size="small"
+          style="margin-bottom: 12px"
+        >
+          <el-descriptions-item :label="'编码'">
+            {{ sendRow.templateCode }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="'渠道'">
+            {{ channelTag(sendRow.channel).label }}
+          </el-descriptions-item>
         </el-descriptions>
-        <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px" :title="sendRecipientHint" />
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 12px"
+          :title="sendRecipientHint"
+        />
 
-        <div v-if="sendVariables.length" class="preview-vars">
-          <div class="preview-vars-title">{{ '变量赋值' }}</div>
+        <div
+          v-if="sendVariables.length"
+          class="preview-vars"
+        >
+          <div class="preview-vars-title">
+            {{ '变量赋值' }}
+          </div>
           <el-form label-width="120px">
-            <el-form-item v-for="v in sendVariables" :key="v" :label="v">
-              <el-input v-model="sendVarValues[v]" :placeholder="`请填写 ${v} 的取值`" />
+            <el-form-item
+              v-for="v in sendVariables"
+              :key="v"
+              :label="v"
+            >
+              <el-input
+                v-model="sendVarValues[v]"
+                :placeholder="`请填写 ${v} 的取值`"
+              />
             </el-form-item>
           </el-form>
         </div>
@@ -214,20 +461,52 @@
               :placeholder="'多个用逗号分隔，如 1001,1002；WebSocket 留空为广播'"
             />
           </el-form-item>
-          <el-form-item v-if="sendNeedField('emails')" :label="'收件邮箱'" :required="sendNeedField('emails')">
-            <el-input v-model="sendForm.emails" type="textarea" :rows="2" :placeholder="'多个用逗号分隔'" />
+          <el-form-item
+            v-if="sendNeedField('emails')"
+            :label="'收件邮箱'"
+            :required="sendNeedField('emails')"
+          >
+            <el-input
+              v-model="sendForm.emails"
+              type="textarea"
+              :rows="2"
+              :placeholder="'多个用逗号分隔'"
+            />
           </el-form-item>
-          <el-form-item v-if="sendNeedField('mobiles')" :label="'接收手机号'" :required="sendNeedField('mobiles')">
-            <el-input v-model="sendForm.mobiles" type="textarea" :rows="2" :placeholder="'多个用逗号分隔'" />
+          <el-form-item
+            v-if="sendNeedField('mobiles')"
+            :label="'接收手机号'"
+            :required="sendNeedField('mobiles')"
+          >
+            <el-input
+              v-model="sendForm.mobiles"
+              type="textarea"
+              :rows="2"
+              :placeholder="'多个用逗号分隔'"
+            />
           </el-form-item>
-          <el-form-item v-if="channelUsesWebhookUrl(sendRow.channel)" :label="'机器人 Webhook 地址'">
-            <el-input v-model="sendForm.webhookUrl" :placeholder="'留空走配置默认地址'" />
+          <el-form-item
+            v-if="channelUsesWebhookUrl(sendRow.channel)"
+            :label="'机器人 Webhook 地址'"
+          >
+            <el-input
+              v-model="sendForm.webhookUrl"
+              :placeholder="'留空走配置默认地址'"
+            />
           </el-form-item>
         </el-form>
       </template>
       <template #footer>
-        <el-button @click="sendVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="sending" @click="onSend">{{ '发送' }}</el-button>
+        <el-button @click="sendVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="sending"
+          @click="onSend"
+        >
+          {{ '发送' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

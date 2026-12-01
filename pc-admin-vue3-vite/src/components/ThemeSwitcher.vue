@@ -1,6 +1,13 @@
 <template>
-  <el-dropdown trigger="click" @command="onChange">
-    <el-button text class="theme-btn" :icon="Brush">
+  <el-dropdown
+    trigger="click"
+    @command="onChange"
+  >
+    <el-button
+      text
+      class="theme-btn"
+      :icon="Brush"
+    >
       <span class="theme-label">{{ currentLabel }}</span>
     </el-button>
     <template #dropdown>
@@ -11,7 +18,10 @@
           :command="item.key"
           :class="{ 'is-active': item.key === current }"
         >
-          <span class="dot" :style="{ background: dotColor(item.key) }" />
+          <span
+            class="dot"
+            :style="{ background: dotColor(item.key) }"
+          />
           {{ item.label }}
         </el-dropdown-item>
       </el-dropdown-menu>

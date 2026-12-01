@@ -1,20 +1,20 @@
 <template>
-    <el-form
-      ref="formRef"
-      class="df-grid"
-      :model="model"
-      :rules="rules"
-      label-width="110px"
-      :disabled="disabled"
-      @submit.prevent
+  <el-form
+    ref="formRef"
+    class="df-grid"
+    :model="model"
+    :rules="rules"
+    label-width="110px"
+    :disabled="disabled"
+    @submit.prevent
+  >
+    <el-form-item
+      v-for="f in fields"
+      :key="f.key"
+      :label="f.label"
+      :prop="f.key"
+      :style="f.colSpan === 1 ? 'grid-column: span 1;' : 'grid-column: 1 / -1;'"
     >
-      <el-form-item
-        v-for="f in fields"
-        :key="f.key"
-        :label="f.label"
-        :prop="f.key"
-        :style="f.colSpan === 1 ? 'grid-column: span 1;' : 'grid-column: 1 / -1;'"
-      >
       <!-- 单行文本 -->
       <el-input
         v-if="f.type === 'INPUT'"
@@ -67,7 +67,9 @@
           v-for="o in f.options || []"
           :key="String(o.value)"
           :value="o.value"
-        >{{ o.label }}</el-radio>
+        >
+          {{ o.label }}
+        </el-radio>
       </el-radio-group>
       <!-- 开关 -->
       <el-switch

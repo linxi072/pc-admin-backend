@@ -1,8 +1,23 @@
 <template>
-  <el-tooltip :content="'通知中心'" placement="bottom">
-    <el-badge :value="total" :max="99" :hidden="total === 0" type="danger" class="icon-btn">
-      <el-button text class="bell" @click="open">
-        <el-icon size="18"><Bell /></el-icon>
+  <el-tooltip
+    :content="'通知中心'"
+    placement="bottom"
+  >
+    <el-badge
+      :value="total"
+      :max="99"
+      :hidden="total === 0"
+      type="danger"
+      class="icon-btn"
+    >
+      <el-button
+        text
+        class="bell"
+        @click="open"
+      >
+        <el-icon size="18">
+          <Bell />
+        </el-icon>
       </el-button>
     </el-badge>
   </el-tooltip>
@@ -30,13 +45,20 @@
     </template>
 
     <div class="bell-body">
-      <el-skeleton v-if="loading" :rows="6" animated />
+      <el-skeleton
+        v-if="loading"
+        :rows="6"
+        animated
+      />
       <el-empty
         v-else-if="items.length === 0"
         :description="'暂无未读通知'"
         :image-size="80"
       />
-      <ul v-else class="bell-list">
+      <ul
+        v-else
+        class="bell-list"
+      >
         <li
           v-for="it in items"
           :key="it.source + '-' + it.id"
@@ -60,15 +82,25 @@
               </el-tag>
               <span class="bell-item-text">{{ it.title }}</span>
             </div>
-            <div class="bell-item-summary">{{ it.summary }}</div>
-            <div class="bell-item-time">{{ formatTime(it.occurredAt) }}</div>
+            <div class="bell-item-summary">
+              {{ it.summary }}
+            </div>
+            <div class="bell-item-time">
+              {{ formatTime(it.occurredAt) }}
+            </div>
           </div>
         </li>
       </ul>
     </div>
 
     <template #footer>
-      <el-button text type="primary" @click="goAll">{{ '查看全部' }}</el-button>
+      <el-button
+        text
+        type="primary"
+        @click="goAll"
+      >
+        {{ '查看全部' }}
+      </el-button>
     </template>
   </el-drawer>
 </template>

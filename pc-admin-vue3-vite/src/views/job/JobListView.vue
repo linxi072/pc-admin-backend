@@ -1,6 +1,8 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '定时任务' }}</h2>
+    <h2 class="page-title">
+      {{ '定时任务' }}
+    </h2>
 
     <!-- 调度引擎不可用提示 -->
     <el-alert
@@ -13,7 +15,10 @@
     />
 
     <!-- 筛选工具栏：条件区（筛选控件分组）/ 操作区（查询动作与主操作分层） -->
-    <el-card class="toolbar" shadow="never">
+    <el-card
+      class="toolbar"
+      shadow="never"
+    >
       <div class="toolbar-filters">
         <div class="filter-group">
           <span class="filter-label">{{ '任务名称' }}</span>
@@ -27,119 +32,288 @@
         </div>
         <div class="filter-group">
           <span class="filter-label">{{ '状态' }}</span>
-          <el-select v-model="query.status" :placeholder="'全部状态'" clearable style="width: 170px" @change="onSearch">
-            <el-option :label="'运行中'" value="RUNNING" />
-            <el-option :label="'已暂停'" value="PAUSED" />
-            <el-option :label="'已完成'" value="COMPLETED" />
+          <el-select
+            v-model="query.status"
+            :placeholder="'全部状态'"
+            clearable
+            style="width: 170px"
+            @change="onSearch"
+          >
+            <el-option
+              :label="'运行中'"
+              value="RUNNING"
+            />
+            <el-option
+              :label="'已暂停'"
+              value="PAUSED"
+            />
+            <el-option
+              :label="'已完成'"
+              value="COMPLETED"
+            />
           </el-select>
         </div>
         <div class="filter-group">
           <span class="filter-label">{{ '触发类型' }}</span>
-          <el-select v-model="query.triggerType" :placeholder="'全部触发类型'" clearable style="width: 170px" @change="onSearch">
-            <el-option :label="'cron 表达式'" value="CRON" />
-            <el-option :label="'固定间隔'" value="SIMPLE" />
-            <el-option :label="'单次执行'" value="ONE_TIME" />
+          <el-select
+            v-model="query.triggerType"
+            :placeholder="'全部触发类型'"
+            clearable
+            style="width: 170px"
+            @change="onSearch"
+          >
+            <el-option
+              :label="'cron 表达式'"
+              value="CRON"
+            />
+            <el-option
+              :label="'固定间隔'"
+              value="SIMPLE"
+            />
+            <el-option
+              :label="'单次执行'"
+              value="ONE_TIME"
+            />
           </el-select>
         </div>
         <div class="filter-group">
           <span class="filter-label">{{ '处理器' }}</span>
-          <el-select v-model="query.taskKey" :placeholder="'全部处理器'" clearable style="width: 170px" @change="onSearch">
-            <el-option v-for="h in handlers" :key="h.key" :label="h.name" :value="h.key" />
+          <el-select
+            v-model="query.taskKey"
+            :placeholder="'全部处理器'"
+            clearable
+            style="width: 170px"
+            @change="onSearch"
+          >
+            <el-option
+              v-for="h in handlers"
+              :key="h.key"
+              :label="h.name"
+              :value="h.key"
+            />
           </el-select>
         </div>
       </div>
 
       <div class="toolbar-actions">
         <div class="action-buttons">
-          <el-button :loading="loading" @click="onSearch">{{ '查询' }}</el-button>
-          <el-button @click="reset">{{ '重置' }}</el-button>
-          <el-button :icon="Download" @click="onExportCsv">{{ '导出当前页 CSV' }}</el-button>
-          <el-switch v-model="autoRefresh" :active-text="'自动刷新'" inline-prompt />
+          <el-button
+            :loading="loading"
+            @click="onSearch"
+          >
+            {{ '查询' }}
+          </el-button>
+          <el-button @click="reset">
+            {{ '重置' }}
+          </el-button>
+          <el-button
+            :icon="Download"
+            @click="onExportCsv"
+          >
+            {{ '导出当前页 CSV' }}
+          </el-button>
+          <el-switch
+            v-model="autoRefresh"
+            :active-text="'自动刷新'"
+            inline-prompt
+          />
         </div>
         <div class="action-buttons">
-          <el-button type="primary" @click="openCreate">{{ '新建任务' }}</el-button>
+          <el-button
+            type="primary"
+            @click="openCreate"
+          >
+            {{ '新建任务' }}
+          </el-button>
         </div>
       </div>
     </el-card>
 
     <!-- 列表 -->
-    <el-card class="mt-12" shadow="never">
-      <el-skeleton v-if="loading && !rows.length" :rows="6" animated />
+    <el-card
+      class="mt-12"
+      shadow="never"
+    >
+      <el-skeleton
+        v-if="loading && !rows.length"
+        :rows="6"
+        animated
+      />
       <template v-else>
-        <el-table :data="rows" border stripe size="small" style="width: 100%">
-          <el-table-column prop="jobName" :label="'任务名称'" min-width="150" show-overflow-tooltip>
+        <el-table
+          :data="rows"
+          border
+          stripe
+          size="small"
+          style="width: 100%"
+        >
+          <el-table-column
+            prop="jobName"
+            :label="'任务名称'"
+            min-width="150"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
-              <div class="cell-name">{{ row.jobName }}</div>
-              <div class="cell-sub">{{ row.jobGroup }}</div>
+              <div class="cell-name">
+                {{ row.jobName }}
+              </div>
+              <div class="cell-sub">
+                {{ row.jobGroup }}
+              </div>
             </template>
           </el-table-column>
-          <el-table-column :label="'处理器'" min-width="130">
+          <el-table-column
+            :label="'处理器'"
+            min-width="130"
+          >
             <template #default="{ row }">
-              <el-tooltip :content="row.taskKey" placement="top">
+              <el-tooltip
+                :content="row.taskKey"
+                placement="top"
+              >
                 <span>{{ row.taskKeyName || row.taskKey }}</span>
               </el-tooltip>
             </template>
           </el-table-column>
-          <el-table-column :label="'触发规则'" min-width="180">
+          <el-table-column
+            :label="'触发规则'"
+            min-width="180"
+          >
             <template #default="{ row }">
-              <el-tag size="small" effect="plain" class="mr-6">{{ row.triggerTypeLabel || row.triggerType }}</el-tag>
+              <el-tag
+                size="small"
+                effect="plain"
+                class="mr-6"
+              >
+                {{ row.triggerTypeLabel || row.triggerType }}
+              </el-tag>
               <span class="rule-text">{{ ruleText(row) }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="'依赖编排'" min-width="200">
+          <el-table-column
+            :label="'依赖编排'"
+            min-width="200"
+          >
             <template #default="{ row }">
               <div class="dag-line">
                 <span class="dag-label">{{ '依赖' }}</span>
                 <template v-if="row.dependsOn && row.dependsOn.length">
-                  <el-tag v-for="d in row.dependsOn" :key="'up'+d" size="small" type="info" effect="plain" class="mr-4">{{ jobNameOf(d) }}</el-tag>
+                  <el-tag
+                    v-for="d in row.dependsOn"
+                    :key="'up'+d"
+                    size="small"
+                    type="info"
+                    effect="plain"
+                    class="mr-4"
+                  >
+                    {{ jobNameOf(d) }}
+                  </el-tag>
                 </template>
-                <span v-else class="cell-sub">{{ '无' }}</span>
+                <span
+                  v-else
+                  class="cell-sub"
+                >{{ '无' }}</span>
               </div>
               <div class="dag-line">
                 <span class="dag-label">{{ '下游' }}</span>
                 <template v-if="row.dependents && row.dependents.length">
-                  <el-tag v-for="d in row.dependents" :key="'down'+d" size="small" type="success" effect="plain" class="mr-4">{{ jobNameOf(d) }}</el-tag>
+                  <el-tag
+                    v-for="d in row.dependents"
+                    :key="'down'+d"
+                    size="small"
+                    type="success"
+                    effect="plain"
+                    class="mr-4"
+                  >
+                    {{ jobNameOf(d) }}
+                  </el-tag>
                 </template>
-                <span v-else class="cell-sub">{{ '无' }}</span>
+                <span
+                  v-else
+                  class="cell-sub"
+                >{{ '无' }}</span>
               </div>
             </template>
           </el-table-column>
-          <el-table-column :label="'参数'" min-width="120" show-overflow-tooltip>
+          <el-table-column
+            :label="'参数'"
+            min-width="120"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               <span class="mono">{{ row.jobParams || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="'状态'" width="100" align="center">
+          <el-table-column
+            :label="'状态'"
+            width="100"
+            align="center"
+          >
             <template #default="{ row }">
-              <el-tag :type="statusTagType(row.status)" size="small">{{ row.statusLabel || row.status }}</el-tag>
+              <el-tag
+                :type="statusTagType(row.status)"
+                size="small"
+              >
+                {{ row.statusLabel || row.status }}
+              </el-tag>
             </template>
           </el-table-column>
-          <el-table-column :label="'上次执行'" width="190">
+          <el-table-column
+            :label="'上次执行'"
+            width="190"
+          >
             <template #default="{ row }">
               <div>{{ fmtTime(row.lastFireTime) }}</div>
-              <div v-if="row.lastStatus" class="cell-sub">
-                <el-tag :type="row.lastStatus === 'SUCCESS' ? 'success' : 'danger'" size="small" effect="plain">
+              <div
+                v-if="row.lastStatus"
+                class="cell-sub"
+              >
+                <el-tag
+                  :type="row.lastStatus === 'SUCCESS' ? 'success' : 'danger'"
+                  size="small"
+                  effect="plain"
+                >
                   {{ row.lastStatus === 'SUCCESS' ? '成功' : '失败' }}
                 </el-tag>
-                <span v-if="row.lastDurationMs != null" class="ml-4">{{ row.lastDurationMs }}ms</span>
+                <span
+                  v-if="row.lastDurationMs != null"
+                  class="ml-4"
+                >{{ row.lastDurationMs }}ms</span>
               </div>
-              <div v-if="row.lastStatus !== 'SUCCESS' && row.lastError" class="cell-sub error-text" :title="row.lastError">
+              <div
+                v-if="row.lastStatus !== 'SUCCESS' && row.lastError"
+                class="cell-sub error-text"
+                :title="row.lastError"
+              >
                 {{ row.lastError }}
               </div>
             </template>
           </el-table-column>
-          <el-table-column :label="'下次执行'" width="150">
+          <el-table-column
+            :label="'下次执行'"
+            width="150"
+          >
             <template #default="{ row }">
               <span :class="{ 'text-strong': !!row.nextFireTime }">{{ fmtTime(row.nextFireTime) }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="'执行次数'" width="120" align="center">
+          <el-table-column
+            :label="'执行次数'"
+            width="120"
+            align="center"
+          >
             <template #default="{ row }">
               <div>{{ row.totalRuns ?? 0 }}</div>
-              <div class="cell-sub">成功 {{ row.successRuns ?? 0 }} / 失败 {{ row.failureRuns ?? 0 }}</div>
+              <div class="cell-sub">
+                成功 {{ row.successRuns ?? 0 }} / 失败 {{ row.failureRuns ?? 0 }}
+              </div>
             </template>
           </el-table-column>
-          <el-table-column :label="'操作'" width="260" fixed="right">
+          <el-table-column
+            :label="'操作'"
+            width="260"
+            fixed="right"
+          >
             <template #default="{ row }">
               <el-button
                 v-if="row.status !== 'RUNNING'"
@@ -147,33 +321,65 @@
                 type="success"
                 size="small"
                 @click="onStart(row)"
-              >{{ '启动' }}</el-button>
+              >
+                {{ '启动' }}
+              </el-button>
               <el-button
                 v-else
                 link
                 type="warning"
                 size="small"
                 @click="onPause(row)"
-              >{{ '暂停' }}</el-button>
-              <el-button link type="primary" size="small" @click="openEdit(row)">{{ '编辑' }}</el-button>
+              >
+                {{ '暂停' }}
+              </el-button>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="openEdit(row)"
+              >
+                {{ '编辑' }}
+              </el-button>
               <el-button
                 v-if="row.dependents && row.dependents.length"
                 link
                 type="warning"
                 size="small"
                 @click="onTriggerDownstream(row)"
-              >{{ '触发下游' }}</el-button>
-              <el-button link type="info" size="small" @click="openLogs(row)">{{ '日志' }}</el-button>
-              <el-popconfirm :title="'确认删除该任务？'" @confirm="onDelete(row)">
+              >
+                {{ '触发下游' }}
+              </el-button>
+              <el-button
+                link
+                type="info"
+                size="small"
+                @click="openLogs(row)"
+              >
+                {{ '日志' }}
+              </el-button>
+              <el-popconfirm
+                :title="'确认删除该任务？'"
+                @confirm="onDelete(row)"
+              >
                 <template #reference>
-                  <el-button link type="danger" size="small">{{ '删除' }}</el-button>
+                  <el-button
+                    link
+                    type="danger"
+                    size="small"
+                  >
+                    {{ '删除' }}
+                  </el-button>
                 </template>
               </el-popconfirm>
             </template>
           </el-table-column>
         </el-table>
 
-        <el-empty v-if="!rows.length && !loading" :description="'暂无定时任务'" />
+        <el-empty
+          v-if="!rows.length && !loading"
+          :description="'暂无定时任务'"
+        />
 
         <div class="pager">
           <el-pagination
@@ -190,17 +396,47 @@
     </el-card>
 
     <!-- 新建 / 编辑对话框 -->
-    <el-dialog v-model="dialog.visible" :title="dialog.mode === 'create' ? '新建定时任务' : '编辑定时任务'" width="620px">
-      <el-form :model="form" label-width="96px">
-        <el-form-item :label="'任务名称'" required>
-          <el-input v-model="form.jobName" maxlength="128" :placeholder="'例如：每日数据同步'" />
+    <el-dialog
+      v-model="dialog.visible"
+      :title="dialog.mode === 'create' ? '新建定时任务' : '编辑定时任务'"
+      width="620px"
+    >
+      <el-form
+        :model="form"
+        label-width="96px"
+      >
+        <el-form-item
+          :label="'任务名称'"
+          required
+        >
+          <el-input
+            v-model="form.jobName"
+            maxlength="128"
+            :placeholder="'例如：每日数据同步'"
+          />
         </el-form-item>
         <el-form-item :label="'任务分组'">
-          <el-input v-model="form.jobGroup" maxlength="64" :placeholder="'默认 DEFAULT'" />
+          <el-input
+            v-model="form.jobGroup"
+            maxlength="64"
+            :placeholder="'默认 DEFAULT'"
+          />
         </el-form-item>
-        <el-form-item :label="'处理器'" required>
-          <el-select v-model="form.taskKey" :placeholder="'请选择任务处理器'" style="width: 100%">
-            <el-option v-for="h in handlers" :key="h.key" :label="`${h.name}（${h.key}）`" :value="h.key" />
+        <el-form-item
+          :label="'处理器'"
+          required
+        >
+          <el-select
+            v-model="form.taskKey"
+            :placeholder="'请选择任务处理器'"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="h in handlers"
+              :key="h.key"
+              :label="`${h.name}（${h.key}）`"
+              :value="h.key"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'前置依赖'">
@@ -218,35 +454,85 @@
               :value="Number(j.id)"
             />
           </el-select>
-          <div class="hint">{{ '配置后本任务进入「等待依赖」状态，待上游任务成功执行后才被自动触发；可留空。' }}</div>
+          <div class="hint">
+            {{ '配置后本任务进入「等待依赖」状态，待上游任务成功执行后才被自动触发；可留空。' }}
+          </div>
         </el-form-item>
-        <el-form-item :label="'触发类型'" required>
+        <el-form-item
+          :label="'触发类型'"
+          required
+        >
           <el-radio-group v-model="form.triggerType">
-            <el-radio-button value="CRON">{{ 'cron 表达式' }}</el-radio-button>
-            <el-radio-button value="SIMPLE">{{ '固定间隔' }}</el-radio-button>
-            <el-radio-button value="ONE_TIME">{{ '单次执行' }}</el-radio-button>
+            <el-radio-button value="CRON">
+              {{ 'cron 表达式' }}
+            </el-radio-button>
+            <el-radio-button value="SIMPLE">
+              {{ '固定间隔' }}
+            </el-radio-button>
+            <el-radio-button value="ONE_TIME">
+              {{ '单次执行' }}
+            </el-radio-button>
           </el-radio-group>
         </el-form-item>
 
-        <el-form-item v-if="form.triggerType === 'CRON'" label="cron" required>
-          <el-input v-model="form.cronExpression" :placeholder="'例如：*/5 * * * *（分 时 日 月 周，支持 6 段秒精度）'" />
-          <div class="hint">{{ '支持 5 段（分钟精度）与 6 段（秒精度），例如「0 0 * * *」为每天 0 点。' }}</div>
+        <el-form-item
+          v-if="form.triggerType === 'CRON'"
+          label="cron"
+          required
+        >
+          <el-input
+            v-model="form.cronExpression"
+            :placeholder="'例如：*/5 * * * *（分 时 日 月 周，支持 6 段秒精度）'"
+          />
+          <div class="hint">
+            {{ '支持 5 段（分钟精度）与 6 段（秒精度），例如「0 0 * * *」为每天 0 点。' }}
+          </div>
         </el-form-item>
 
-        <el-form-item v-if="form.triggerType === 'SIMPLE'" :label="'执行间隔'" required>
+        <el-form-item
+          v-if="form.triggerType === 'SIMPLE'"
+          :label="'执行间隔'"
+          required
+        >
           <div class="interval-row">
-            <el-input-number v-model="form.intervalValue" :min="1" :max="100000" controls-position="right" />
-            <el-select v-model="form.intervalUnit" class="unit-select">
-              <el-option :label="'秒'" value="SECONDS" />
-              <el-option :label="'分钟'" value="MINUTES" />
-              <el-option :label="'小时'" value="HOURS" />
-              <el-option :label="'天'" value="DAYS" />
+            <el-input-number
+              v-model="form.intervalValue"
+              :min="1"
+              :max="100000"
+              controls-position="right"
+            />
+            <el-select
+              v-model="form.intervalUnit"
+              class="unit-select"
+            >
+              <el-option
+                :label="'秒'"
+                value="SECONDS"
+              />
+              <el-option
+                :label="'分钟'"
+                value="MINUTES"
+              />
+              <el-option
+                :label="'小时'"
+                value="HOURS"
+              />
+              <el-option
+                :label="'天'"
+                value="DAYS"
+              />
             </el-select>
           </div>
-          <div class="hint">最小间隔 {{ meta.smallestIntervalSeconds || 5 }} 秒。</div>
+          <div class="hint">
+            最小间隔 {{ meta.smallestIntervalSeconds || 5 }} 秒。
+          </div>
         </el-form-item>
 
-        <el-form-item v-if="form.triggerType === 'ONE_TIME'" :label="'执行时间'" required>
+        <el-form-item
+          v-if="form.triggerType === 'ONE_TIME'"
+          :label="'执行时间'"
+          required
+        >
           <el-date-picker
             v-model="form.oneTimeAt"
             type="datetime"
@@ -261,56 +547,124 @@
             v-model="form.jobParams"
             type="textarea"
             :rows="3"
-            placeholder='可选，JSON 字符串，例如 {"biz":"sync"}'
+            placeholder="可选，JSON 字符串，例如 {&quot;biz&quot;:&quot;sync&quot;}"
           />
-          <div class="hint">{{ '须为合法 JSON；将原样透传给处理器。' }}</div>
+          <div class="hint">
+            {{ '须为合法 JSON；将原样透传给处理器。' }}
+          </div>
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="form.remark" maxlength="255" :placeholder="'可选'" />
+          <el-input
+            v-model="form.remark"
+            maxlength="255"
+            :placeholder="'可选'"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialog.visible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="dialog.saving" @click="onSubmit">
+        <el-button @click="dialog.visible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="dialog.saving"
+          @click="onSubmit"
+        >
           {{ dialog.mode === 'create' ? '创建' : '保存' }}
         </el-button>
       </template>
     </el-dialog>
 
     <!-- 执行日志对话框 -->
-    <el-dialog v-model="logDialog.visible" :title="'执行日志' + ' · ' + logDialog.jobName" width="760px">
-      <el-skeleton v-if="logDialog.loading" :rows="5" animated />
+    <el-dialog
+      v-model="logDialog.visible"
+      :title="'执行日志' + ' · ' + logDialog.jobName"
+      width="760px"
+    >
+      <el-skeleton
+        v-if="logDialog.loading"
+        :rows="5"
+        animated
+      />
       <template v-else>
-        <el-empty v-if="!logDialog.rows.length" :description="'暂无执行记录'" :image-size="80" />
+        <el-empty
+          v-if="!logDialog.rows.length"
+          :description="'暂无执行记录'"
+          :image-size="80"
+        />
         <template v-else>
-          <el-card shadow="never" :header="'耗时趋势（近 30 次，按触发顺序）'" class="mb-12">
-            <BaseChart :option="logChartOption" height="200px" />
+          <el-card
+            shadow="never"
+            :header="'耗时趋势（近 30 次，按触发顺序）'"
+            class="mb-12"
+          >
+            <BaseChart
+              :option="logChartOption"
+              height="200px"
+            />
           </el-card>
-          <el-table :data="logDialog.rows" border size="small" max-height="320">
-            <el-table-column :label="'触发时间'" width="160">
-              <template #default="{ row }">{{ fmtTime(row.fireTime) }}</template>
-            </el-table-column>
-            <el-table-column :label="'结果'" width="90" align="center">
+          <el-table
+            :data="logDialog.rows"
+            border
+            size="small"
+            max-height="320"
+          >
+            <el-table-column
+              :label="'触发时间'"
+              width="160"
+            >
               <template #default="{ row }">
-                <el-tag :type="row.status === 'SUCCESS' ? 'success' : 'danger'" size="small">
+                {{ fmtTime(row.fireTime) }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              :label="'结果'"
+              width="90"
+              align="center"
+            >
+              <template #default="{ row }">
+                <el-tag
+                  :type="row.status === 'SUCCESS' ? 'success' : 'danger'"
+                  size="small"
+                >
                   {{ row.status === 'SUCCESS' ? '成功' : '失败' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'耗时'" width="90" align="right">
-              <template #default="{ row }">{{ row.durationMs != null ? row.durationMs + ' ms' : '—' }}</template>
+            <el-table-column
+              :label="'耗时'"
+              width="90"
+              align="right"
+            >
+              <template #default="{ row }">
+                {{ row.durationMs != null ? row.durationMs + ' ms' : '—' }}
+              </template>
             </el-table-column>
-            <el-table-column label="traceId" width="160" show-overflow-tooltip>
-              <template #default="{ row }"><span class="mono">{{ row.traceId || '—' }}</span></template>
+            <el-table-column
+              label="traceId"
+              width="160"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <span class="mono">{{ row.traceId || '—' }}</span>
+              </template>
             </el-table-column>
-            <el-table-column :label="'错误信息'" min-width="200" show-overflow-tooltip>
-              <template #default="{ row }"><span class="err-text">{{ row.errorMessage || '—' }}</span></template>
+            <el-table-column
+              :label="'错误信息'"
+              min-width="200"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <span class="err-text">{{ row.errorMessage || '—' }}</span>
+              </template>
             </el-table-column>
           </el-table>
         </template>
       </template>
       <template #footer>
-        <el-button @click="logDialog.visible = false">{{ '关闭' }}</el-button>
+        <el-button @click="logDialog.visible = false">
+          {{ '关闭' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

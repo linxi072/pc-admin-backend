@@ -1,18 +1,32 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '连接池监控' }}</h2>
+    <h2 class="page-title">
+      {{ '连接池监控' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="toolbar-filters">
           <span class="card-title">{{ 'HikariCP 连接池实时状态' }}</span>
           <div class="filter-group">
-            <el-checkbox v-model="autoRefresh">{{ '自动刷新(10s)' }}</el-checkbox>
+            <el-checkbox v-model="autoRefresh">
+              {{ '自动刷新(10s)' }}
+            </el-checkbox>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Refresh" :loading="loading" @click="load">{{ '刷新' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Refresh"
+              :loading="loading"
+              @click="load"
+            >
+              {{ '刷新' }}
+            </el-button>
           </div>
         </div>
       </div>
@@ -29,32 +43,57 @@
       <el-row :gutter="16">
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '活跃连接' }}</div>
-            <div class="metric-value">{{ fmtCount(pool.activeCount) }}</div>
-            <div class="metric-sub">{{ '正在执行 SQL 的连接' }}</div>
+            <div class="metric-label">
+              {{ '活跃连接' }}
+            </div>
+            <div class="metric-value">
+              {{ fmtCount(pool.activeCount) }}
+            </div>
+            <div class="metric-sub">
+              {{ '正在执行 SQL 的连接' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '空闲连接' }}</div>
-            <div class="metric-value">{{ fmtCount(pool.idleCount) }}</div>
-            <div class="metric-sub">{{ '池中待命连接' }}</div>
+            <div class="metric-label">
+              {{ '空闲连接' }}
+            </div>
+            <div class="metric-value">
+              {{ fmtCount(pool.idleCount) }}
+            </div>
+            <div class="metric-sub">
+              {{ '池中待命连接' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '连接总数' }}</div>
-            <div class="metric-value">{{ fmtCount(pool.totalCount) }}</div>
-            <div class="metric-sub">{{ '活跃 + 空闲' }}</div>
+            <div class="metric-label">
+              {{ '连接总数' }}
+            </div>
+            <div class="metric-value">
+              {{ fmtCount(pool.totalCount) }}
+            </div>
+            <div class="metric-sub">
+              {{ '活跃 + 空闲' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '等待线程' }}</div>
-            <div class="metric-value" :class="{ 'metric-danger': waiting > 0 }">
+            <div class="metric-label">
+              {{ '等待线程' }}
+            </div>
+            <div
+              class="metric-value"
+              :class="{ 'metric-danger': waiting > 0 }"
+            >
               {{ fmtCount(pool.threadsAwaiting) }}
             </div>
-            <div class="metric-sub">{{ '阻塞等待获取连接的线程' }}</div>
+            <div class="metric-sub">
+              {{ '阻塞等待获取连接的线程' }}
+            </div>
           </div>
         </el-col>
       </el-row>
@@ -62,35 +101,74 @@
       <el-row :gutter="16">
         <el-col :span="12">
           <div class="metric-card">
-            <div class="metric-label">{{ '连接池使用率' }}</div>
-            <div class="metric-value">{{ fmtPct(usagePct) }}</div>
+            <div class="metric-label">
+              {{ '连接池使用率' }}
+            </div>
+            <div class="metric-value">
+              {{ fmtPct(usagePct) }}
+            </div>
             <el-progress
               :percentage="pctNum(usagePct)"
               :stroke-width="10"
               :show-text="false"
               :color="usageColor"
             />
-            <div class="metric-sub">活跃 {{ fmtCount(pool.activeCount) }} / 最大 {{ pool.maximumPoolSize }}</div>
+            <div class="metric-sub">
+              活跃 {{ fmtCount(pool.activeCount) }} / 最大 {{ pool.maximumPoolSize }}
+            </div>
           </div>
         </el-col>
         <el-col :span="12">
           <div class="metric-card">
-            <div class="metric-label">{{ '健康提示' }}</div>
-            <div class="health-text" :class="healthClass">{{ healthText }}</div>
-            <div class="metric-sub">{{ '等待线程持续 > 0 说明池容量不足或存在慢 SQL' }}</div>
+            <div class="metric-label">
+              {{ '健康提示' }}
+            </div>
+            <div
+              class="health-text"
+              :class="healthClass"
+            >
+              {{ healthText }}
+            </div>
+            <div class="metric-sub">
+              {{ '等待线程持续 > 0 说明池容量不足或存在慢 SQL' }}
+            </div>
           </div>
         </el-col>
       </el-row>
 
-      <el-descriptions class="pool-desc" :column="3" border size="small">
-        <el-descriptions-item :label="'连接池名称'">{{ pool.poolName || '--' }}</el-descriptions-item>
-        <el-descriptions-item :label="'最大连接数'">{{ pool.maximumPoolSize ?? '--' }}</el-descriptions-item>
-        <el-descriptions-item :label="'最小空闲连接'">{{ pool.minimumIdle ?? '--' }}</el-descriptions-item>
-        <el-descriptions-item :label="'获取连接超时'">{{ fmtMs(pool.connectionTimeoutMillis) }}</el-descriptions-item>
-        <el-descriptions-item :label="'活性校验超时'">{{ fmtMs(pool.validationTimeoutMillis) }}</el-descriptions-item>
-        <el-descriptions-item :label="'空闲连接回收'">{{ fmtMs(pool.idleTimeoutMillis) }}</el-descriptions-item>
-        <el-descriptions-item :label="'连接最大存活'">{{ fmtMs(pool.maxLifetimeMillis) }}</el-descriptions-item>
-        <el-descriptions-item :label="'连接地址'" :span="2">{{ pool.jdbcUrl || '--' }}</el-descriptions-item>
+      <el-descriptions
+        class="pool-desc"
+        :column="3"
+        border
+        size="small"
+      >
+        <el-descriptions-item :label="'连接池名称'">
+          {{ pool.poolName || '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item :label="'最大连接数'">
+          {{ pool.maximumPoolSize ?? '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item :label="'最小空闲连接'">
+          {{ pool.minimumIdle ?? '--' }}
+        </el-descriptions-item>
+        <el-descriptions-item :label="'获取连接超时'">
+          {{ fmtMs(pool.connectionTimeoutMillis) }}
+        </el-descriptions-item>
+        <el-descriptions-item :label="'活性校验超时'">
+          {{ fmtMs(pool.validationTimeoutMillis) }}
+        </el-descriptions-item>
+        <el-descriptions-item :label="'空闲连接回收'">
+          {{ fmtMs(pool.idleTimeoutMillis) }}
+        </el-descriptions-item>
+        <el-descriptions-item :label="'连接最大存活'">
+          {{ fmtMs(pool.maxLifetimeMillis) }}
+        </el-descriptions-item>
+        <el-descriptions-item
+          :label="'连接地址'"
+          :span="2"
+        >
+          {{ pool.jdbcUrl || '--' }}
+        </el-descriptions-item>
       </el-descriptions>
     </el-card>
   </div>

@@ -2,7 +2,12 @@
   <div class="profile-page">
     <el-row :gutter="16">
       <!-- 左：资料卡 -->
-      <el-col :xs="24" :sm="24" :md="8" :lg="7">
+      <el-col
+        :xs="24"
+        :sm="24"
+        :md="8"
+        :lg="7"
+      >
         <ProfileCard
           :profile="profile"
           :loading="cardLoading"
@@ -13,8 +18,16 @@
       </el-col>
 
       <!-- 右：账号设置 Tabs -->
-      <el-col :xs="24" :sm="24" :md="16" :lg="17">
-        <el-card class="page-card" shadow="never">
+      <el-col
+        :xs="24"
+        :sm="24"
+        :md="16"
+        :lg="17"
+      >
+        <el-card
+          class="page-card"
+          shadow="never"
+        >
           <el-tabs v-model="activeTab">
             <el-tab-pane name="security">
               <template #label>

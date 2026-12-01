@@ -1,8 +1,13 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '看板模板管理' }}</h2>
+    <h2 class="page-title">
+      {{ '看板模板管理' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="filters">
           <el-input
@@ -12,7 +17,9 @@
             style="width: 180px"
             @keyup.enter="onSearch"
           >
-            <template #prefix><el-icon><Search /></el-icon></template>
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
           </el-input>
           <el-input
             v-model="query.templateName"
@@ -21,55 +28,165 @@
             style="width: 180px"
             @keyup.enter="onSearch"
           />
-          <el-select v-model="query.status" :placeholder="'状态'" clearable style="width: 130px">
-            <el-option :label="'草稿'" value="DRAFT" />
-            <el-option :label="'已发布'" value="PUBLISHED" />
-            <el-option :label="'已下线'" value="OFFLINE" />
+          <el-select
+            v-model="query.status"
+            :placeholder="'状态'"
+            clearable
+            style="width: 130px"
+          >
+            <el-option
+              :label="'草稿'"
+              value="DRAFT"
+            />
+            <el-option
+              :label="'已发布'"
+              value="PUBLISHED"
+            />
+            <el-option
+              :label="'已下线'"
+              value="OFFLINE"
+            />
           </el-select>
-          <el-button type="primary" :icon="Search" @click="onSearch">{{ '搜索' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Search"
+            @click="onSearch"
+          >
+            {{ '搜索' }}
+          </el-button>
         </div>
         <div class="actions">
-          <el-button type="primary" :icon="Plus" @click="openCreate">{{ '创建' }}</el-button>
-          <el-button :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Plus"
+            @click="openCreate"
+          >
+            {{ '创建' }}
+          </el-button>
+          <el-button
+            :icon="Refresh"
+            @click="load"
+          >
+            {{ '刷新' }}
+          </el-button>
         </div>
       </div>
 
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="id" label="ID" width="90" />
-        <el-table-column prop="templateCode" :label="'模板编码'" width="160" show-overflow-tooltip sortable="custom" />
-        <el-table-column prop="templateName" :label="'模板名称'" min-width="180" show-overflow-tooltip sortable="custom" />
-        <el-table-column prop="description" :label="'描述'" min-width="200" show-overflow-tooltip />
-        <el-table-column :label="'状态'" width="110" align="center">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="90"
+        />
+        <el-table-column
+          prop="templateCode"
+          :label="'模板编码'"
+          width="160"
+          show-overflow-tooltip
+          sortable="custom"
+        />
+        <el-table-column
+          prop="templateName"
+          :label="'模板名称'"
+          min-width="180"
+          show-overflow-tooltip
+          sortable="custom"
+        />
+        <el-table-column
+          prop="description"
+          :label="'描述'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'状态'"
+          width="110"
+          align="center"
+        >
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.status).type">{{ statusTag(row.status).label }}</el-tag>
+            <el-tag :type="statusTag(row.status).type">
+              {{ statusTag(row.status).label }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="viewCount" :label="'浏览量'" width="90" align="center" sortable="custom" />
-        <el-table-column prop="updatedAt" :label="'更新时间'" width="170" sortable="custom">
-          <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
-        </el-table-column>
-        <el-table-column :label="'操作'" width="330" align="center" fixed="right">
+        <el-table-column
+          prop="viewCount"
+          :label="'浏览量'"
+          width="90"
+          align="center"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="updatedAt"
+          :label="'更新时间'"
+          width="170"
+          sortable="custom"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="View" @click="openPreview(row)">{{ '预览' }}</el-button>
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
+            {{ formatTime(row.updatedAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="'操作'"
+          width="330"
+          align="center"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :icon="View"
+              @click="openPreview(row)"
+            >
+              {{ '预览' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
             <el-button
               v-if="row.status === 'DRAFT' || row.status === 'OFFLINE'"
               link
               type="success"
               @click="onPublish(row)"
-            >{{ '发布' }}</el-button>
-            <el-button v-if="row.status === 'PUBLISHED'" link type="warning" @click="onUnpublish(row)">
+            >
+              {{ '发布' }}
+            </el-button>
+            <el-button
+              v-if="row.status === 'PUBLISHED'"
+              link
+              type="warning"
+              @click="onUnpublish(row)"
+            >
               {{ '撤销发布' }}
             </el-button>
-            <el-button link type="danger" :icon="Delete" @click="onDelete(row)">{{ '删除' }}</el-button>
+            <el-button
+              link
+              type="danger"
+              :icon="Delete"
+              @click="onDelete(row)"
+            >
+              {{ '删除' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
 
       <el-pagination
-        class="pagination"
         v-model:current-page="query.page"
         v-model:page-size="query.size"
+        class="pagination"
         :total="total"
         :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next, jumper"
@@ -79,31 +196,85 @@
     </el-card>
 
     <!-- 编辑弹窗：基础信息 + 布局配置器（拖拽排序卡片 / JSON 双向编辑） -->
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="860px" destroy-on-close top="5vh">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="860px"
+      destroy-on-close
+      top="5vh"
+    >
       <el-tabs v-model="editorTab">
-        <el-tab-pane :label="'基础信息'" name="basic">
-          <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
-            <el-form-item :label="'模板编码'" prop="templateCode">
-              <el-input v-model="form.templateCode" :placeholder="'请输入模板编码'" maxlength="64" />
+        <el-tab-pane
+          :label="'基础信息'"
+          name="basic"
+        >
+          <el-form
+            ref="formRef"
+            :model="form"
+            :rules="rules"
+            label-width="100px"
+          >
+            <el-form-item
+              :label="'模板编码'"
+              prop="templateCode"
+            >
+              <el-input
+                v-model="form.templateCode"
+                :placeholder="'请输入模板编码'"
+                maxlength="64"
+              />
             </el-form-item>
-            <el-form-item :label="'模板名称'" prop="templateName">
-              <el-input v-model="form.templateName" :placeholder="'请输入模板名称'" maxlength="128" />
+            <el-form-item
+              :label="'模板名称'"
+              prop="templateName"
+            >
+              <el-input
+                v-model="form.templateName"
+                :placeholder="'请输入模板名称'"
+                maxlength="128"
+              />
             </el-form-item>
-            <el-form-item :label="'描述'" prop="description">
-              <el-input v-model="form.description" type="textarea" :rows="2" maxlength="512" show-word-limit />
+            <el-form-item
+              :label="'描述'"
+              prop="description"
+            >
+              <el-input
+                v-model="form.description"
+                type="textarea"
+                :rows="2"
+                maxlength="512"
+                show-word-limit
+              />
             </el-form-item>
-            <el-form-item :label="'状态'" prop="status">
+            <el-form-item
+              :label="'状态'"
+              prop="status"
+            >
               <el-radio-group v-model="form.status">
-                <el-radio value="DRAFT">{{ '草稿' }}</el-radio>
-                <el-radio value="PUBLISHED">{{ '已发布' }}</el-radio>
-                <el-radio value="OFFLINE">{{ '已下线' }}</el-radio>
+                <el-radio value="DRAFT">
+                  {{ '草稿' }}
+                </el-radio>
+                <el-radio value="PUBLISHED">
+                  {{ '已发布' }}
+                </el-radio>
+                <el-radio value="OFFLINE">
+                  {{ '已下线' }}
+                </el-radio>
               </el-radio-group>
             </el-form-item>
           </el-form>
         </el-tab-pane>
 
-        <el-tab-pane :label="'布局配置'" name="layout">
-          <el-alert :title="'拖拽卡片调整顺序；每张卡片可配置标题、组件标识与栅格跨度（1~24，24 为整行）；JSON 视图与卡片列表双向同步。'" type="info" :closable="false" class="layout-alert" />
+        <el-tab-pane
+          :label="'布局配置'"
+          name="layout"
+        >
+          <el-alert
+            :title="'拖拽卡片调整顺序；每张卡片可配置标题、组件标识与栅格跨度（1~24，24 为整行）；JSON 视图与卡片列表双向同步。'"
+            type="info"
+            :closable="false"
+            class="layout-alert"
+          />
           <div class="layout-designer">
             <!-- 卡片列表（HTML5 原生拖拽排序） -->
             <div class="card-pool">
@@ -118,25 +289,76 @@
                 @drop="onDrop(index)"
               >
                 <div class="layout-card-header">
-                  <el-icon class="drag-handle"><Rank /></el-icon>
-                  <el-input v-model="card.title" :placeholder="'卡片标题'" size="small" class="card-title-input" />
-                  <el-button link type="danger" size="small" :icon="Delete" @click="removeCard(index)" />
+                  <el-icon class="drag-handle">
+                    <Rank />
+                  </el-icon>
+                  <el-input
+                    v-model="card.title"
+                    :placeholder="'卡片标题'"
+                    size="small"
+                    class="card-title-input"
+                  />
+                  <el-button
+                    link
+                    type="danger"
+                    size="small"
+                    :icon="Delete"
+                    @click="removeCard(index)"
+                  />
                 </div>
                 <div class="layout-card-body">
-                  <el-input v-model="card.component" :placeholder="'组件标识（如 metric-card）'" size="small" style="flex: 1" />
-                  <el-select v-model="card.span" size="small" style="width: 110px">
-                    <el-option v-for="n in 24" :key="n" :label="`跨度 ${n}/24`" :value="n" />
+                  <el-input
+                    v-model="card.component"
+                    :placeholder="'组件标识（如 metric-card）'"
+                    size="small"
+                    style="flex: 1"
+                  />
+                  <el-select
+                    v-model="card.span"
+                    size="small"
+                    style="width: 110px"
+                  >
+                    <el-option
+                      v-for="n in 24"
+                      :key="n"
+                      :label="`跨度 ${n}/24`"
+                      :value="n"
+                    />
                   </el-select>
-                  <el-button link size="small" @click="moveCard(index, -1)" :disabled="index === 0">↑</el-button>
-                  <el-button link size="small" @click="moveCard(index, 1)" :disabled="index === layoutCards.length - 1">↓</el-button>
+                  <el-button
+                    link
+                    size="small"
+                    :disabled="index === 0"
+                    @click="moveCard(index, -1)"
+                  >
+                    ↑
+                  </el-button>
+                  <el-button
+                    link
+                    size="small"
+                    :disabled="index === layoutCards.length - 1"
+                    @click="moveCard(index, 1)"
+                  >
+                    ↓
+                  </el-button>
                 </div>
               </div>
-              <el-button type="primary" plain :icon="Plus" class="add-card-btn" @click="addCard">{{ '添加卡片' }}</el-button>
+              <el-button
+                type="primary"
+                plain
+                :icon="Plus"
+                class="add-card-btn"
+                @click="addCard"
+              >
+                {{ '添加卡片' }}
+              </el-button>
             </div>
 
             <!-- JSON 双向编辑 -->
             <div class="json-editor">
-              <div class="json-editor-header">{{ '布局 JSON（layout_json）' }}</div>
+              <div class="json-editor-header">
+                {{ '布局 JSON（layout_json）' }}
+              </div>
               <el-input
                 v-model="layoutJsonText"
                 type="textarea"
@@ -144,26 +366,56 @@
                 class="json-textarea"
                 @change="onJsonTextChange"
               />
-              <div v-if="jsonError" class="json-error">{{ jsonError }}</div>
+              <div
+                v-if="jsonError"
+                class="json-error"
+              >
+                {{ jsonError }}
+              </div>
             </div>
           </div>
         </el-tab-pane>
       </el-tabs>
 
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="onSubmit">{{ '确认' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          @click="onSubmit"
+        >
+          {{ '确认' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 预览抽屉：解析 layoutJson 渲染卡片网格 -->
-    <el-drawer v-model="previewVisible" :title="'预览'" size="55%">
+    <el-drawer
+      v-model="previewVisible"
+      :title="'预览'"
+      size="55%"
+    >
       <div v-loading="previewLoading">
         <template v-if="previewTemplate">
-          <el-descriptions :column="2" border size="small">
-            <el-descriptions-item :label="'模板编码'">{{ previewTemplate.templateCode }}</el-descriptions-item>
-            <el-descriptions-item :label="'模板名称'">{{ previewTemplate.templateName }}</el-descriptions-item>
-            <el-descriptions-item :label="'描述'" :span="2">{{ previewTemplate.description || '-' }}</el-descriptions-item>
+          <el-descriptions
+            :column="2"
+            border
+            size="small"
+          >
+            <el-descriptions-item :label="'模板编码'">
+              {{ previewTemplate.templateCode }}
+            </el-descriptions-item>
+            <el-descriptions-item :label="'模板名称'">
+              {{ previewTemplate.templateName }}
+            </el-descriptions-item>
+            <el-descriptions-item
+              :label="'描述'"
+              :span="2"
+            >
+              {{ previewTemplate.description || '-' }}
+            </el-descriptions-item>
           </el-descriptions>
           <div class="preview-grid">
             <div
@@ -172,10 +424,18 @@
               class="preview-card"
               :style="{ gridColumn: `span ${card.span || 24}` }"
             >
-              <div class="preview-card-title">{{ card.title || '（未命名卡片）' }}</div>
-              <div class="preview-card-body">{{ card.component || '（未配置组件）' }}</div>
+              <div class="preview-card-title">
+                {{ card.title || '（未命名卡片）' }}
+              </div>
+              <div class="preview-card-body">
+                {{ card.component || '（未配置组件）' }}
+              </div>
             </div>
-            <el-empty v-if="previewCards.length === 0" :description="'布局为空，请先配置卡片'" :image-size="70" />
+            <el-empty
+              v-if="previewCards.length === 0"
+              :description="'布局为空，请先配置卡片'"
+              :image-size="70"
+            />
           </div>
         </template>
       </div>

@@ -1,47 +1,129 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '角色管理' }}</h2>
+    <h2 class="page-title">
+      {{ '角色管理' }}
+    </h2>
     <el-card class="page-card">
       <div class="toolbar">
         <span class="spacer" />
-        <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新增角色' }}</el-button>
+        <el-button
+          type="primary"
+          :icon="Plus"
+          @click="openCreate"
+        >
+          {{ '新增角色' }}
+        </el-button>
       </div>
-      <el-table :data="rows" v-loading="loading" border stripe>
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="roleCode" :label="'角色编码'" width="140" />
-        <el-table-column prop="roleName" :label="'角色名称'" width="140" />
-        <el-table-column :label="'类型'" width="110">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+      >
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="70"
+        />
+        <el-table-column
+          prop="roleCode"
+          :label="'角色编码'"
+          width="140"
+        />
+        <el-table-column
+          prop="roleName"
+          :label="'角色名称'"
+          width="140"
+        />
+        <el-table-column
+          :label="'类型'"
+          width="110"
+        >
           <template #default="{ row }">
-            <el-tag size="small">{{ row.roleType === 'SYSTEM' ? '系统角色' : '业务角色' }}</el-tag>
+            <el-tag size="small">
+              {{ row.roleType === 'SYSTEM' ? '系统角色' : '业务角色' }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'状态'" width="90">
+        <el-table-column
+          :label="'状态'"
+          width="90"
+        >
           <template #default="{ row }">
             <!-- 状态标签统一走 utils/status 映射 -->
-            <el-tag :type="statusTag(row.status).type">{{ statusTag(row.status).label }}</el-tag>
+            <el-tag :type="statusTag(row.status).type">
+              {{ statusTag(row.status).label }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="sortNo" :label="'排序'" width="80" />
-        <el-table-column :label="'权限概览'" min-width="200">
+        <el-table-column
+          prop="sortNo"
+          :label="'排序'"
+          width="80"
+        />
+        <el-table-column
+          :label="'权限概览'"
+          min-width="200"
+        >
           <template #default="{ row }">
             <span>菜单 {{ row.menuIds?.length || 0 }} · 接口 {{ row.apiIds?.length || 0 }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'数据权限'" width="150">
+        <el-table-column
+          :label="'数据权限'"
+          width="150"
+        >
           <template #default="{ row }">
-            <el-tag v-if="scopeLabelOf(row.id)" size="small" type="warning">
+            <el-tag
+              v-if="scopeLabelOf(row.id)"
+              size="small"
+              type="warning"
+            >
               {{ scopeLabelOf(row.id) }}
             </el-tag>
-            <el-tag v-else size="small" type="info">{{ '未配置（全部数据）' }}</el-tag>
+            <el-tag
+              v-else
+              size="small"
+              type="info"
+            >
+              {{ '未配置（全部数据）' }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="240" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="240"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-button link type="warning" :icon="Lock" @click="openDataScope(row)">{{ '数据权限' }}</el-button>
-            <el-popconfirm :title="'确认删除该角色？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-button
+              link
+              type="warning"
+              :icon="Lock"
+              @click="openDataScope(row)"
+            >
+              {{ '数据权限' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该角色？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -49,38 +131,108 @@
       </el-table>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑角色' : '新增角色'" width="640px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="90px">
-        <el-form-item :label="'角色编码'" prop="roleCode">
-          <el-input v-model="form.roleCode" :disabled="isEdit" :placeholder="'如 OPERATOR'" />
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? '编辑角色' : '新增角色'"
+      width="640px"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'角色编码'"
+          prop="roleCode"
+        >
+          <el-input
+            v-model="form.roleCode"
+            :disabled="isEdit"
+            :placeholder="'如 OPERATOR'"
+          />
         </el-form-item>
-        <el-form-item :label="'角色名称'" prop="roleName">
+        <el-form-item
+          :label="'角色名称'"
+          prop="roleName"
+        >
           <el-input v-model="form.roleName" />
         </el-form-item>
         <el-form-item :label="'类型'">
-          <el-select v-model="form.roleType" style="width: 100%">
-            <el-option :label="'业务角色'" value="BUSINESS" />
-            <el-option :label="'系统角色'" value="SYSTEM" />
+          <el-select
+            v-model="form.roleType"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'业务角色'"
+              value="BUSINESS"
+            />
+            <el-option
+              :label="'系统角色'"
+              value="SYSTEM"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-select v-model="form.status" style="width: 100%">
-            <el-option :label="'启用'" value="ACTIVE" />
-            <el-option :label="'禁用'" value="DISABLED" />
+          <el-select
+            v-model="form.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ACTIVE"
+            />
+            <el-option
+              :label="'禁用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'排序'">
-          <el-input-number v-model="form.sortNo" :min="0" />
+          <el-input-number
+            v-model="form.sortNo"
+            :min="0"
+          />
         </el-form-item>
 
         <!-- 权限树：菜单与接口整合为单棵权限树，接口归入所属菜单之下。
              勾选菜单默认勾选其下接口权限；可单独取消某接口；保存时分别回填 menuIds / apiIds。 -->
         <el-form-item :label="'菜单与接口权限'">
-          <div class="perm-toolbar" style="margin-bottom: 8px; display: flex; gap: 4px">
-            <el-button size="small" text type="primary" @click="expandAll">{{ '展开全部' }}</el-button>
-            <el-button size="small" text type="primary" @click="collapseAll">{{ '折叠全部' }}</el-button>
-            <el-button size="small" text type="primary" @click="checkAll">{{ '全选' }}</el-button>
-            <el-button size="small" text @click="clearAll">{{ '清空' }}</el-button>
+          <div
+            class="perm-toolbar"
+            style="margin-bottom: 8px; display: flex; gap: 4px"
+          >
+            <el-button
+              size="small"
+              text
+              type="primary"
+              @click="expandAll"
+            >
+              {{ '展开全部' }}
+            </el-button>
+            <el-button
+              size="small"
+              text
+              type="primary"
+              @click="collapseAll"
+            >
+              {{ '折叠全部' }}
+            </el-button>
+            <el-button
+              size="small"
+              text
+              type="primary"
+              @click="checkAll"
+            >
+              {{ '全选' }}
+            </el-button>
+            <el-button
+              size="small"
+              text
+              @click="clearAll"
+            >
+              {{ '清空' }}
+            </el-button>
           </div>
           <div class="tree-panel">
             <el-tree
@@ -101,13 +253,25 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 数据权限：按资源配置可见范围。当前「用户数据」「部门数据」已接入过滤，其余资源预留。 -->
-    <el-dialog v-model="scopeVisible" :title="'数据权限'" width="560px">
+    <el-dialog
+      v-model="scopeVisible"
+      :title="'数据权限'"
+      width="560px"
+    >
       <el-alert
         type="info"
         :closable="false"
@@ -121,19 +285,37 @@
           <span>{{ scopeForm.roleName }}</span>
         </el-form-item>
         <el-form-item :label="'资源'">
-          <el-select v-model="scopeForm.resourceCode" style="width: 100%" @change="onResourceChange">
-            <el-option v-for="r in SUPPORTED_RESOURCES" :key="r.code" :label="r.label" :value="r.code" />
+          <el-select
+            v-model="scopeForm.resourceCode"
+            style="width: 100%"
+            @change="onResourceChange"
+          >
+            <el-option
+              v-for="r in SUPPORTED_RESOURCES"
+              :key="r.code"
+              :label="r.label"
+              :value="r.code"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'数据范围'">
           <el-radio-group v-model="scopeForm.scopeType">
-            <el-radio v-for="opt in SCOPE_OPTIONS" :key="opt.value" :value="opt.value">
+            <el-radio
+              v-for="opt in SCOPE_OPTIONS"
+              :key="opt.value"
+              :value="opt.value"
+            >
               {{ opt.label }}
             </el-radio>
           </el-radio-group>
-          <div class="scope-hint">{{ scopeHint }}</div>
+          <div class="scope-hint">
+            {{ scopeHint }}
+          </div>
         </el-form-item>
-        <el-form-item v-if="scopeForm.scopeType === 'CUSTOM'" :label="'可见部门'">
+        <el-form-item
+          v-if="scopeForm.scopeType === 'CUSTOM'"
+          :label="'可见部门'"
+        >
           <el-tree
             ref="orgTreeRef"
             :data="orgTreeData"
@@ -142,12 +324,25 @@
             show-checkbox
             class="scope-tree"
           />
-          <div v-if="!orgTreeData.length" class="scope-hint">{{ '尚未维护部门，无法配置自定义范围。' }}</div>
+          <div
+            v-if="!orgTreeData.length"
+            class="scope-hint"
+          >
+            {{ '尚未维护部门，无法配置自定义范围。' }}
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="scopeVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="scopeSaving" @click="onSaveScope">{{ '保存' }}</el-button>
+        <el-button @click="scopeVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="scopeSaving"
+          @click="onSaveScope"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

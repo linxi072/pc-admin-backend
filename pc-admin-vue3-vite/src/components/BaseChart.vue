@@ -1,5 +1,9 @@
 <template>
-  <div ref="el" class="base-chart" :style="{ height }"></div>
+  <div
+    ref="el"
+    class="base-chart"
+    :style="{ height }"
+  />
 </template>
 
 <script setup>

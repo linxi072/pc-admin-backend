@@ -1,8 +1,13 @@
 <template>
   <div>
-    <h2 class="page-title">{{ 'CMS 文章管理' }}</h2>
+    <h2 class="page-title">
+      {{ 'CMS 文章管理' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="filters">
           <el-input
@@ -12,79 +17,255 @@
             style="width: 200px"
             @keyup.enter="onSearch"
           >
-            <template #prefix><el-icon><Search /></el-icon></template>
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
           </el-input>
-          <el-select v-model="query.categoryId" :placeholder="'选择所属栏目'" clearable style="width: 160px">
-            <el-option v-for="item in categories" :key="item.id" :label="item.categoryName" :value="item.id" />
+          <el-select
+            v-model="query.categoryId"
+            :placeholder="'选择所属栏目'"
+            clearable
+            style="width: 160px"
+          >
+            <el-option
+              v-for="item in categories"
+              :key="item.id"
+              :label="item.categoryName"
+              :value="item.id"
+            />
           </el-select>
-          <el-select v-model="query.status" :placeholder="'全部状态'" clearable style="width: 140px">
-            <el-option :label="'草稿'" value="DRAFT" />
-            <el-option :label="'待发布'" value="SCHEDULED" />
-            <el-option :label="'已发布'" value="PUBLISHED" />
-            <el-option :label="'已下线'" value="OFFLINE" />
+          <el-select
+            v-model="query.status"
+            :placeholder="'全部状态'"
+            clearable
+            style="width: 140px"
+          >
+            <el-option
+              :label="'草稿'"
+              value="DRAFT"
+            />
+            <el-option
+              :label="'待发布'"
+              value="SCHEDULED"
+            />
+            <el-option
+              :label="'已发布'"
+              value="PUBLISHED"
+            />
+            <el-option
+              :label="'已下线'"
+              value="OFFLINE"
+            />
           </el-select>
-          <el-button type="primary" :icon="Search" @click="onSearch">{{ '搜索' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Search"
+            @click="onSearch"
+          >
+            {{ '搜索' }}
+          </el-button>
         </div>
         <div class="actions">
           <el-button
             type="warning"
             :disabled="selectedRows.length === 0"
             @click="openBatchMove"
-          >{{ selectedRows.length ? `批量移动 (${selectedRows.length})` : '批量移动' }}</el-button>
-          <el-button type="success" :disabled="rows.length === 0" @click="openBatchSort">{{ '批量排序' }}</el-button>
-          <el-button type="primary" :icon="Plus" @click="openCreate">{{ '创建' }}</el-button>
-          <el-button type="info" @click="openRecycle">{{ '回收站' }}</el-button>
-          <el-button :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
+          >
+            {{ selectedRows.length ? `批量移动 (${selectedRows.length})` : '批量移动' }}
+          </el-button>
+          <el-button
+            type="success"
+            :disabled="rows.length === 0"
+            @click="openBatchSort"
+          >
+            {{ '批量排序' }}
+          </el-button>
+          <el-button
+            type="primary"
+            :icon="Plus"
+            @click="openCreate"
+          >
+            {{ '创建' }}
+          </el-button>
+          <el-button
+            type="info"
+            @click="openRecycle"
+          >
+            {{ '回收站' }}
+          </el-button>
+          <el-button
+            :icon="Refresh"
+            @click="load"
+          >
+            {{ '刷新' }}
+          </el-button>
         </div>
       </div>
 
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange" @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="46" align="center" />
-        <el-table-column prop="id" label="ID" width="90" />
-        <el-table-column prop="sortNo" :label="'排序'" width="80" align="center" sortable="custom">
-          <template #default="{ row }">{{ row.sortNo ?? 0 }}</template>
-        </el-table-column>
-        <el-table-column prop="title" :label="'文章标题'" min-width="200" show-overflow-tooltip />
-        <el-table-column :label="'所属栏目'" width="130">
-          <template #default="{ row }">{{ categoryName(row.categoryId) }}</template>
-        </el-table-column>
-        <el-table-column prop="author" :label="'作者'" width="110" show-overflow-tooltip />
-        <el-table-column prop="viewCount" :label="'浏览量'" width="90" align="center" sortable="custom" />
-        <el-table-column :label="'状态'" width="100" align="center">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column
+          type="selection"
+          width="46"
+          align="center"
+        />
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="90"
+        />
+        <el-table-column
+          prop="sortNo"
+          :label="'排序'"
+          width="80"
+          align="center"
+          sortable="custom"
+        >
           <template #default="{ row }">
-            <el-tag :type="articleStatusTag(row.status).type">{{ articleStatusTag(row.status).label }}</el-tag>
+            {{ row.sortNo ?? 0 }}
           </template>
         </el-table-column>
-        <el-table-column prop="publishedAt" :label="'发布时间'" width="170" sortable="custom">
-          <template #default="{ row }">{{ formatTime(row.publishedAt) }}</template>
-        </el-table-column>
-        <el-table-column :label="'定时发布'" width="170">
-          <template #default="{ row }">{{ formatTime(row.scheduledPublishAt) }}</template>
-        </el-table-column>
-        <el-table-column prop="updatedAt" :label="'更新时间'" width="170" sortable="custom">
-          <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
-        </el-table-column>
-        <el-table-column :label="'操作'" width="390" align="center" fixed="right">
+        <el-table-column
+          prop="title"
+          :label="'文章标题'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'所属栏目'"
+          width="130"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="View" @click="openDetail(row)">{{ '详情' }}</el-button>
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-button v-if="row.status === 'DRAFT' || row.status === 'OFFLINE'" link type="success" @click="onPublish(row)">
+            {{ categoryName(row.categoryId) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="author"
+          :label="'作者'"
+          width="110"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="viewCount"
+          :label="'浏览量'"
+          width="90"
+          align="center"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'状态'"
+          width="100"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tag :type="articleStatusTag(row.status).type">
+              {{ articleStatusTag(row.status).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="publishedAt"
+          :label="'发布时间'"
+          width="170"
+          sortable="custom"
+        >
+          <template #default="{ row }">
+            {{ formatTime(row.publishedAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="'定时发布'"
+          width="170"
+        >
+          <template #default="{ row }">
+            {{ formatTime(row.scheduledPublishAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="updatedAt"
+          :label="'更新时间'"
+          width="170"
+          sortable="custom"
+        >
+          <template #default="{ row }">
+            {{ formatTime(row.updatedAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="'操作'"
+          width="390"
+          align="center"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :icon="View"
+              @click="openDetail(row)"
+            >
+              {{ '详情' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-button
+              v-if="row.status === 'DRAFT' || row.status === 'OFFLINE'"
+              link
+              type="success"
+              @click="onPublish(row)"
+            >
               {{ '发布' }}
             </el-button>
-            <el-button v-if="row.status === 'PUBLISHED'" link type="warning" @click="onOffline(row)">
+            <el-button
+              v-if="row.status === 'PUBLISHED'"
+              link
+              type="warning"
+              @click="onOffline(row)"
+            >
               {{ '下线' }}
             </el-button>
-            <el-button link type="info" @click="openVersions(row)">{{ '版本' }}</el-button>
-            <el-button link type="info" @click="createPreviewToken(row)">{{ '预览' }}</el-button>
-            <el-button link type="danger" :icon="Delete" @click="onDelete(row)">{{ '删除' }}</el-button>
+            <el-button
+              link
+              type="info"
+              @click="openVersions(row)"
+            >
+              {{ '版本' }}
+            </el-button>
+            <el-button
+              link
+              type="info"
+              @click="createPreviewToken(row)"
+            >
+              {{ '预览' }}
+            </el-button>
+            <el-button
+              link
+              type="danger"
+              :icon="Delete"
+              @click="onDelete(row)"
+            >
+              {{ '删除' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
 
       <el-pagination
-        class="pagination"
         v-model:current-page="query.page"
         v-model:page-size="query.size"
+        class="pagination"
         :total="total"
         :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next, jumper"
@@ -94,29 +275,92 @@
     </el-card>
 
     <!-- 编辑弹窗 -->
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="720px" destroy-on-close top="6vh">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="90px">
-        <el-form-item :label="'文章标题'" prop="title">
-          <el-input v-model="form.title" :placeholder="'请输入文章标题'" maxlength="200" show-word-limit />
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="720px"
+      destroy-on-close
+      top="6vh"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'文章标题'"
+          prop="title"
+        >
+          <el-input
+            v-model="form.title"
+            :placeholder="'请输入文章标题'"
+            maxlength="200"
+            show-word-limit
+          />
         </el-form-item>
-        <el-form-item :label="'所属栏目'" prop="categoryId">
-          <el-select v-model="form.categoryId" :placeholder="'选择所属栏目'" style="width: 100%">
-            <el-option v-for="item in categories" :key="item.id" :label="item.categoryName" :value="item.id" />
+        <el-form-item
+          :label="'所属栏目'"
+          prop="categoryId"
+        >
+          <el-select
+            v-model="form.categoryId"
+            :placeholder="'选择所属栏目'"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="item in categories"
+              :key="item.id"
+              :label="item.categoryName"
+              :value="item.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item :label="'作者'" prop="author">
-          <el-input v-model="form.author" :placeholder="'请输入作者'" />
+        <el-form-item
+          :label="'作者'"
+          prop="author"
+        >
+          <el-input
+            v-model="form.author"
+            :placeholder="'请输入作者'"
+          />
         </el-form-item>
-        <el-form-item :label="'封面图'" prop="coverUrl">
-          <el-input v-model="form.coverUrl" :placeholder="'请输入封面图 URL（可选）'" />
+        <el-form-item
+          :label="'封面图'"
+          prop="coverUrl"
+        >
+          <el-input
+            v-model="form.coverUrl"
+            :placeholder="'请输入封面图 URL（可选）'"
+          />
         </el-form-item>
-        <el-form-item :label="'摘要'" prop="summary">
-          <el-input v-model="form.summary" type="textarea" :rows="2" maxlength="500" show-word-limit :placeholder="'请输入文章摘要（可选）'" />
+        <el-form-item
+          :label="'摘要'"
+          prop="summary"
+        >
+          <el-input
+            v-model="form.summary"
+            type="textarea"
+            :rows="2"
+            maxlength="500"
+            show-word-limit
+            :placeholder="'请输入文章摘要（可选）'"
+          />
         </el-form-item>
-        <el-form-item :label="'排序'" prop="sortNo">
-          <el-input-number v-model="form.sortNo" :min="0" :max="9999" />
+        <el-form-item
+          :label="'排序'"
+          prop="sortNo"
+        >
+          <el-input-number
+            v-model="form.sortNo"
+            :min="0"
+            :max="9999"
+          />
         </el-form-item>
-        <el-form-item :label="'定时发布'" prop="scheduledPublishAt">
+        <el-form-item
+          :label="'定时发布'"
+          prop="scheduledPublishAt"
+        >
           <el-date-picker
             v-model="form.scheduledPublishAt"
             type="datetime"
@@ -126,20 +370,42 @@
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item :label="'正文内容'" prop="content">
-          <el-input v-model="form.content" type="textarea" :rows="12" :placeholder="'请输入文章正文'" />
+        <el-form-item
+          :label="'正文内容'"
+          prop="content"
+        >
+          <el-input
+            v-model="form.content"
+            type="textarea"
+            :rows="12"
+            :placeholder="'请输入文章正文'"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="onSubmit">{{ '确认' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          @click="onSubmit"
+        >
+          {{ '确认' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 详情抽屉 -->
-    <el-drawer v-model="detailVisible" :title="detailData.title" size="50%">
+    <el-drawer
+      v-model="detailVisible"
+      :title="detailData.title"
+      size="50%"
+    >
       <div class="detail-meta">
-        <el-tag :type="articleStatusTag(detailData.status).type">{{ articleStatusTag(detailData.status).label }}</el-tag>
+        <el-tag :type="articleStatusTag(detailData.status).type">
+          {{ articleStatusTag(detailData.status).label }}
+        </el-tag>
         <span class="meta-item">{{ '所属栏目' }}：{{ categoryName(detailData.categoryId) }}</span>
         <span class="meta-item">{{ '作者' }}：{{ detailData.author || '-' }}</span>
         <span class="meta-item">{{ '浏览量' }}：{{ detailData.viewCount ?? 0 }}</span>
@@ -147,12 +413,24 @@
         <span class="meta-item">{{ '定时发布' }}：{{ formatTime(detailData.scheduledPublishAt) }}</span>
       </div>
       <el-divider />
-      <p v-if="detailData.summary" class="detail-summary">{{ detailData.summary }}</p>
-      <div class="detail-content">{{ detailData.content }}</div>
+      <p
+        v-if="detailData.summary"
+        class="detail-summary"
+      >
+        {{ detailData.summary }}
+      </p>
+      <div class="detail-content">
+        {{ detailData.content }}
+      </div>
     </el-drawer>
 
     <!-- 批量移动对话框 -->
-    <el-dialog v-model="batchMoveVisible" title="批量移动文章" width="460px" destroy-on-close>
+    <el-dialog
+      v-model="batchMoveVisible"
+      title="批量移动文章"
+      width="460px"
+      destroy-on-close
+    >
       <el-alert
         :closable="false"
         type="info"
@@ -160,40 +438,101 @@
       />
       <div class="batch-move-field">
         <span class="batch-move-label">{{ '目标栏目' }}</span>
-        <el-select v-model="batchTargetCategoryId" placeholder="请选择目标栏目" style="width: 100%">
-          <el-option v-for="item in categories" :key="item.id" :label="item.categoryName" :value="item.id" />
+        <el-select
+          v-model="batchTargetCategoryId"
+          placeholder="请选择目标栏目"
+          style="width: 100%"
+        >
+          <el-option
+            v-for="item in categories"
+            :key="item.id"
+            :label="item.categoryName"
+            :value="item.id"
+          />
         </el-select>
       </div>
       <template #footer>
-        <el-button @click="batchMoveVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="batchMoveSubmitting" @click="onBatchMove">{{ '确认移动' }}</el-button>
+        <el-button @click="batchMoveVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="batchMoveSubmitting"
+          @click="onBatchMove"
+        >
+          {{ '确认移动' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 批量排序对话框（C10） -->
-    <el-dialog v-model="batchSortVisible" title="批量排序" width="640px" destroy-on-close top="8vh">
+    <el-dialog
+      v-model="batchSortVisible"
+      title="批量排序"
+      width="640px"
+      destroy-on-close
+      top="8vh"
+    >
       <el-alert
         :closable="false"
         type="info"
         title="排序号越小越靠前；调整后可在列表按「排序」列查看效果。仅调整当前页文章。"
       />
-      <el-table :data="batchSortItems" border stripe max-height="420" style="margin-top: 12px">
-        <el-table-column prop="id" label="ID" width="90" align="center" />
-        <el-table-column prop="title" :label="'文章标题'" min-width="200" show-overflow-tooltip />
-        <el-table-column :label="'排序号'" width="160" align="center">
+      <el-table
+        :data="batchSortItems"
+        border
+        stripe
+        max-height="420"
+        style="margin-top: 12px"
+      >
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="90"
+          align="center"
+        />
+        <el-table-column
+          prop="title"
+          :label="'文章标题'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'排序号'"
+          width="160"
+          align="center"
+        >
           <template #default="{ row }">
-            <el-input-number v-model="row.sortNo" :min="0" :max="9999" size="small" controls-position="right" />
+            <el-input-number
+              v-model="row.sortNo"
+              :min="0"
+              :max="9999"
+              size="small"
+              controls-position="right"
+            />
           </template>
         </el-table-column>
       </el-table>
       <template #footer>
-        <el-button @click="batchSortVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="batchSortSubmitting" @click="onBatchSort">{{ '保存排序' }}</el-button>
+        <el-button @click="batchSortVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="batchSortSubmitting"
+          @click="onBatchSort"
+        >
+          {{ '保存排序' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 版本历史抽屉（C4） -->
-    <el-drawer v-model="versionVisible" :title="`版本历史 - ${versionArticleTitle}`" size="55%">
+    <el-drawer
+      v-model="versionVisible"
+      :title="`版本历史 - ${versionArticleTitle}`"
+      size="55%"
+    >
       <div v-loading="versionLoading">
         <el-alert
           v-if="!versionLoading && !versionRows.length"
@@ -208,11 +547,19 @@
             :timestamp="formatTime(item.createdAt)"
             placement="top"
           >
-            <el-card shadow="never" class="version-card">
+            <el-card
+              shadow="never"
+              class="version-card"
+            >
               <div class="version-head">
                 <strong>v{{ item.versionNo }}</strong>
                 <span class="version-remark">{{ item.remark || '-' }}</span>
-                <el-tag :type="articleStatusTag(item.status).type" size="small">{{ articleStatusTag(item.status).label }}</el-tag>
+                <el-tag
+                  :type="articleStatusTag(item.status).type"
+                  size="small"
+                >
+                  {{ articleStatusTag(item.status).label }}
+                </el-tag>
               </div>
               <div class="version-body">
                 <span>{{ '作者' }}：{{ item.author || '-' }}</span>
@@ -224,7 +571,9 @@
                 size="small"
                 :loading="rollingBackNo === item.versionNo"
                 @click="onRollback(item)"
-              >{{ '回滚到此版本' }}</el-button>
+              >
+                {{ '回滚到此版本' }}
+              </el-button>
             </el-card>
           </el-timeline-item>
         </el-timeline>
@@ -232,24 +581,57 @@
     </el-drawer>
 
     <!-- 预览令牌弹窗（C6） -->
-    <el-dialog v-model="previewVisible" title="草稿预览令牌" width="520px" destroy-on-close>
-      <el-alert :closable="false" type="info" title="令牌有时效限制，过期后链接将失效；请勿对外公开分享。" />
+    <el-dialog
+      v-model="previewVisible"
+      title="草稿预览令牌"
+      width="520px"
+      destroy-on-close
+    >
+      <el-alert
+        :closable="false"
+        type="info"
+        title="令牌有时效限制，过期后链接将失效；请勿对外公开分享。"
+      />
       <div class="preview-token-box">
-        <el-input v-model="previewUrl" readonly>
+        <el-input
+          v-model="previewUrl"
+          readonly
+        >
           <template #append>
-            <el-button :icon="DocumentCopy" @click="onCopyPreviewUrl">{{ '复制' }}</el-button>
+            <el-button
+              :icon="DocumentCopy"
+              @click="onCopyPreviewUrl"
+            >
+              {{ '复制' }}
+            </el-button>
           </template>
         </el-input>
       </div>
-      <div class="preview-expiry">{{ '有效期至' }}：{{ formatTime(previewExpiresAt) }}</div>
+      <div class="preview-expiry">
+        {{ '有效期至' }}：{{ formatTime(previewExpiresAt) }}
+      </div>
       <template #footer>
-        <el-button @click="previewVisible = false">{{ '关闭' }}</el-button>
-        <el-button type="primary" :loading="previewSubmitting" @click="refreshPreviewToken">{{ '重新生成' }}</el-button>
+        <el-button @click="previewVisible = false">
+          {{ '关闭' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="previewSubmitting"
+          @click="refreshPreviewToken"
+        >
+          {{ '重新生成' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 文章回收站（C9） -->
-    <el-dialog v-model="recycleVisible" title="文章回收站" width="1000px" destroy-on-close top="5vh">
+    <el-dialog
+      v-model="recycleVisible"
+      title="文章回收站"
+      width="1000px"
+      destroy-on-close
+      top="5vh"
+    >
       <el-alert
         :closable="false"
         type="info"
@@ -265,9 +647,17 @@
             style="width: 220px"
             @keyup.enter="onRecycleSearch"
           >
-            <template #prefix><el-icon><Search /></el-icon></template>
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
           </el-input>
-          <el-button type="primary" :icon="Search" @click="onRecycleSearch">{{ '搜索' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Search"
+            @click="onRecycleSearch"
+          >
+            {{ '搜索' }}
+          </el-button>
         </div>
         <div class="actions">
           <el-button
@@ -275,46 +665,96 @@
             :disabled="recycleSelected.length === 0"
             :loading="recycleBatchRestoring"
             @click="openBatchRestore"
-          >{{ recycleSelected.length ? `批量恢复 (${recycleSelected.length})` : '批量恢复' }}</el-button>
+          >
+            {{ recycleSelected.length ? `批量恢复 (${recycleSelected.length})` : '批量恢复' }}
+          </el-button>
         </div>
       </div>
 
       <el-table
-        :data="recycleRows"
         v-loading="recycleLoading"
+        :data="recycleRows"
         border
         stripe
         max-height="440"
         @selection-change="onRecycleSelectionChange"
       >
-        <el-table-column type="selection" width="46" align="center" />
-        <el-table-column prop="id" label="ID" width="90" />
-        <el-table-column prop="title" :label="'文章标题'" min-width="180" show-overflow-tooltip />
-        <el-table-column :label="'所属栏目'" width="120">
-          <template #default="{ row }">{{ categoryName(row.categoryId) }}</template>
-        </el-table-column>
-        <el-table-column :label="'状态'" width="90" align="center">
+        <el-table-column
+          type="selection"
+          width="46"
+          align="center"
+        />
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="90"
+        />
+        <el-table-column
+          prop="title"
+          :label="'文章标题'"
+          min-width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'所属栏目'"
+          width="120"
+        >
           <template #default="{ row }">
-            <el-tag :type="articleStatusTag(row.status).type">{{ articleStatusTag(row.status).label }}</el-tag>
+            {{ categoryName(row.categoryId) }}
           </template>
         </el-table-column>
-        <el-table-column prop="updatedAt" :label="'删除时间'" width="160">
-          <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
-        </el-table-column>
-        <el-table-column :label="'操作'" width="170" align="center" fixed="right">
+        <el-table-column
+          :label="'状态'"
+          width="90"
+          align="center"
+        >
           <template #default="{ row }">
-            <el-button link type="success" :icon="RefreshLeft" :loading="recycleActionId === row.id" @click="onRestore(row)">
+            <el-tag :type="articleStatusTag(row.status).type">
+              {{ articleStatusTag(row.status).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="updatedAt"
+          :label="'删除时间'"
+          width="160"
+        >
+          <template #default="{ row }">
+            {{ formatTime(row.updatedAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="'操作'"
+          width="170"
+          align="center"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              link
+              type="success"
+              :icon="RefreshLeft"
+              :loading="recycleActionId === row.id"
+              @click="onRestore(row)"
+            >
               {{ '恢复' }}
             </el-button>
-            <el-button link type="danger" :icon="Delete" @click="onPurge(row)">{{ '彻底删除' }}</el-button>
+            <el-button
+              link
+              type="danger"
+              :icon="Delete"
+              @click="onPurge(row)"
+            >
+              {{ '彻底删除' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
 
       <el-pagination
-        class="pagination"
         v-model:current-page="recycleQuery.page"
         v-model:page-size="recycleQuery.size"
+        class="pagination"
         :total="recycleTotal"
         :page-sizes="[10, 20, 50, 100]"
         layout="total, sizes, prev, pager, next, jumper"

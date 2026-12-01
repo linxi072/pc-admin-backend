@@ -1,35 +1,89 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '我发起的流程' }}</h2>
+    <h2 class="page-title">
+      {{ '我发起的流程' }}
+    </h2>
     <el-card class="page-card">
       <div class="toolbar">
         <span class="spacer" />
-        <el-button type="primary" :icon="Plus" @click="startVisible = true">{{ '发起流程' }}</el-button>
+        <el-button
+          type="primary"
+          :icon="Plus"
+          @click="startVisible = true"
+        >
+          {{ '发起流程' }}
+        </el-button>
       </div>
-      <el-table :data="rows" v-loading="loading" border stripe>
-        <el-table-column prop="processInstanceId" :label="'流程实例'" width="140" />
-        <el-table-column prop="title" :label="'标题'" min-width="180" />
-        <el-table-column prop="businessType" :label="'业务类型'" width="110" />
-        <el-table-column :label="'状态'" width="110">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+      >
+        <el-table-column
+          prop="processInstanceId"
+          :label="'流程实例'"
+          width="140"
+        />
+        <el-table-column
+          prop="title"
+          :label="'标题'"
+          min-width="180"
+        />
+        <el-table-column
+          prop="businessType"
+          :label="'业务类型'"
+          width="110"
+        />
+        <el-table-column
+          :label="'状态'"
+          width="110"
+        >
           <template #default="{ row }">
             <el-tag :type="row.status === 'RUNNING' ? 'primary' : row.status === 'COMPLETED' ? 'success' : 'info'">
               {{ statusLabel(row.status) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="startedAt" :label="'发起时间'" width="170" />
-        <el-table-column :label="'操作'" width="120" fixed="right">
+        <el-table-column
+          prop="startedAt"
+          :label="'发起时间'"
+          width="170"
+        />
+        <el-table-column
+          :label="'操作'"
+          width="120"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Document" @click="openRecords(row)">{{ '审批记录' }}</el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Document"
+              @click="openRecords(row)"
+            >
+              {{ '审批记录' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
-    <el-dialog v-model="startVisible" :title="'发起审批流程'" width="520px">
-      <el-form :model="startForm" label-width="90px">
+    <el-dialog
+      v-model="startVisible"
+      :title="'发起审批流程'"
+      width="520px"
+    >
+      <el-form
+        :model="startForm"
+        label-width="90px"
+      >
         <el-form-item :label="'流程定义'">
-          <el-select v-model="startForm.processKey" style="width: 100%" @change="onProcessChange">
+          <el-select
+            v-model="startForm.processKey"
+            style="width: 100%"
+            @change="onProcessChange"
+          >
             <el-option
               v-for="p in processOptions"
               :key="p.processKey"
@@ -39,39 +93,118 @@
           </el-select>
         </el-form-item>
         <el-form-item :label="'业务类型'">
-          <el-input v-model="startForm.businessType" :placeholder="'如 LEAVE'" />
+          <el-input
+            v-model="startForm.businessType"
+            :placeholder="'如 LEAVE'"
+          />
         </el-form-item>
         <el-form-item :label="'业务单号'">
-          <el-input v-model="startForm.businessId" :placeholder="'如 L001'" />
+          <el-input
+            v-model="startForm.businessId"
+            :placeholder="'如 L001'"
+          />
         </el-form-item>
         <el-form-item :label="'标题'">
           <el-input v-model="startForm.title" />
         </el-form-item>
 
         <template v-if="hasDynamicFields">
-          <el-divider content-position="left">{{ '业务表单（依据设计动态渲染）' }}</el-divider>
-          <el-form-item v-for="f in formSchemaFields" :key="f.field" :label="f.label">
-            <el-input v-if="f.type === 'text'" v-model="formValues[f.field]" :placeholder="f.placeholder" />
-            <el-input v-else-if="f.type === 'textarea'" v-model="formValues[f.field]" type="textarea" :rows="2" :placeholder="f.placeholder" />
-            <el-input-number v-else-if="f.type === 'number'" v-model="formValues[f.field]" :min="0" controls-position="right" style="width: 100%" />
-            <el-date-picker v-else-if="f.type === 'date'" v-model="formValues[f.field]" type="date" value-format="YYYY-MM-DD" :placeholder="f.placeholder" style="width: 100%" />
-            <el-select v-else-if="f.type === 'select'" v-model="formValues[f.field]" :placeholder="f.placeholder || '请选择'" style="width: 100%">
-              <el-option v-for="opt in f.options" :key="opt" :label="opt" :value="opt" />
+          <el-divider content-position="left">
+            {{ '业务表单（依据设计动态渲染）' }}
+          </el-divider>
+          <el-form-item
+            v-for="f in formSchemaFields"
+            :key="f.field"
+            :label="f.label"
+          >
+            <el-input
+              v-if="f.type === 'text'"
+              v-model="formValues[f.field]"
+              :placeholder="f.placeholder"
+            />
+            <el-input
+              v-else-if="f.type === 'textarea'"
+              v-model="formValues[f.field]"
+              type="textarea"
+              :rows="2"
+              :placeholder="f.placeholder"
+            />
+            <el-input-number
+              v-else-if="f.type === 'number'"
+              v-model="formValues[f.field]"
+              :min="0"
+              controls-position="right"
+              style="width: 100%"
+            />
+            <el-date-picker
+              v-else-if="f.type === 'date'"
+              v-model="formValues[f.field]"
+              type="date"
+              value-format="YYYY-MM-DD"
+              :placeholder="f.placeholder"
+              style="width: 100%"
+            />
+            <el-select
+              v-else-if="f.type === 'select'"
+              v-model="formValues[f.field]"
+              :placeholder="f.placeholder || '请选择'"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="opt in f.options"
+                :key="opt"
+                :label="opt"
+                :value="opt"
+              />
             </el-select>
-            <el-switch v-else-if="f.type === 'switch'" v-model="formValues[f.field]" />
-            <span v-if="f.required" style="color: var(--el-color-danger); margin-left: 4px">*</span>
-            <div v-if="showErrors && missingFields.has(f.field)" class="field-error">{{ '该字段为必填项，请填写后提交' }}</div>
+            <el-switch
+              v-else-if="f.type === 'switch'"
+              v-model="formValues[f.field]"
+            />
+            <span
+              v-if="f.required"
+              style="color: var(--el-color-danger); margin-left: 4px"
+            >*</span>
+            <div
+              v-if="showErrors && missingFields.has(f.field)"
+              class="field-error"
+            >
+              {{ '该字段为必填项，请填写后提交' }}
+            </div>
           </el-form-item>
         </template>
 
-        <el-form-item v-if="!designPublished" :label="'审批人'">
-          <el-select v-model="startForm.assigneeUserIds" multiple style="width: 100%">
-            <el-option v-for="u in userOptions" :key="u.id" :label="u.displayName" :value="u.id" />
+        <el-form-item
+          v-if="!designPublished"
+          :label="'审批人'"
+        >
+          <el-select
+            v-model="startForm.assigneeUserIds"
+            multiple
+            style="width: 100%"
+          >
+            <el-option
+              v-for="u in userOptions"
+              :key="u.id"
+              :label="u.displayName"
+              :value="u.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="!designPublished" :label="'主管'">
-          <el-select v-model="startForm.managerUserId" style="width: 100%">
-            <el-option v-for="u in userOptions" :key="u.id" :label="u.displayName" :value="u.id" />
+        <el-form-item
+          v-if="!designPublished"
+          :label="'主管'"
+        >
+          <el-select
+            v-model="startForm.managerUserId"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="u in userOptions"
+              :key="u.id"
+              :label="u.displayName"
+              :value="u.id"
+            />
           </el-select>
         </el-form-item>
         <el-alert
@@ -83,12 +216,24 @@
         />
       </el-form>
       <template #footer>
-        <el-button @click="startVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="starting" @click="submitStart">{{ '提交' }}</el-button>
+        <el-button @click="startVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="starting"
+          @click="submitStart"
+        >
+          {{ '提交' }}
+        </el-button>
       </template>
     </el-dialog>
 
-    <el-drawer v-model="recordsVisible" :title="'审批记录'" size="420px">
+    <el-drawer
+      v-model="recordsVisible"
+      :title="'审批记录'"
+      size="420px"
+    >
       <el-timeline v-loading="recordsLoading">
         <el-timeline-item
           v-for="r in records"
@@ -97,10 +242,15 @@
           :type="r.action === 'APPROVE' ? 'success' : r.action === 'REJECT' ? 'danger' : 'primary'"
         >
           <div><b>{{ actionLabel(r.action) }}</b> · 操作人 #{{ r.operatorUserId }}</div>
-          <div v-if="r.opinion">意见：{{ r.opinion }}</div>
+          <div v-if="r.opinion">
+            意见：{{ r.opinion }}
+          </div>
         </el-timeline-item>
       </el-timeline>
-      <el-empty v-if="!recordsLoading && records.length === 0" :description="'暂无审批记录'" />
+      <el-empty
+        v-if="!recordsLoading && records.length === 0"
+        :description="'暂无审批记录'"
+      />
     </el-drawer>
   </div>
 </template>

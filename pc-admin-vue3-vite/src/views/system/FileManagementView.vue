@@ -1,14 +1,26 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '文件管理' }}</h2>
+    <h2 class="page-title">
+      {{ '文件管理' }}
+    </h2>
 
     <!-- 上传区：记录来源功能模块与上传人（上传人由后端取当前登录用户，前端不传） -->
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <template #header>
         <span class="card-title">{{ '上传文件' }}</span>
       </template>
-      <el-form :inline="true" class="upload-form" @submit.prevent>
-        <el-form-item :label="'来源功能模块'" required>
+      <el-form
+        :inline="true"
+        class="upload-form"
+        @submit.prevent
+      >
+        <el-form-item
+          :label="'来源功能模块'"
+          required
+        >
           <el-select
             v-model="uploadForm.sourceModule"
             :placeholder="'选择或输入来源模块'"
@@ -26,7 +38,12 @@
           </el-select>
         </el-form-item>
         <el-form-item :label="'业务关联 ID'">
-          <el-input v-model="uploadForm.bizId" :placeholder="'可选，如流程实例/报表 ID'" clearable style="width: 220px" />
+          <el-input
+            v-model="uploadForm.bizId"
+            :placeholder="'可选，如流程实例/报表 ID'"
+            clearable
+            style="width: 220px"
+          />
         </el-form-item>
         <el-form-item :label="'文件'">
           <el-upload
@@ -39,7 +56,9 @@
             style="width: 320px"
           >
             <template #trigger>
-              <el-button :icon="Upload">{{ '选择文件' }}</el-button>
+              <el-button :icon="Upload">
+                {{ '选择文件' }}
+              </el-button>
             </template>
             <template #tip>
               <div class="el-upload__tip">
@@ -49,24 +68,43 @@
           </el-upload>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :icon="UploadFilled" :loading="uploading" @click="onSubmit">{{ '上传' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="UploadFilled"
+            :loading="uploading"
+            @click="onSubmit"
+          >
+            {{ '上传' }}
+          </el-button>
         </el-form-item>
       </el-form>
     </el-card>
 
     <!-- 存储统计：总量 / 占用空间 / 按来源模块拆分（V50） -->
-    <el-card class="page-card" shadow="never" v-loading="statsLoading">
+    <el-card
+      v-loading="statsLoading"
+      class="page-card"
+      shadow="never"
+    >
       <template #header>
         <span class="card-title">{{ '存储统计' }}</span>
       </template>
       <div class="stats-row">
         <div class="stat-item">
-          <div class="stat-value">{{ stats.totalCount }}</div>
-          <div class="stat-label">{{ '文件总数' }}</div>
+          <div class="stat-value">
+            {{ stats.totalCount }}
+          </div>
+          <div class="stat-label">
+            {{ '文件总数' }}
+          </div>
         </div>
         <div class="stat-item">
-          <div class="stat-value">{{ fmtSize(stats.totalSize) }}</div>
-          <div class="stat-label">{{ '占用空间' }}</div>
+          <div class="stat-value">
+            {{ fmtSize(stats.totalSize) }}
+          </div>
+          <div class="stat-label">
+            {{ '占用空间' }}
+          </div>
         </div>
         <div class="stat-item stat-modules">
           <el-tag
@@ -78,18 +116,30 @@
           >
             {{ m.sourceModule }} · {{ m.fileCount }} 个 / {{ fmtSize(m.totalSize) }}
           </el-tag>
-          <span v-if="!stats.modules.length" class="muted">{{ '暂无文件' }}</span>
+          <span
+            v-if="!stats.modules.length"
+            class="muted"
+          >{{ '暂无文件' }}</span>
         </div>
       </div>
     </el-card>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
           <div class="filter-group">
             <span class="filter-label">{{ '来源功能模块' }}</span>
-            <el-select v-model="query.sourceModule" :placeholder="'全部'" clearable filterable style="width: 180px">
+            <el-select
+              v-model="query.sourceModule"
+              :placeholder="'全部'"
+              clearable
+              filterable
+              style="width: 180px"
+            >
               <el-option
                 v-for="opt in sourceModuleOptions"
                 :key="opt.value"
@@ -100,11 +150,23 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '上传人' }}</span>
-            <el-input v-model="query.uploaderName" :placeholder="'上传人（模糊）'" clearable style="width: 160px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.uploaderName"
+              :placeholder="'上传人（模糊）'"
+              clearable
+              style="width: 160px"
+              @keyup.enter="onSearch"
+            />
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '文件名' }}</span>
-            <el-input v-model="query.originalName" :placeholder="'文件名（模糊）'" clearable style="width: 180px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.originalName"
+              :placeholder="'文件名（模糊）'"
+              clearable
+              style="width: 180px"
+              @keyup.enter="onSearch"
+            />
           </div>
         </div>
         <div class="toolbar-actions">
@@ -117,45 +179,141 @@
             >
               批量删除{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
             </el-button>
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 明细表格 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange" @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="45" />
-        <el-table-column prop="originalName" :label="'文件名'" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="sourceModule" :label="'来源功能模块'" width="150">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column
+          type="selection"
+          width="45"
+        />
+        <el-table-column
+          prop="originalName"
+          :label="'文件名'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="sourceModule"
+          :label="'来源功能模块'"
+          width="150"
+        >
           <template #default="{ row }">
-            <el-tag size="small" type="info">{{ row.sourceModule || '--' }}</el-tag>
+            <el-tag
+              size="small"
+              type="info"
+            >
+              {{ row.sourceModule || '--' }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'秒传'" width="80">
+        <el-table-column
+          :label="'秒传'"
+          width="80"
+        >
           <template #default="{ row }">
-            <el-tag v-if="row.deduplicated" size="small" type="warning">{{ '秒传' }}</el-tag>
-            <span v-else class="muted">--</span>
+            <el-tag
+              v-if="row.deduplicated"
+              size="small"
+              type="warning"
+            >
+              {{ '秒传' }}
+            </el-tag>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column prop="uploaderName" :label="'上传人'" width="140" />
-        <el-table-column prop="fileSize" :label="'大小'" width="120" sortable="custom">
-          <template #default="{ row }">{{ fmtSize(row.fileSize) }}</template>
+        <el-table-column
+          prop="uploaderName"
+          :label="'上传人'"
+          width="140"
+        />
+        <el-table-column
+          prop="fileSize"
+          :label="'大小'"
+          width="120"
+          sortable="custom"
+        >
+          <template #default="{ row }">
+            {{ fmtSize(row.fileSize) }}
+          </template>
         </el-table-column>
-        <el-table-column prop="contentType" :label="'类型'" width="160" show-overflow-tooltip>
+        <el-table-column
+          prop="contentType"
+          :label="'类型'"
+          width="160"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span v-if="row.contentType">{{ row.contentType }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column prop="downloadCount" :label="'下载次数'" width="110" sortable="custom" />
-        <el-table-column prop="createdAt" :label="'上传时间'" width="180" sortable="custom" />
-        <el-table-column :label="'操作'" width="150" fixed="right">
+        <el-table-column
+          prop="downloadCount"
+          :label="'下载次数'"
+          width="110"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="createdAt"
+          :label="'上传时间'"
+          width="180"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'操作'"
+          width="150"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Download" @click="onDownload(row)">{{ '下载' }}</el-button>
-            <el-popconfirm :title="'确认删除该文件？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Download"
+              @click="onDownload(row)"
+            >
+              {{ '下载' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该文件？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>

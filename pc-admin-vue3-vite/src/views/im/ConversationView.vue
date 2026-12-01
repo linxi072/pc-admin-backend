@@ -1,8 +1,13 @@
 <template>
   <div>
-    <h2 class="page-title">{{ 'IM 会话管理' }}</h2>
+    <h2 class="page-title">
+      {{ 'IM 会话管理' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="filters">
           <el-input
@@ -12,68 +17,202 @@
             style="width: 220px"
             @keyup.enter="onSearch"
           >
-            <template #prefix><el-icon><Search /></el-icon></template>
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
           </el-input>
-          <el-select v-model="filterType" :placeholder="'会话类型'" clearable style="width: 140px">
-            <el-option :label="'单聊'" value="P2P" />
-            <el-option :label="'群聊'" value="GROUP" />
+          <el-select
+            v-model="filterType"
+            :placeholder="'会话类型'"
+            clearable
+            style="width: 140px"
+          >
+            <el-option
+              :label="'单聊'"
+              value="P2P"
+            />
+            <el-option
+              :label="'群聊'"
+              value="GROUP"
+            />
           </el-select>
-          <el-button type="primary" :icon="Search" @click="onSearch">{{ '搜索' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Search"
+            @click="onSearch"
+          >
+            {{ '搜索' }}
+          </el-button>
         </div>
         <div class="actions">
-          <el-button type="primary" :icon="Plus" @click="openCreate">{{ '创建会话' }}</el-button>
-          <el-button :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
+          <el-button
+            type="primary"
+            :icon="Plus"
+            @click="openCreate"
+          >
+            {{ '创建会话' }}
+          </el-button>
+          <el-button
+            :icon="Refresh"
+            @click="load"
+          >
+            {{ '刷新' }}
+          </el-button>
         </div>
       </div>
 
-      <el-table :data="rows" v-loading="loading" border stripe>
-        <el-table-column prop="id" label="ID" width="90" />
-        <el-table-column :label="'类型'" width="100" align="center">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+      >
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="90"
+        />
+        <el-table-column
+          :label="'类型'"
+          width="100"
+          align="center"
+        >
           <template #default="{ row }">
             <el-tag :type="row.conversationType === 'GROUP' ? 'warning' : 'primary'">
               {{ row.conversationType === 'GROUP' ? '群聊' : '单聊' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="title" :label="'会话标题'" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.title || '（未命名会话）' }}</template>
-        </el-table-column>
-        <el-table-column prop="memberCount" :label="'成员数'" width="90" align="center" />
-        <el-table-column prop="unreadCount" :label="'未读'" width="90" align="center">
+        <el-table-column
+          prop="title"
+          :label="'会话标题'"
+          min-width="160"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            <el-badge :value="row.unreadCount" :hidden="!row.unreadCount" type="danger">
+            {{ row.title || '（未命名会话）' }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="memberCount"
+          :label="'成员数'"
+          width="90"
+          align="center"
+        />
+        <el-table-column
+          prop="unreadCount"
+          :label="'未读'"
+          width="90"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-badge
+              :value="row.unreadCount"
+              :hidden="!row.unreadCount"
+              type="danger"
+            >
               <span>{{ row.unreadCount ?? 0 }}</span>
             </el-badge>
           </template>
         </el-table-column>
-        <el-table-column prop="lastMessagePreview" :label="'最近消息'" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="lastMessageAt" :label="'最近消息时间'" width="170">
-          <template #default="{ row }">{{ formatTime(row.lastMessageAt) }}</template>
-        </el-table-column>
-        <el-table-column :label="'操作'" width="270" align="center" fixed="right">
+        <el-table-column
+          prop="lastMessagePreview"
+          :label="'最近消息'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="lastMessageAt"
+          :label="'最近消息时间'"
+          width="170"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="ChatDotRound" @click="goMessage(row)">{{ '发消息' }}</el-button>
-            <el-button link type="primary" :icon="Plus" @click="openAddMember(row)">{{ '加成员' }}</el-button>
-            <el-button link type="warning" @click="onQuit(row)">{{ '退出' }}</el-button>
-            <el-button link type="danger" :icon="Delete" @click="onDelete(row)">{{ '删除' }}</el-button>
+            {{ formatTime(row.lastMessageAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="'操作'"
+          width="270"
+          align="center"
+          fixed="right"
+        >
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :icon="ChatDotRound"
+              @click="goMessage(row)"
+            >
+              {{ '发消息' }}
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Plus"
+              @click="openAddMember(row)"
+            >
+              {{ '加成员' }}
+            </el-button>
+            <el-button
+              link
+              type="warning"
+              @click="onQuit(row)"
+            >
+              {{ '退出' }}
+            </el-button>
+            <el-button
+              link
+              type="danger"
+              :icon="Delete"
+              @click="onDelete(row)"
+            >
+              {{ '删除' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
 
     <!-- 创建会话弹窗 -->
-    <el-dialog v-model="createVisible" :title="'创建会话'" width="520px" destroy-on-close>
-      <el-form :model="createForm" :rules="createRules" ref="createFormRef" label-width="90px">
-        <el-form-item :label="'类型'" prop="conversationType">
+    <el-dialog
+      v-model="createVisible"
+      :title="'创建会话'"
+      width="520px"
+      destroy-on-close
+    >
+      <el-form
+        ref="createFormRef"
+        :model="createForm"
+        :rules="createRules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'类型'"
+          prop="conversationType"
+        >
           <el-radio-group v-model="createForm.conversationType">
-            <el-radio value="P2P">{{ '单聊' }}</el-radio>
-            <el-radio value="GROUP">{{ '群聊' }}</el-radio>
+            <el-radio value="P2P">
+              {{ '单聊' }}
+            </el-radio>
+            <el-radio value="GROUP">
+              {{ '群聊' }}
+            </el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item :label="'会话标题'" prop="title">
-          <el-input v-model="createForm.title" :placeholder="'请输入会话标题'" maxlength="255" />
+        <el-form-item
+          :label="'会话标题'"
+          prop="title"
+        >
+          <el-input
+            v-model="createForm.title"
+            :placeholder="'请输入会话标题'"
+            maxlength="255"
+          />
         </el-form-item>
-        <el-form-item :label="'对方成员'" prop="memberIds">
+        <el-form-item
+          :label="'对方成员'"
+          prop="memberIds"
+        >
           <el-input
             v-model="memberIdsText"
             type="textarea"
@@ -83,21 +222,54 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="onCreateSubmit">{{ '确认' }}</el-button>
+        <el-button @click="createVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          @click="onCreateSubmit"
+        >
+          {{ '确认' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 添加成员弹窗 -->
-    <el-dialog v-model="addMemberVisible" :title="'加成员'" width="420px" destroy-on-close>
-      <el-form :model="addMemberForm" :rules="addMemberRules" ref="addMemberFormRef" label-width="90px">
-        <el-form-item :label="'成员 ID'" prop="userId">
-          <el-input-number v-model="addMemberForm.userId" :min="1" style="width: 100%" />
+    <el-dialog
+      v-model="addMemberVisible"
+      :title="'加成员'"
+      width="420px"
+      destroy-on-close
+    >
+      <el-form
+        ref="addMemberFormRef"
+        :model="addMemberForm"
+        :rules="addMemberRules"
+        label-width="90px"
+      >
+        <el-form-item
+          :label="'成员 ID'"
+          prop="userId"
+        >
+          <el-input-number
+            v-model="addMemberForm.userId"
+            :min="1"
+            style="width: 100%"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="addMemberVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="submitting" @click="onAddMemberSubmit">{{ '确认' }}</el-button>
+        <el-button @click="addMemberVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="submitting"
+          @click="onAddMemberSubmit"
+        >
+          {{ '确认' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

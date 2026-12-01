@@ -4,6 +4,41 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 门禁契约别名归组、前端格式收敛与 APM 大盘参考件（一次性多项收尾）
+
+- **背景**：对待办清单一次性盘点时发现——门禁 api-contract 报告的多条 `backend_only`
+  （message-reads/announcement-reads 统计、告警收件箱、租户隔离审计、CMS 预览、任务认领等）
+  实为**双路径别名伪缺口**：控制器以 `@RequestMapping({"/api/a", "/api/b"})` 注册别名，
+  前端消费其一，另一条别名永远落进 backend_only，误导契约审计产生「缺前端视图」的误判
+  （逐项核实：上述功能均已在 StationMessageView/AnnouncementView/AlertInbox 相关视图/
+  TenantIsolationView/ArticleView/approvalActions 中实现）。
+- **实现**：
+  - `check-api-contract.py` 别名归组：新增 `backend_alias_groups()`（同一控制器同一方法级
+    子路径经多个类级 base 展开的别名组）与纯函数 `filter_backend_only()`——任一别名被前端
+    消费即整组视为已消费；INFO 汇总新增「backend_only N（别名归组抑制 M 条）」。实测
+    backend_only 36 → 22，抑制 14 条伪缺口；剩余为 OAuth2/探针/工作流实例详情等真实
+    未接入端点。
+  - 前端 `eslint --fix` 全量收敛：warnings 7325 → 22（0 errors），diff 为纯格式化
+    （`vue/max-attributes-per-line` 等自动修复项，96 文件 +15.5k/-3.3k 行，无逻辑变更），
+    残留 22 条为 no-console 等不可自动修复项。
+  - 新增 `scripts/grafana/app-overview.json`：Grafana 大盘参考件（R14 可选交付），基于
+    Micrometer→Prometheus 规范指标 7 面板（CPU/JVM 内存/HTTP QPS/5xx 错误率/p95·p99
+    时延/HikariCP/GC 暂停），导入即用；租户维度指标经应用内 REST（前端 TenantMetricsTab
+    消费）不进本盘，JSON 内注释已注明。
+  - `docs/USAGE.md` 新增 §8「Kafka 有序消费的自研 handler 约定」：worker 线程无
+    TenantContext，业务方 handler 涉租户表读写须显式设置作用域/旁路（R71 查证结论文档化）。
+- **测试**：`test_check_api_contract.py` 增 3 例（别名组抑制纯函数 ×2、真实仓库别名组识别
+  与收敛效果），11 → 17 例全过；后端 1247 例不变全过，前端 165 例不变全过。
+- **验证**：Lint（0 errors / 22 warnings）、前端 Vitest、Vite 生产构建、门禁 `--strict`
+  全绿（契约检查输出含别名归组抑制数）。
+- **注意**：同轮核实未改代码的裁决——① `/api/workflow/instances/{id}` 实例详情未被前端
+  直连，但审批门户 `/api/approval/portal/detail` 已完整覆盖同等信息（同源委托
+  `workflowService.detail`），作为 REST 层能力保留；② 审计导出豁免明文按「隐私优先」
+  默认维持视图级掩码（放行仅指策略中心显式配置，且导出文件不出现原始 IP 的兜底边界
+  不变）；③ 测试覆盖率批次推进（TokenService/系统主链路）、组件挂载测试（缺
+  `@vue/test-utils`）、网关模块（离线仓库无 Spring Cloud Gateway）、远端配置中心适配、
+  小程序壳、AI 评测等项受离线仓库/外部环境限制，保持计划态未纳入本轮。
+
 ### 无作用域租户告警由一次性改为时间窗节流（TenantEnforcement.shouldWarnNoScope）
 
 - **背景**：`shouldEnforce` 位于每次数据访问的裁决热路径，其无作用域告警（enforce=true

@@ -1,6 +1,8 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '接口资源管理' }}</h2>
+    <h2 class="page-title">
+      {{ '接口资源管理' }}
+    </h2>
     <el-card class="page-card">
       <div class="toolbar">
         <div class="toolbar-filters">
@@ -33,35 +35,98 @@
               style="width: 120px"
               @change="page = 1"
             >
-              <el-option label="GET" value="GET" />
-              <el-option label="POST" value="POST" />
-              <el-option label="PUT" value="PUT" />
-              <el-option label="DELETE" value="DELETE" />
+              <el-option
+                label="GET"
+                value="GET"
+              />
+              <el-option
+                label="POST"
+                value="POST"
+              />
+              <el-option
+                label="PUT"
+                value="PUT"
+              />
+              <el-option
+                label="DELETE"
+                value="DELETE"
+              />
             </el-select>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button :icon="Refresh" :loading="scanning" @click="onScan">{{ '扫描对比' }}</el-button>
+            <el-button
+              :icon="Refresh"
+              :loading="scanning"
+              @click="onScan"
+            >
+              {{ '扫描对比' }}
+            </el-button>
           </div>
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '注册接口资源' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '注册接口资源' }}
+            </el-button>
           </div>
         </div>
       </div>
 
-      <el-table :data="pagedRows" v-loading="loading" border stripe>
-        <el-table-column prop="id" label="ID" width="180" show-overflow-tooltip />
-        <el-table-column prop="resourceName" :label="'资源名称'" min-width="160" />
-        <el-table-column prop="permissionCode" :label="'权限标识'" min-width="170" show-overflow-tooltip />
-        <el-table-column :label="'方法'" width="100">
+      <el-table
+        v-loading="loading"
+        :data="pagedRows"
+        border
+        stripe
+      >
+        <el-table-column
+          prop="id"
+          label="ID"
+          width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="resourceName"
+          :label="'资源名称'"
+          min-width="160"
+        />
+        <el-table-column
+          prop="permissionCode"
+          :label="'权限标识'"
+          min-width="170"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'方法'"
+          width="100"
+        >
           <template #default="{ row }">
-            <el-tag :type="methodType(row.httpMethod)" size="small">{{ row.httpMethod }}</el-tag>
+            <el-tag
+              :type="methodType(row.httpMethod)"
+              size="small"
+            >
+              {{ row.httpMethod }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="pathPattern" :label="'路径模式'" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="authMode" :label="'鉴权模式'" width="110" />
-        <el-table-column :label="'风险等级'" width="100">
+        <el-table-column
+          prop="pathPattern"
+          :label="'路径模式'"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="authMode"
+          :label="'鉴权模式'"
+          width="110"
+        />
+        <el-table-column
+          :label="'风险等级'"
+          width="100"
+        >
           <template #default="{ row }">
             <el-tag
               :type="row.riskLevel === 'HIGH' ? 'danger' : row.riskLevel === 'MEDIUM' ? 'warning' : 'info'"
@@ -71,12 +136,32 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="170" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="170"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-popconfirm :title="'确认删除该接口资源？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该接口资源？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -95,47 +180,128 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="editingId !== null ? '编辑接口资源' : '注册接口资源'" width="560px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
-        <el-form-item :label="'资源名称'" prop="resourceName">
-          <el-input v-model="form.resourceName" :placeholder="'如 用户-分页查询'" />
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId !== null ? '编辑接口资源' : '注册接口资源'"
+      width="560px"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="100px"
+      >
+        <el-form-item
+          :label="'资源名称'"
+          prop="resourceName"
+        >
+          <el-input
+            v-model="form.resourceName"
+            :placeholder="'如 用户-分页查询'"
+          />
         </el-form-item>
-        <el-form-item :label="'权限标识'" prop="permissionCode">
-          <el-input v-model="form.permissionCode" placeholder="system:user:read" />
+        <el-form-item
+          :label="'权限标识'"
+          prop="permissionCode"
+        >
+          <el-input
+            v-model="form.permissionCode"
+            placeholder="system:user:read"
+          />
         </el-form-item>
-        <el-form-item :label="'HTTP 方法'" prop="httpMethod">
-          <el-select v-model="form.httpMethod" style="width: 100%">
-            <el-option label="GET" value="GET" />
-            <el-option label="POST" value="POST" />
-            <el-option label="PUT" value="PUT" />
-            <el-option label="DELETE" value="DELETE" />
+        <el-form-item
+          :label="'HTTP 方法'"
+          prop="httpMethod"
+        >
+          <el-select
+            v-model="form.httpMethod"
+            style="width: 100%"
+          >
+            <el-option
+              label="GET"
+              value="GET"
+            />
+            <el-option
+              label="POST"
+              value="POST"
+            />
+            <el-option
+              label="PUT"
+              value="PUT"
+            />
+            <el-option
+              label="DELETE"
+              value="DELETE"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item :label="'路径模式'" prop="pathPattern">
-          <el-input v-model="form.pathPattern" placeholder="/api/system/users/**" />
+        <el-form-item
+          :label="'路径模式'"
+          prop="pathPattern"
+        >
+          <el-input
+            v-model="form.pathPattern"
+            placeholder="/api/system/users/**"
+          />
         </el-form-item>
         <el-form-item :label="'鉴权模式'">
-          <el-select v-model="form.authMode" style="width: 100%">
-            <el-option label="JWT" value="JWT" />
-            <el-option label="REQUIRED" value="REQUIRED" />
-            <el-option label="ANONYMOUS" value="ANONYMOUS" />
+          <el-select
+            v-model="form.authMode"
+            style="width: 100%"
+          >
+            <el-option
+              label="JWT"
+              value="JWT"
+            />
+            <el-option
+              label="REQUIRED"
+              value="REQUIRED"
+            />
+            <el-option
+              label="ANONYMOUS"
+              value="ANONYMOUS"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'风险等级'">
-          <el-select v-model="form.riskLevel" style="width: 100%">
-            <el-option :label="'低 (LOW)'" value="LOW" />
-            <el-option :label="'中 (MEDIUM)'" value="MEDIUM" />
-            <el-option :label="'高 (HIGH)'" value="HIGH" />
+          <el-select
+            v-model="form.riskLevel"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'低 (LOW)'"
+              value="LOW"
+            />
+            <el-option
+              :label="'中 (MEDIUM)'"
+              value="MEDIUM"
+            />
+            <el-option
+              :label="'高 (HIGH)'"
+              value="HIGH"
+            />
           </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
-    <el-drawer v-model="scanVisible" :title="'扫描对比结果'" size="70%">
+    <el-drawer
+      v-model="scanVisible"
+      :title="'扫描对比结果'"
+      size="70%"
+    >
       <div class="scan-summary">
         <div class="scan-item">
           <span class="label">{{ '扫描接口总数' }}</span>
@@ -169,49 +335,158 @@
       />
 
       <el-tabs v-model="scanTab">
-        <el-tab-pane :label="`待新增 (${scanResult.newResources.length})`" name="new">
-          <el-table :data="scanResult.newResources" border stripe max-height="460">
-            <el-table-column :label="'方法'" width="100">
+        <el-tab-pane
+          :label="`待新增 (${scanResult.newResources.length})`"
+          name="new"
+        >
+          <el-table
+            :data="scanResult.newResources"
+            border
+            stripe
+            max-height="460"
+          >
+            <el-table-column
+              :label="'方法'"
+              width="100"
+            >
               <template #default="{ row }">
-                <el-tag :type="methodType(row.httpMethod)" size="small">{{ row.httpMethod }}</el-tag>
+                <el-tag
+                  :type="methodType(row.httpMethod)"
+                  size="small"
+                >
+                  {{ row.httpMethod }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="pathPattern" :label="'路径模式'" min-width="230" show-overflow-tooltip />
-            <el-table-column prop="permissionCode" :label="'权限标识'" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="resourceName" :label="'资源名称'" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="controllerMethod" :label="'源码位置'" min-width="190" show-overflow-tooltip />
+            <el-table-column
+              prop="pathPattern"
+              :label="'路径模式'"
+              min-width="230"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="permissionCode"
+              :label="'权限标识'"
+              min-width="180"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="resourceName"
+              :label="'资源名称'"
+              min-width="160"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="controllerMethod"
+              :label="'源码位置'"
+              min-width="190"
+              show-overflow-tooltip
+            />
           </el-table>
         </el-tab-pane>
-        <el-tab-pane :label="`待更新 (${scanResult.changedResources.length})`" name="changed">
-          <el-table :data="scanResult.changedResources" border stripe max-height="460">
-            <el-table-column :label="'方法'" width="100">
+        <el-tab-pane
+          :label="`待更新 (${scanResult.changedResources.length})`"
+          name="changed"
+        >
+          <el-table
+            :data="scanResult.changedResources"
+            border
+            stripe
+            max-height="460"
+          >
+            <el-table-column
+              :label="'方法'"
+              width="100"
+            >
               <template #default="{ row }">
-                <el-tag :type="methodType(row.httpMethod)" size="small">{{ row.httpMethod }}</el-tag>
+                <el-tag
+                  :type="methodType(row.httpMethod)"
+                  size="small"
+                >
+                  {{ row.httpMethod }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="pathPattern" :label="'路径模式'" min-width="230" show-overflow-tooltip />
-            <el-table-column prop="permissionCode" :label="'权限标识'" min-width="180" show-overflow-tooltip />
-            <el-table-column prop="resourceName" :label="'资源名称'" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="controllerMethod" :label="'源码位置'" min-width="190" show-overflow-tooltip />
+            <el-table-column
+              prop="pathPattern"
+              :label="'路径模式'"
+              min-width="230"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="permissionCode"
+              :label="'权限标识'"
+              min-width="180"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="resourceName"
+              :label="'资源名称'"
+              min-width="160"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="controllerMethod"
+              :label="'源码位置'"
+              min-width="190"
+              show-overflow-tooltip
+            />
           </el-table>
         </el-tab-pane>
-        <el-tab-pane :label="`库中失效 (${scanResult.orphanedResources.length})`" name="orphan">
-          <el-table :data="scanResult.orphanedResources" border stripe max-height="460">
-            <el-table-column prop="id" label="ID" width="180" show-overflow-tooltip />
-            <el-table-column prop="resourceName" :label="'资源名称'" min-width="160" />
-            <el-table-column prop="permissionCode" :label="'权限标识'" min-width="170" show-overflow-tooltip />
-            <el-table-column :label="'方法'" width="100">
+        <el-tab-pane
+          :label="`库中失效 (${scanResult.orphanedResources.length})`"
+          name="orphan"
+        >
+          <el-table
+            :data="scanResult.orphanedResources"
+            border
+            stripe
+            max-height="460"
+          >
+            <el-table-column
+              prop="id"
+              label="ID"
+              width="180"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="resourceName"
+              :label="'资源名称'"
+              min-width="160"
+            />
+            <el-table-column
+              prop="permissionCode"
+              :label="'权限标识'"
+              min-width="170"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              :label="'方法'"
+              width="100"
+            >
               <template #default="{ row }">
-                <el-tag :type="methodType(row.httpMethod)" size="small">{{ row.httpMethod }}</el-tag>
+                <el-tag
+                  :type="methodType(row.httpMethod)"
+                  size="small"
+                >
+                  {{ row.httpMethod }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="pathPattern" :label="'路径模式'" min-width="220" show-overflow-tooltip />
+            <el-table-column
+              prop="pathPattern"
+              :label="'路径模式'"
+              min-width="220"
+              show-overflow-tooltip
+            />
           </el-table>
         </el-tab-pane>
       </el-tabs>
 
       <template #footer>
-        <el-button @click="scanVisible = false">{{ '关闭' }}</el-button>
+        <el-button @click="scanVisible = false">
+          {{ '关闭' }}
+        </el-button>
         <el-button
           type="primary"
           :icon="Refresh"

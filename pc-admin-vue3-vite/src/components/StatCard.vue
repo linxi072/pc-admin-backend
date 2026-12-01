@@ -1,24 +1,49 @@
 <template>
-  <div class="stat-card" :class="{ 'is-loading': loading }">
-    <div v-if="icon || $slots.icon" class="stat-card__icon">
+  <div
+    class="stat-card"
+    :class="{ 'is-loading': loading }"
+  >
+    <div
+      v-if="icon || $slots.icon"
+      class="stat-card__icon"
+    >
       <slot name="icon">
-        <el-icon v-if="icon"><component :is="icon" /></el-icon>
+        <el-icon v-if="icon">
+          <component :is="icon" />
+        </el-icon>
       </slot>
     </div>
     <div class="stat-card__body">
-      <div class="stat-card__label">{{ label }}</div>
+      <div class="stat-card__label">
+        {{ label }}
+      </div>
       <div class="stat-card__value">
-        <span v-if="loading" class="stat-card__skeleton" />
+        <span
+          v-if="loading"
+          class="stat-card__skeleton"
+        />
         <template v-else>
           <span class="stat-card__num">{{ formatted.text }}</span>
-          <span v-if="formatted.unit" class="stat-card__unit">{{ formatted.unit }}</span>
+          <span
+            v-if="formatted.unit"
+            class="stat-card__unit"
+          >{{ formatted.unit }}</span>
         </template>
       </div>
-      <div v-if="showTrend && !loading && delta" class="stat-card__trend" :class="trendClass">
-        <el-icon class="stat-card__trend-icon"><component :is="trendIcon" /></el-icon>
+      <div
+        v-if="showTrend && !loading && delta"
+        class="stat-card__trend"
+        :class="trendClass"
+      >
+        <el-icon class="stat-card__trend-icon">
+          <component :is="trendIcon" />
+        </el-icon>
         <span>{{ trendText }}</span>
       </div>
-      <div v-if="$slots.footer" class="stat-card__footer">
+      <div
+        v-if="$slots.footer"
+        class="stat-card__footer"
+      >
         <slot name="footer" />
       </div>
     </div>

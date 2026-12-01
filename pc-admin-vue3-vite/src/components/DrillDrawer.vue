@@ -1,19 +1,46 @@
 <template>
-    <el-drawer
+  <el-drawer
     v-model="visible"
     :title="title"
     size="560px"
     @open="onOpen"
   >
     <div class="drill-body">
-      <div v-if="loading" class="drill-loading">{{ '加载中…' }}</div>
-      <el-alert v-else-if="error" type="error" :title="error" :closable="false" />
+      <div
+        v-if="loading"
+        class="drill-loading"
+      >
+        {{ '加载中…' }}
+      </div>
+      <el-alert
+        v-else-if="error"
+        type="error"
+        :title="error"
+        :closable="false"
+      />
       <template v-else>
-        <BaseChart v-if="series.length" :option="chartOption" height="320px" />
-        <el-empty v-else :description="'该维度下暂无数据'" />
+        <BaseChart
+          v-if="series.length"
+          :option="chartOption"
+          height="320px"
+        />
+        <el-empty
+          v-else
+          :description="'该维度下暂无数据'"
+        />
 
-        <el-card v-if="details" class="mt-16" :header="detailTitle">
-          <el-table :data="details.rows" border stripe size="small" max-height="360">
+        <el-card
+          v-if="details"
+          class="mt-16"
+          :header="detailTitle"
+        >
+          <el-table
+            :data="details.rows"
+            border
+            stripe
+            size="small"
+            max-height="360"
+          >
             <el-table-column
               v-for="c in details.columns"
               :key="c.key"

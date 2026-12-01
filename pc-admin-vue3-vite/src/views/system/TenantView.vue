@@ -1,6 +1,8 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '租户管理' }}</h2>
+    <h2 class="page-title">
+      {{ '租户管理' }}
+    </h2>
     <el-card class="page-card">
       <div class="toolbar">
         <div class="toolbar-filters">
@@ -17,56 +19,157 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.status" :placeholder="'状态'" clearable style="width: 140px">
-              <el-option :label="'启用'" value="ENABLED" />
-              <el-option :label="'禁用'" value="DISABLED" />
+            <el-select
+              v-model="query.status"
+              :placeholder="'状态'"
+              clearable
+              style="width: 140px"
+            >
+              <el-option
+                :label="'启用'"
+                value="ENABLED"
+              />
+              <el-option
+                :label="'禁用'"
+                value="DISABLED"
+              />
             </el-select>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新增租户' }}</el-button>
-            <el-button :icon="DataAnalysis" @click="openOverview">{{ '运营总览' }}</el-button>
-            <el-button :icon="Operation" @click="governanceVisible = true">{{ '租户治理' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新增租户' }}
+            </el-button>
+            <el-button
+              :icon="DataAnalysis"
+              @click="openOverview"
+            >
+              {{ '运营总览' }}
+            </el-button>
+            <el-button
+              :icon="Operation"
+              @click="governanceVisible = true"
+            >
+              {{ '租户治理' }}
+            </el-button>
           </div>
         </div>
       </div>
 
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="tenantCode" :label="'租户编码'" width="180" sortable="custom" />
-        <el-table-column prop="tenantName" :label="'租户名称'" min-width="160" />
-        <el-table-column prop="contactName" :label="'联系人'" width="120" />
-        <el-table-column prop="contactPhone" :label="'联系电话'" width="150" />
-        <el-table-column prop="contactEmail" :label="'联系邮箱'" min-width="180" show-overflow-tooltip />
-        <el-table-column :label="'状态'" width="90">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="tenantCode"
+          :label="'租户编码'"
+          width="180"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="tenantName"
+          :label="'租户名称'"
+          min-width="160"
+        />
+        <el-table-column
+          prop="contactName"
+          :label="'联系人'"
+          width="120"
+        />
+        <el-table-column
+          prop="contactPhone"
+          :label="'联系电话'"
+          width="150"
+        />
+        <el-table-column
+          prop="contactEmail"
+          :label="'联系邮箱'"
+          min-width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'状态'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.status).type" size="small">{{ statusTag(row.status).label }}</el-tag>
+            <el-tag
+              :type="statusTag(row.status).type"
+              size="small"
+            >
+              {{ statusTag(row.status).label }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'过期时间'" width="160">
+        <el-table-column
+          :label="'过期时间'"
+          width="160"
+        >
           <template #default="{ row }">
             <span>{{ fmtDateTime(row.expireAt) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="remark" :label="'备注'" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="createdAt" :label="'创建时间'" width="170" sortable="custom" />
-        <el-table-column :label="'操作'" width="270" fixed="right">
+        <el-table-column
+          prop="remark"
+          :label="'备注'"
+          min-width="160"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="createdAt"
+          :label="'创建时间'"
+          width="170"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'操作'"
+          width="270"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
             <el-button
               link
               type="success"
               :icon="UserFilled"
               @click="openProvision(row)"
-            >{{ '开通' }}</el-button>
+            >
+              {{ '开通' }}
+            </el-button>
             <el-button
               link
               :type="row.status === 'ENABLED' ? 'warning' : 'success'"
               @click="onToggle(row)"
-            >{{ row.status === 'ENABLED' ? '禁用' : '启用' }}</el-button>
-            <el-popconfirm :title="'确认删除该租户？'" width="220" @confirm="onDelete(row)">
+            >
+              {{ row.status === 'ENABLED' ? '禁用' : '启用' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该租户？'"
+              width="220"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -87,31 +190,67 @@
     </el-card>
 
     <!-- 新增 / 编辑租户 -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑租户' : '新增租户'" width="560px">
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="92px">
-        <el-form-item :label="'租户编码'" prop="tenantCode">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? '编辑租户' : '新增租户'"
+      width="560px"
+    >
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="92px"
+      >
+        <el-form-item
+          :label="'租户编码'"
+          prop="tenantCode"
+        >
           <el-input
             v-model="form.tenantCode"
             :disabled="isEdit"
             :placeholder="'如 T-ACME（字母/数字/下划线/连字符，创建后不可变更）'"
           />
         </el-form-item>
-        <el-form-item :label="'租户名称'" prop="tenantName">
-          <el-input v-model="form.tenantName" :placeholder="'如 某某科技有限公司'" />
+        <el-form-item
+          :label="'租户名称'"
+          prop="tenantName"
+        >
+          <el-input
+            v-model="form.tenantName"
+            :placeholder="'如 某某科技有限公司'"
+          />
         </el-form-item>
         <el-form-item :label="'联系人'">
-          <el-input v-model="form.contactName" :placeholder="'选填'" />
+          <el-input
+            v-model="form.contactName"
+            :placeholder="'选填'"
+          />
         </el-form-item>
         <el-form-item :label="'联系电话'">
-          <el-input v-model="form.contactPhone" :placeholder="'选填'" />
+          <el-input
+            v-model="form.contactPhone"
+            :placeholder="'选填'"
+          />
         </el-form-item>
         <el-form-item :label="'联系邮箱'">
-          <el-input v-model="form.contactEmail" :placeholder="'选填'" />
+          <el-input
+            v-model="form.contactEmail"
+            :placeholder="'选填'"
+          />
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-select v-model="form.status" style="width: 100%">
-            <el-option :label="'启用'" value="ENABLED" />
-            <el-option :label="'禁用'" value="DISABLED" />
+          <el-select
+            v-model="form.status"
+            style="width: 100%"
+          >
+            <el-option
+              :label="'启用'"
+              value="ENABLED"
+            />
+            <el-option
+              :label="'禁用'"
+              value="DISABLED"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="'过期时间'">
@@ -124,17 +263,34 @@
           />
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="form.remark" type="textarea" :rows="2" :placeholder="'选填'" />
+          <el-input
+            v-model="form.remark"
+            type="textarea"
+            :rows="2"
+            :placeholder="'选填'"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 开通租户（初始化管理员 / 角色 / 部门） -->
-    <el-dialog v-model="provisionVisible" :title="'开通租户'" width="560px">
+    <el-dialog
+      v-model="provisionVisible"
+      :title="'开通租户'"
+      width="560px"
+    >
       <el-alert
         type="info"
         :closable="false"
@@ -142,14 +298,31 @@
         :title="'将为该租户初始化：默认部门 + 租户管理员角色（绑定全量菜单与接口）+ 首位管理员用户。'"
         style="margin-bottom: 16px"
       />
-      <el-form :model="provisionForm" :rules="provisionRules" ref="provisionRef" label-width="96px">
+      <el-form
+        ref="provisionRef"
+        :model="provisionForm"
+        :rules="provisionRules"
+        label-width="96px"
+      >
         <el-form-item :label="'目标租户'">
-          <el-input :model-value="provisionTenantName" disabled />
+          <el-input
+            :model-value="provisionTenantName"
+            disabled
+          />
         </el-form-item>
-        <el-form-item :label="'管理员账号'" prop="adminUsername">
-          <el-input v-model="provisionForm.adminUsername" :placeholder="'选填，默认 admin'" />
+        <el-form-item
+          :label="'管理员账号'"
+          prop="adminUsername"
+        >
+          <el-input
+            v-model="provisionForm.adminUsername"
+            :placeholder="'选填，默认 admin'"
+          />
         </el-form-item>
-        <el-form-item :label="'登录密码'" prop="adminPassword">
+        <el-form-item
+          :label="'登录密码'"
+          prop="adminPassword"
+        >
           <el-input
             v-model="provisionForm.adminPassword"
             type="password"
@@ -157,24 +330,48 @@
             :placeholder="'8–64 位，含大小写字母、数字、特殊字符'"
           />
         </el-form-item>
-        <el-form-item :label="'显示名'" prop="adminDisplayName">
-          <el-input v-model="provisionForm.adminDisplayName" :placeholder="'如 租户管理员'" />
+        <el-form-item
+          :label="'显示名'"
+          prop="adminDisplayName"
+        >
+          <el-input
+            v-model="provisionForm.adminDisplayName"
+            :placeholder="'如 租户管理员'"
+          />
         </el-form-item>
         <el-form-item :label="'手机号'">
-          <el-input v-model="provisionForm.adminMobile" :placeholder="'选填'" />
+          <el-input
+            v-model="provisionForm.adminMobile"
+            :placeholder="'选填'"
+          />
         </el-form-item>
         <el-form-item :label="'邮箱'">
-          <el-input v-model="provisionForm.adminEmail" :placeholder="'选填'" />
+          <el-input
+            v-model="provisionForm.adminEmail"
+            :placeholder="'选填'"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="provisionVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="provisioning" @click="onProvision">{{ '确认开通' }}</el-button>
+        <el-button @click="provisionVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="provisioning"
+          @click="onProvision"
+        >
+          {{ '确认开通' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 跨租户运营总览 -->
-    <el-dialog v-model="overviewVisible" :title="'跨租户运营总览'" width="900px">
+    <el-dialog
+      v-model="overviewVisible"
+      :title="'跨租户运营总览'"
+      width="900px"
+    >
       <div v-loading="overviewLoading">
         <template v-if="overview">
           <!-- enforce 开关状态 -->
@@ -188,44 +385,80 @@
           <!-- 聚合统计卡 -->
           <div class="overview-stats">
             <div class="stat">
-              <div class="stat-num">{{ overview.tenantCount }}</div>
-              <div class="stat-label">{{ '租户总数' }}</div>
+              <div class="stat-num">
+                {{ overview.tenantCount }}
+              </div>
+              <div class="stat-label">
+                {{ '租户总数' }}
+              </div>
             </div>
             <div class="stat">
-              <div class="stat-num">{{ overview.enabledTenantCount }}</div>
-              <div class="stat-label">{{ '启用租户' }}</div>
+              <div class="stat-num">
+                {{ overview.enabledTenantCount }}
+              </div>
+              <div class="stat-label">
+                {{ '启用租户' }}
+              </div>
             </div>
             <div class="stat">
-              <div class="stat-num">{{ overview.businessTableCount }}</div>
-              <div class="stat-label">{{ '业务表数' }}</div>
+              <div class="stat-num">
+                {{ overview.businessTableCount }}
+              </div>
+              <div class="stat-label">
+                {{ '业务表数' }}
+              </div>
             </div>
             <div class="stat">
-              <div class="stat-num" :class="{ danger: overview.isolationAudit && overview.isolationAudit.violatedTables > 0 }">
+              <div
+                class="stat-num"
+                :class="{ danger: overview.isolationAudit && overview.isolationAudit.violatedTables > 0 }"
+              >
                 {{ overview.isolationAudit ? overview.isolationAudit.violatedTables : '—' }}
               </div>
-              <div class="stat-label">{{ '问题表数' }}</div>
+              <div class="stat-label">
+                {{ '问题表数' }}
+              </div>
             </div>
             <div class="stat">
-              <div class="stat-num" :class="{ danger: overview.isolationAudit && overview.isolationAudit.totalViolatedRows > 0 }">
+              <div
+                class="stat-num"
+                :class="{ danger: overview.isolationAudit && overview.isolationAudit.totalViolatedRows > 0 }"
+              >
                 {{ overview.isolationAudit ? overview.isolationAudit.totalViolatedRows : '—' }}
               </div>
-              <div class="stat-label">{{ '未归属行数' }}</div>
+              <div class="stat-label">
+                {{ '未归属行数' }}
+              </div>
             </div>
             <div class="stat">
-              <div class="stat-num">{{ overview.totalUserCount }}</div>
-              <div class="stat-label">{{ '总用户数' }}</div>
+              <div class="stat-num">
+                {{ overview.totalUserCount }}
+              </div>
+              <div class="stat-label">
+                {{ '总用户数' }}
+              </div>
             </div>
             <div class="stat">
-              <div class="stat-num" :class="{ danger: overview.expiringSoonCount > 0 }">
+              <div
+                class="stat-num"
+                :class="{ danger: overview.expiringSoonCount > 0 }"
+              >
                 {{ overview.expiringSoonCount }}
               </div>
-              <div class="stat-label">{{ '即将过期' }}</div>
+              <div class="stat-label">
+                {{ '即将过期' }}
+              </div>
             </div>
             <div class="stat">
-              <div class="stat-num" :class="{ danger: overview.disabledTenantCount > 0 }">
+              <div
+                class="stat-num"
+                :class="{ danger: overview.disabledTenantCount > 0 }"
+              >
                 {{ overview.disabledTenantCount }}
               </div>
-              <div class="stat-label">{{ '停用租户' }}</div>
+              <div class="stat-label">
+                {{ '停用租户' }}
+              </div>
             </div>
           </div>
 
@@ -259,38 +492,98 @@
           >
             <el-table-column type="expand">
               <template #default="{ row }">
-                <el-table :data="toPairs(row.tableCounts)" border size="small" style="margin: 8px 0">
-                  <el-table-column prop="name" :label="'业务表'" min-width="240" />
-                  <el-table-column prop="count" :label="'行数'" width="140" align="right" />
+                <el-table
+                  :data="toPairs(row.tableCounts)"
+                  border
+                  size="small"
+                  style="margin: 8px 0"
+                >
+                  <el-table-column
+                    prop="name"
+                    :label="'业务表'"
+                    min-width="240"
+                  />
+                  <el-table-column
+                    prop="count"
+                    :label="'行数'"
+                    width="140"
+                    align="right"
+                  />
                 </el-table>
               </template>
             </el-table-column>
-            <el-table-column prop="tenantName" :label="'租户名称'" min-width="200" />
-            <el-table-column prop="tenantId" :label="'租户 ID'" width="120" />
-            <el-table-column :label="'状态'" width="100">
+            <el-table-column
+              prop="tenantName"
+              :label="'租户名称'"
+              min-width="200"
+            />
+            <el-table-column
+              prop="tenantId"
+              :label="'租户 ID'"
+              width="120"
+            />
+            <el-table-column
+              :label="'状态'"
+              width="100"
+            >
               <template #default="{ row }">
-                <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'" size="small">
+                <el-tag
+                  :type="row.status === 'ENABLED' ? 'success' : 'info'"
+                  size="small"
+                >
                   {{ row.status === 'ENABLED' ? '启用' : '禁用' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'过期时间'" width="160">
-              <template #default="{ row }">{{ fmtDateTime(row.expireAt) }}</template>
-            </el-table-column>
-            <el-table-column prop="userCount" :label="'用户数'" width="110" align="right" />
-            <el-table-column :label="'预警'" width="100">
+            <el-table-column
+              :label="'过期时间'"
+              width="160"
+            >
               <template #default="{ row }">
-                <el-tag v-if="row.expiringSoon" type="warning" size="small">{{ '即将过期' }}</el-tag>
+                {{ fmtDateTime(row.expireAt) }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="userCount"
+              :label="'用户数'"
+              width="110"
+              align="right"
+            />
+            <el-table-column
+              :label="'预警'"
+              width="100"
+            >
+              <template #default="{ row }">
+                <el-tag
+                  v-if="row.expiringSoon"
+                  type="warning"
+                  size="small"
+                >
+                  {{ '即将过期' }}
+                </el-tag>
                 <span v-else>—</span>
               </template>
             </el-table-column>
-            <el-table-column prop="totalRows" :label="'业务数据总量'" width="160" align="right" />
+            <el-table-column
+              prop="totalRows"
+              :label="'业务数据总量'"
+              width="160"
+              align="right"
+            />
           </el-table>
         </template>
       </div>
       <template #footer>
-        <el-button @click="overviewVisible = false">{{ '关闭' }}</el-button>
-        <el-button type="primary" :loading="overviewLoading" @click="loadOverview">{{ '刷新' }}</el-button>
+        <el-button @click="overviewVisible = false">
+          {{ '关闭' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="overviewLoading"
+          @click="loadOverview"
+        >
+          {{ '刷新' }}
+        </el-button>
       </template>
     </el-dialog>
 

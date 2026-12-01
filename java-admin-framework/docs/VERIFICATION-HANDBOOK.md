@@ -3668,6 +3668,43 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6em 门禁契约别名归组回归（check-api-contract）
+
+**背景**：控制器以 `@RequestMapping({"/api/a", "/api/b"})` 注册双路径别名时，门禁把每个
+别名展开为独立路由条目——前端消费其一，另一条永远落进 `backend_only`，产生幽灵差异误导
+契约审计（曾据此误判「缺前端视图」，逐项核实均为伪缺口）。
+
+**修复**：`check-api-contract.py` 新增 `backend_alias_groups()`（同控制器同方法级子路径的
+多 base 别名组）与纯函数 `filter_backend_only()`——任一别名被前端消费即整组视为已消费；
+INFO 汇总携带「别名归组抑制 N 条」可观测。实测 backend_only 36 → 22、抑制 14 条；
+strict 阻断口径（frontend_only / method_mismatch）不受影响。
+
+**验收标准**：`test_check_api_contract.py` 增 3 例全过（别名组抑制纯函数 ×2、真实仓库
+MessageReadController 别名组识别且 grouped < raw），累计 17 例；仓库级
+`test_repo_contract_is_clean` 仍绿；门禁 --strict EXIT=0。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 别名整组裁决 | 任一别名被消费 → 整组不报 backend_only |
+| 孤立路径不受影响 | 非别名组的未消费路径维持原样上报 |
+| 真实仓库识别 | MessageReadController 双 base 别名组被识别且收敛生效 |
+| strict 口径不变 | frontend_only / method_mismatch 阻断逻辑零变化 |
+
+```bash
+cd java-admin-framework
+python3 -m unittest scripts.tests.test_check_api_contract   # 预期 Ran 17 tests, OK
+python3 scripts/check-api-contract.py
+# 预期末行：backend_only 22（别名归组抑制 14 条）；EXIT=0
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：归组按控制器文件内「多 base × 同方法级子路径」识别；单 base 控制器与跨控制器
+共享路径不参与归组。`/api/workflow/instances/{id}` 与 `/api/workflow/tasks/{}/claim`
+为真实未接入端点（前者信息已由审批门户 detail 聚合覆盖、后者与 approval actions 的
+claim 同语义），保留为 REST 层能力、不阻断。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

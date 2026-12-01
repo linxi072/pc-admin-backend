@@ -1,7 +1,14 @@
 <template>
-  <el-card class="page-card profile-card" shadow="never">
+  <el-card
+    class="page-card profile-card"
+    shadow="never"
+  >
     <!-- 加载态：骨架屏避免空白与布局跳动 -->
-    <el-skeleton v-if="loading" :rows="6" animated />
+    <el-skeleton
+      v-if="loading"
+      :rows="6"
+      animated
+    />
 
     <!-- 错误态：给出原因与重试入口 -->
     <el-result
@@ -11,16 +18,28 @@
       :sub-title="error"
     >
       <template #extra>
-        <el-button type="primary" @click="$emit('retry')">{{ '重新加载' }}</el-button>
+        <el-button
+          type="primary"
+          @click="$emit('retry')"
+        >
+          {{ '重新加载' }}
+        </el-button>
       </template>
     </el-result>
 
     <!-- 空态：理论上不应出现（登录即有用户），仍做兜底 -->
-    <el-empty v-else-if="!profile" :description="'暂无个人资料'" />
+    <el-empty
+      v-else-if="!profile"
+      :description="'暂无个人资料'"
+    />
 
     <template v-else>
       <div class="avatar-wrap">
-        <el-avatar :size="72" :src="avatarUrl" class="avatar">
+        <el-avatar
+          :size="72"
+          :src="avatarUrl"
+          class="avatar"
+        >
           {{ (profile.displayName || profile.username || 'U').charAt(0) }}
         </el-avatar>
         <el-upload
@@ -30,14 +49,26 @@
           :http-request="doUpload"
           accept="image/png,image/jpeg,image/gif,image/webp"
         >
-          <el-button size="small" :icon="Camera" :loading="uploading">{{ '更换头像' }}</el-button>
+          <el-button
+            size="small"
+            :icon="Camera"
+            :loading="uploading"
+          >
+            {{ '更换头像' }}
+          </el-button>
         </el-upload>
-        <p class="avatar-tip">{{ '支持 jpg/png/gif/webp，不超过 2MB' }}</p>
+        <p class="avatar-tip">
+          {{ '支持 jpg/png/gif/webp，不超过 2MB' }}
+        </p>
       </div>
 
       <el-divider />
 
-      <el-form label-width="72px" label-position="right" class="info-form">
+      <el-form
+        label-width="72px"
+        label-position="right"
+        class="info-form"
+      >
         <el-form-item :label="'用户名'">
           <span class="readonly">{{ profile.username }}</span>
         </el-form-item>
@@ -46,14 +77,23 @@
         </el-form-item>
         <el-form-item :label="'角色'">
           <span v-if="(profile.roleNames || []).length">{{ (profile.roleNames || []).join(' / ') }}</span>
-          <span v-else class="text-muted">{{ '未分配角色' }}</span>
+          <span
+            v-else
+            class="text-muted"
+          >{{ '未分配角色' }}</span>
         </el-form-item>
         <el-form-item :label="'部门'">
           <span v-if="(profile.orgNames || []).length">{{ (profile.orgNames || []).join(' / ') }}</span>
-          <span v-else class="text-muted">{{ '未分配部门' }}</span>
+          <span
+            v-else
+            class="text-muted"
+          >{{ '未分配部门' }}</span>
         </el-form-item>
         <el-form-item :label="'状态'">
-          <el-tag :type="statusType(profile.status)" size="small">
+          <el-tag
+            :type="statusType(profile.status)"
+            size="small"
+          >
             {{ statusText(profile.status) }}
           </el-tag>
         </el-form-item>

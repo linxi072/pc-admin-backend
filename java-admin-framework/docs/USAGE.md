@@ -68,4 +68,13 @@ python3 scripts/check-all.py --test-tmpdir /tmp             # 受限环境钉定
 - **参考件（非可执行）**：`db/reference/schema_ddl.sql`（DDL）与 `data_dml.sql`（DML）由 `python3 scripts/build_reference_modular.py` 从迁移链整链派生，仅供阅读与追溯，**不可当迁移执行**。header 的版本范围由脚本运行时探测，不写死。
 - **新增迁移后的三件套**：① 追加 `V<N>__*.sql`；② 重跑 `python3 scripts/build_reference_modular.py` 重生成 `db/init/01_full_schema.sql` 与两份参考件；③ 同步更新 `db/migration/README.md` 的「版本 → 模块映射」与「V60–V85 新增表结构与字段变更」章节。缺任一步都会让文档/参考件落后于实现（2026-11-08 曾发现 V60~V81 共 22 个迁移漏派生）。
 - 完整迁移索引、10 张新增表的列清单、6 个新增列与 2 张表重命名见 [`db/migration/README.md`](../scaffold-admin/src/main/resources/db/migration/README.md)。
+
+## 8. Kafka 有序消费的自研 handler 约定（租户作用域）
+
+`OrderedKafkaConsumer` 的 worker 线程（`ordered-kafka-consumer`）**没有 TenantContext 与 SecurityContext**，业务方实现 `OrderedRecordHandler` 接管消息处理时须自行遵守：
+
+- **涉及租户隔离表的读写**：在 handler 内显式 `TenantContext.runWith(...)`/`callWith(...)` 设置作用域（租户来源可编码进消息 key/头或消息体），或在明确跨租户的旁路语义处经 `TenantContext.runWithBypass` 放行——否则 `app.tenant.enforce=true` 时数据访问会收紧到配置默认租户（每 60s 告警一次，见 `TenantEnforcement.shouldWarnNoScope`），造成误归属。
+- **框架内置面无需处理**：默认 `LoggingOrderedRecordHandler` 仅日志、无 DB 访问；死信表 `sys_kafka_poison` 无 `tenant_id` 列，`SqlWriters.withTenant` 对无租户列的表原样放行（平台级留痕）。
+- **异常语义**：handler 抛出的 RuntimeException 会被容器按「批内失败放弃提交」重投（at-least-once），连续 3 次失败即毒消息入死信存储——业务侧应保证幂等而非依赖容器去重兜底。
+
 - 代码侧表/列登记集中在 `scaffold-common` 的 `SqlTables.java`，与迁移链 DDL 一一对应（2026-11-08 字段级扫描：58 个 `TableRef` 常量与 DDL 零差异）。新增表/列须同步登记，否则手写动态 DSL 取不到列。

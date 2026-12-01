@@ -1,30 +1,78 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '通知记录' }}</h2>
+    <h2 class="page-title">
+      {{ '通知记录' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
           <div class="filter-group">
             <span class="filter-label">{{ '渠道' }}</span>
-            <el-select v-model="query.channel" :placeholder="'全部'" clearable style="width: 140px">
-              <el-option :label="'站内信'" value="IN_APP" />
-              <el-option label="Webhook" value="WEBHOOK" />
-              <el-option label="WebSocket" value="WEBSOCKET" />
-              <el-option :label="'邮件'" value="EMAIL" />
-              <el-option :label="'短信'" value="SMS" />
-              <el-option :label="'企业微信机器人'" value="WECOM" />
-              <el-option :label="'钉钉机器人'" value="DINGTALK" />
+            <el-select
+              v-model="query.channel"
+              :placeholder="'全部'"
+              clearable
+              style="width: 140px"
+            >
+              <el-option
+                :label="'站内信'"
+                value="IN_APP"
+              />
+              <el-option
+                label="Webhook"
+                value="WEBHOOK"
+              />
+              <el-option
+                label="WebSocket"
+                value="WEBSOCKET"
+              />
+              <el-option
+                :label="'邮件'"
+                value="EMAIL"
+              />
+              <el-option
+                :label="'短信'"
+                value="SMS"
+              />
+              <el-option
+                :label="'企业微信机器人'"
+                value="WECOM"
+              />
+              <el-option
+                :label="'钉钉机器人'"
+                value="DINGTALK"
+              />
             </el-select>
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '结果' }}</span>
-            <el-select v-model="query.status" :placeholder="'全部'" clearable style="width: 120px">
-              <el-option :label="'成功'" value="SUCCESS" />
-              <el-option :label="'失败'" value="FAILED" />
-              <el-option :label="'已跳过'" value="SKIPPED" />
-              <el-option :label="'聚合中'" value="DIGEST_PENDING" />
+            <el-select
+              v-model="query.status"
+              :placeholder="'全部'"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                :label="'成功'"
+                value="SUCCESS"
+              />
+              <el-option
+                :label="'失败'"
+                value="FAILED"
+              />
+              <el-option
+                :label="'已跳过'"
+                value="SKIPPED"
+              />
+              <el-option
+                :label="'聚合中'"
+                value="DIGEST_PENDING"
+              />
             </el-select>
           </div>
           <div class="filter-group">
@@ -42,110 +90,250 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '关键字' }}</span>
-            <el-input v-model="query.keyword" :placeholder="'渠道/模板/摘要/失败原因/traceId/操作人'" clearable style="width: 260px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.keyword"
+              :placeholder="'渠道/模板/摘要/失败原因/traceId/操作人'"
+              clearable
+              style="width: 260px"
+              @keyup.enter="onSearch"
+            />
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-            <el-button :icon="Download" @click="onExportCsv">{{ '导出当前页 CSV' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
+            <el-button
+              :icon="Download"
+              @click="onExportCsv"
+            >
+              {{ '导出当前页 CSV' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 统计摘要（随筛选联动） -->
-      <el-row :gutter="16" class="summary-row">
+      <el-row
+        :gutter="16"
+        class="summary-row"
+      >
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ summary.total ?? '--' }}</div>
-            <div class="stat-label">{{ '总记录' }}</div>
+            <div class="stat-num">
+              {{ summary.total ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '总记录' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-ok">{{ summary.success ?? '--' }}</div>
-            <div class="stat-label">{{ '成功' }}</div>
+            <div class="stat-num stat-ok">
+              {{ summary.success ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '成功' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-danger">{{ summary.failure ?? '--' }}</div>
-            <div class="stat-label">{{ '失败' }}</div>
+            <div class="stat-num stat-danger">
+              {{ summary.failure ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '失败' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-warning">{{ summary.skipped ?? '--' }}</div>
-            <div class="stat-label">{{ '已跳过' }}</div>
+            <div class="stat-num stat-warning">
+              {{ summary.skipped ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '已跳过' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-info">{{ summary.digestPending ?? '--' }}</div>
-            <div class="stat-label">{{ '聚合中' }}</div>
+            <div class="stat-num stat-info">
+              {{ summary.digestPending ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '聚合中' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ fmtPct(summary.failureRate) }}</div>
-            <div class="stat-label">{{ '失败率' }}</div>
+            <div class="stat-num">
+              {{ fmtPct(summary.failureRate) }}
+            </div>
+            <div class="stat-label">
+              {{ '失败率' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="8">
           <div class="stat-card">
-            <div class="stat-num stat-time">{{ fmtTime(summary.lastSentAt) }}</div>
-            <div class="stat-label">{{ '最近发送' }}</div>
+            <div class="stat-num stat-time">
+              {{ fmtTime(summary.lastSentAt) }}
+            </div>
+            <div class="stat-label">
+              {{ '最近发送' }}
+            </div>
           </div>
         </el-col>
       </el-row>
 
       <!-- 明细表格 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="sentAt" :label="'时间'" width="180" sortable="custom" />
-        <el-table-column :label="'渠道'" width="110">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="sentAt"
+          :label="'时间'"
+          width="180"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'渠道'"
+          width="110"
+        >
           <template #default="{ row }">
-            <el-tag :type="channelTagType(row.channel)" size="small" effect="light">
+            <el-tag
+              :type="channelTagType(row.channel)"
+              size="small"
+              effect="light"
+            >
               {{ channelLabel(row.channel) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="templateCode" :label="'来源模板'" width="150" sortable="custom" show-overflow-tooltip>
+        <el-table-column
+          prop="templateCode"
+          :label="'来源模板'"
+          width="150"
+          sortable="custom"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span v-if="row.templateCode">{{ row.templateCode }}</span>
-            <span v-else class="muted">{{ '直发' }}</span>
+            <span
+              v-else
+              class="muted"
+            >{{ '直发' }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="titleSummary" :label="'标题摘要'" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="contentSummary" :label="'内容摘要'" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="receiverSummary" :label="'接收方（掩码）'" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="receiverCount" :label="'目标数'" width="90" sortable="custom" />
-        <el-table-column prop="delivered" :label="'投递数'" width="90" />
-        <el-table-column :label="'结果'" width="100">
+        <el-table-column
+          prop="titleSummary"
+          :label="'标题摘要'"
+          min-width="160"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="contentSummary"
+          :label="'内容摘要'"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="receiverSummary"
+          :label="'接收方（掩码）'"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="receiverCount"
+          :label="'目标数'"
+          width="90"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="delivered"
+          :label="'投递数'"
+          width="90"
+        />
+        <el-table-column
+          :label="'结果'"
+          width="100"
+        >
           <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" size="small">
+            <el-tag
+              :type="statusTagType(row.status)"
+              size="small"
+            >
               {{ statusLabel(row.status) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="errorMessage" :label="'失败/跳过原因'" min-width="160" show-overflow-tooltip>
+        <el-table-column
+          prop="errorMessage"
+          :label="'失败/跳过原因'"
+          min-width="160"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            <span v-if="row.errorMessage" :class="row.status === 'SKIPPED' ? 'skip-text' : 'error-text'">{{ row.errorMessage }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-if="row.errorMessage"
+              :class="row.status === 'SKIPPED' ? 'skip-text' : 'error-text'"
+            >{{ row.errorMessage }}</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column prop="operatorName" :label="'操作人'" width="120" sortable="custom">
+        <el-table-column
+          prop="operatorName"
+          :label="'操作人'"
+          width="120"
+          sortable="custom"
+        >
           <template #default="{ row }">
             <span v-if="row.operatorName">{{ row.operatorName }}</span>
-            <span v-else class="muted">{{ '系统' }}</span>
+            <span
+              v-else
+              class="muted"
+            >{{ '系统' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="TraceId" width="150">
+        <el-table-column
+          label="TraceId"
+          width="150"
+        >
           <template #default="{ row }">
-            <el-link v-if="row.traceId" type="primary" :underline="false" @click="openTrace(row.traceId)">
+            <el-link
+              v-if="row.traceId"
+              type="primary"
+              :underline="false"
+              @click="openTrace(row.traceId)"
+            >
               {{ row.traceId }}
             </el-link>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
       </el-table>
@@ -161,23 +349,64 @@
           @size-change="onSizeChange"
         />
       </div>
-      <div class="hint">{{ '默认查询最近 7 天记录；覆盖 IN_APP/WEBHOOK/WEBSOCKET/EMAIL/SMS 全渠道的每次投递尝试（含被拒、失败与跳过），标题/正文为摘要、接收方已掩码；短信网关对账请到「短信记录」页；「来源模板」为 M11 按模板发送回填，直发为空；「已跳过」为 M13 通知偏好生效——定向接收者全部退订该类型，非故障、不计入失败率；「聚合中」为 M17 聚合摘要生效——命中类型的定向消息已合并进摘要队列等待阈值/限时合并投递，属独立生命周期态、不计入失败率，且原消息不单独投递。' }}</div>
+      <div class="hint">
+        {{ '默认查询最近 7 天记录；覆盖 IN_APP/WEBHOOK/WEBSOCKET/EMAIL/SMS 全渠道的每次投递尝试（含被拒、失败与跳过），标题/正文为摘要、接收方已掩码；短信网关对账请到「短信记录」页；「来源模板」为 M11 按模板发送回填，直发为空；「已跳过」为 M13 通知偏好生效——定向接收者全部退订该类型，非故障、不计入失败率；「聚合中」为 M17 聚合摘要生效——命中类型的定向消息已合并进摘要队列等待阈值/限时合并投递，属独立生命周期态、不计入失败率，且原消息不单独投递。' }}
+      </div>
     </el-card>
 
     <!-- TraceId 操作链路抽屉：与操作日志页同口径，展示同一请求的操作序列 -->
-    <el-drawer v-model="traceVisible" :title="`操作链路 · ${activeTraceId}`" size="480px">
-      <el-table :data="traceRows" v-loading="traceLoading" border stripe size="small">
-        <el-table-column prop="occurredAt" :label="'时间'" width="170" />
-        <el-table-column prop="moduleCode" :label="'模块'" width="90" />
-        <el-table-column prop="operationName" :label="'操作'" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="resultCode" :label="'错误码'" width="110">
+    <el-drawer
+      v-model="traceVisible"
+      :title="`操作链路 · ${activeTraceId}`"
+      size="480px"
+    >
+      <el-table
+        v-loading="traceLoading"
+        :data="traceRows"
+        border
+        stripe
+        size="small"
+      >
+        <el-table-column
+          prop="occurredAt"
+          :label="'时间'"
+          width="170"
+        />
+        <el-table-column
+          prop="moduleCode"
+          :label="'模块'"
+          width="90"
+        />
+        <el-table-column
+          prop="operationName"
+          :label="'操作'"
+          min-width="140"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="resultCode"
+          :label="'错误码'"
+          width="110"
+        >
           <template #default="{ row }">
-            <el-tag v-if="row.resultCode" type="danger" size="small">{{ row.resultCode }}</el-tag>
-            <span v-else class="muted">--</span>
+            <el-tag
+              v-if="row.resultCode"
+              type="danger"
+              size="small"
+            >
+              {{ row.resultCode }}
+            </el-tag>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
       </el-table>
-      <div v-if="!traceLoading && traceRows.length === 0" class="muted trace-empty">
+      <div
+        v-if="!traceLoading && traceRows.length === 0"
+        class="muted trace-empty"
+      >
         {{ '该链路暂无审计操作记录' }}
       </div>
     </el-drawer>

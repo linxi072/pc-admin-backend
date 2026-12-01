@@ -1,19 +1,33 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '缓存监控' }}</h2>
+    <h2 class="page-title">
+      {{ '缓存监控' }}
+    </h2>
 
     <!-- 汇总指标卡 + 操作区 -->
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="toolbar">
         <div class="toolbar-filters">
           <span class="card-title">{{ '进程内缓存总览' }}</span>
           <div class="filter-group">
-            <el-checkbox v-model="autoRefresh">{{ '自动刷新(10s)' }}</el-checkbox>
+            <el-checkbox v-model="autoRefresh">
+              {{ '自动刷新(10s)' }}
+            </el-checkbox>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Refresh" :loading="loading" @click="load">{{ '刷新' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Refresh"
+              :loading="loading"
+              @click="load"
+            >
+              {{ '刷新' }}
+            </el-button>
           </div>
         </div>
       </div>
@@ -21,31 +35,59 @@
       <el-row :gutter="16">
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '缓存实例数' }}</div>
-            <div class="metric-value">{{ caches.length }}</div>
-            <div class="metric-sub">{{ '当前进程内注册的缓存' }}</div>
+            <div class="metric-label">
+              {{ '缓存实例数' }}
+            </div>
+            <div class="metric-value">
+              {{ caches.length }}
+            </div>
+            <div class="metric-sub">
+              {{ '当前进程内注册的缓存' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '缓存条目总数' }}</div>
-            <div class="metric-value">{{ summary.entries }}</div>
-            <div class="metric-sub">{{ '各缓存当前驻留条目' }}</div>
+            <div class="metric-label">
+              {{ '缓存条目总数' }}
+            </div>
+            <div class="metric-value">
+              {{ summary.entries }}
+            </div>
+            <div class="metric-sub">
+              {{ '各缓存当前驻留条目' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '综合命中率' }}</div>
-            <div class="metric-value">{{ fmtPct(summary.hitRate) }}</div>
-            <el-progress :percentage="pctNum(summary.hitRate)" :stroke-width="8" :show-text="false" />
-            <div class="metric-sub">命中 {{ summary.hit }} / 未命中 {{ summary.miss }}</div>
+            <div class="metric-label">
+              {{ '综合命中率' }}
+            </div>
+            <div class="metric-value">
+              {{ fmtPct(summary.hitRate) }}
+            </div>
+            <el-progress
+              :percentage="pctNum(summary.hitRate)"
+              :stroke-width="8"
+              :show-text="false"
+            />
+            <div class="metric-sub">
+              命中 {{ summary.hit }} / 未命中 {{ summary.miss }}
+            </div>
           </div>
         </el-col>
         <el-col :span="6">
           <div class="metric-card">
-            <div class="metric-label">{{ '累计淘汰数' }}</div>
-            <div class="metric-value">{{ summary.evict }}</div>
-            <div class="metric-sub">{{ '过期清理 + 主动失效 + 手动清理' }}</div>
+            <div class="metric-label">
+              {{ '累计淘汰数' }}
+            </div>
+            <div class="metric-value">
+              {{ summary.evict }}
+            </div>
+            <div class="metric-sub">
+              {{ '过期清理 + 主动失效 + 手动清理' }}
+            </div>
           </div>
         </el-col>
       </el-row>
@@ -53,30 +95,89 @@
 
     <!-- 缓存明细 -->
     <el-card class="page-card">
-      <el-table :data="caches" v-loading="loading" border stripe>
-        <el-table-column prop="name" :label="'缓存名称'" width="160" />
-        <el-table-column prop="type" :label="'实现类型'" width="200" />
-        <el-table-column prop="entries" :label="'条目数'" width="100" sortable />
-        <el-table-column prop="hitCount" :label="'命中'" width="100" sortable />
-        <el-table-column prop="missCount" :label="'未命中'" width="100" sortable />
-        <el-table-column :label="'命中率'" min-width="160">
+      <el-table
+        v-loading="loading"
+        :data="caches"
+        border
+        stripe
+      >
+        <el-table-column
+          prop="name"
+          :label="'缓存名称'"
+          width="160"
+        />
+        <el-table-column
+          prop="type"
+          :label="'实现类型'"
+          width="200"
+        />
+        <el-table-column
+          prop="entries"
+          :label="'条目数'"
+          width="100"
+          sortable
+        />
+        <el-table-column
+          prop="hitCount"
+          :label="'命中'"
+          width="100"
+          sortable
+        />
+        <el-table-column
+          prop="missCount"
+          :label="'未命中'"
+          width="100"
+          sortable
+        />
+        <el-table-column
+          :label="'命中率'"
+          min-width="160"
+        >
           <template #default="{ row }">
             <div class="hit-cell">
               <span class="hit-text">{{ fmtPct(row.hitRate == null ? null : row.hitRate * 100) }}</span>
-              <el-progress :percentage="pctNum(row.hitRate == null ? null : row.hitRate * 100)" :stroke-width="6" :show-text="false" />
+              <el-progress
+                :percentage="pctNum(row.hitRate == null ? null : row.hitRate * 100)"
+                :stroke-width="6"
+                :show-text="false"
+              />
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="evictCount" :label="'淘汰'" width="90" sortable />
-        <el-table-column label="TTL" width="110">
+        <el-table-column
+          prop="evictCount"
+          :label="'淘汰'"
+          width="90"
+          sortable
+        />
+        <el-table-column
+          label="TTL"
+          width="110"
+        >
           <template #default="{ row }">
             {{ row.ttlMillis == null ? '不过期' : (row.ttlMillis / 1000) + ' s' }}
           </template>
         </el-table-column>
-        <el-table-column prop="description" :label="'用途'" min-width="220" show-overflow-tooltip />
-        <el-table-column :label="'操作'" width="110" fixed="right">
+        <el-table-column
+          prop="description"
+          :label="'用途'"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'操作'"
+          width="110"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button type="danger" size="small" :icon="Delete" @click="onClear(row)">{{ '清理' }}</el-button>
+            <el-button
+              type="danger"
+              size="small"
+              :icon="Delete"
+              @click="onClear(row)"
+            >
+              {{ '清理' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>

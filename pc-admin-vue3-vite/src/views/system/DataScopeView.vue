@@ -1,15 +1,26 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '数据权限' }}</h2>
+    <h2 class="page-title">
+      {{ '数据权限' }}
+    </h2>
 
-    <div class="toolbar" style="margin-bottom: 12px">
+    <div
+      class="toolbar"
+      style="margin-bottom: 12px"
+    >
       <div class="toolbar-filters">
         <span class="filter-label">
           {{ '为指定角色配置各数据资源的可见范围。与菜单/接口权限相互独立，修改后立即生效，无需重新登录。' }}
         </span>
       </div>
       <div class="toolbar-actions">
-        <el-button :icon="Refresh" :loading="loading" @click="loadRows">{{ '刷新' }}</el-button>
+        <el-button
+          :icon="Refresh"
+          :loading="loading"
+          @click="loadRows"
+        >
+          {{ '刷新' }}
+        </el-button>
       </div>
     </div>
 
@@ -22,7 +33,10 @@
     />
 
     <el-card class="page-card section">
-      <el-form :inline="true" @submit.prevent>
+      <el-form
+        :inline="true"
+        @submit.prevent
+      >
         <el-form-item :label="'角色'">
           <el-select
             v-model="selectedRoleId"
@@ -32,7 +46,12 @@
             :loading="roleLoading"
             @change="onRoleChange"
           >
-            <el-option v-for="r in roles" :key="r.id" :label="r.roleName" :value="r.id" />
+            <el-option
+              v-for="r in roles"
+              :key="r.id"
+              :label="r.roleName"
+              :value="r.id"
+            />
           </el-select>
         </el-form-item>
       </el-form>
@@ -48,18 +67,29 @@
 
       <el-table
         v-if="selectedRoleId"
-        :data="rows"
         v-loading="loading"
+        :data="rows"
         :empty-text="'暂无可配置资源'"
         style="width: 100%"
       >
-        <el-table-column prop="resourceName" :label="'资源'" min-width="160" />
-        <el-table-column prop="resourceCode" :label="'资源编码'" min-width="160">
+        <el-table-column
+          prop="resourceName"
+          :label="'资源'"
+          min-width="160"
+        />
+        <el-table-column
+          prop="resourceCode"
+          :label="'资源编码'"
+          min-width="160"
+        >
           <template #default="{ row }">
             <span class="muted">{{ row.resourceCode }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'数据范围'" width="260">
+        <el-table-column
+          :label="'数据范围'"
+          width="260"
+        >
           <template #default="{ row }">
             <el-select
               v-model="row.scopeType"
@@ -67,29 +97,63 @@
               :placeholder="'未配置（默认仅本人）'"
               @change="onScopeChange(row)"
             >
-              <el-option v-for="o in SCOPE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+              <el-option
+                v-for="o in SCOPE_OPTIONS"
+                :key="o.value"
+                :label="o.label"
+                :value="o.value"
+              />
             </el-select>
           </template>
         </el-table-column>
-        <el-table-column :label="'自定义部门'" min-width="200">
+        <el-table-column
+          :label="'自定义部门'"
+          min-width="200"
+        >
           <template #default="{ row }">
-            <el-button v-if="row.scopeType === 'CUSTOM'" link type="primary" @click="openOrgDialog(row)">
+            <el-button
+              v-if="row.scopeType === 'CUSTOM'"
+              link
+              type="primary"
+              @click="openOrgDialog(row)"
+            >
               选择部门（{{ row.orgIds?.length || 0 }}）
             </el-button>
-            <span v-else class="muted">—</span>
+            <span
+              v-else
+              class="muted"
+            >—</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="120" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="120"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button type="primary" size="small" :loading="row.saving" @click="saveRow(row)">{{ '保存' }}</el-button>
+            <el-button
+              type="primary"
+              size="small"
+              :loading="row.saving"
+              @click="saveRow(row)"
+            >
+              {{ '保存' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
 
-      <el-empty v-else :description="'请先选择角色'" />
+      <el-empty
+        v-else
+        :description="'请先选择角色'"
+      />
     </el-card>
 
-    <el-dialog v-model="orgDialogVisible" :title="'选择可见部门'" width="440px">
+    <el-dialog
+      v-model="orgDialogVisible"
+      :title="'选择可见部门'"
+      width="440px"
+    >
       <el-tree
         ref="orgTreeRef"
         :data="orgTreeData"
@@ -100,8 +164,15 @@
         style="max-height: 360px; overflow: auto"
       />
       <template #footer>
-        <el-button @click="orgDialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" @click="confirmOrgDialog">{{ '确定' }}</el-button>
+        <el-button @click="orgDialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          @click="confirmOrgDialog"
+        >
+          {{ '确定' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

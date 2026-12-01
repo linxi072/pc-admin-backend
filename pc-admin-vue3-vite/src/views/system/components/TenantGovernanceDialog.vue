@@ -1,5 +1,10 @@
 <template>
-  <el-dialog v-model="visible" :title="'租户治理'" width="960px" @open="loadOverview">
+  <el-dialog
+    v-model="visible"
+    :title="'租户治理'"
+    width="960px"
+    @open="loadOverview"
+  >
     <el-alert
       type="warning"
       :closable="false"
@@ -9,27 +14,72 @@
     />
 
     <el-tabs v-model="active">
-      <el-tab-pane :label="'数据总览'" name="overview">
+      <el-tab-pane
+        :label="'数据总览'"
+        name="overview"
+      >
         <div v-loading="loading">
-          <el-table :data="overview" border stripe default-expand-all :empty-text="'（空）'">
+          <el-table
+            :data="overview"
+            border
+            stripe
+            default-expand-all
+            :empty-text="'（空）'"
+          >
             <el-table-column type="expand">
               <template #default="{ row }">
-                <el-table :data="toPairs(row.tableCounts)" border size="small" style="margin: 8px 0">
-                  <el-table-column prop="name" :label="'业务表'" min-width="240" />
-                  <el-table-column prop="count" :label="'行数'" width="140" align="right" />
+                <el-table
+                  :data="toPairs(row.tableCounts)"
+                  border
+                  size="small"
+                  style="margin: 8px 0"
+                >
+                  <el-table-column
+                    prop="name"
+                    :label="'业务表'"
+                    min-width="240"
+                  />
+                  <el-table-column
+                    prop="count"
+                    :label="'行数'"
+                    width="140"
+                    align="right"
+                  />
                 </el-table>
               </template>
             </el-table-column>
-            <el-table-column prop="tenantName" :label="'租户名称'" min-width="200" />
-            <el-table-column prop="tenantId" :label="'租户 ID'" width="120" />
-            <el-table-column prop="totalRows" :label="'业务数据总量'" width="160" align="right" />
+            <el-table-column
+              prop="tenantName"
+              :label="'租户名称'"
+              min-width="200"
+            />
+            <el-table-column
+              prop="tenantId"
+              :label="'租户 ID'"
+              width="120"
+            />
+            <el-table-column
+              prop="totalRows"
+              :label="'业务数据总量'"
+              width="160"
+              align="right"
+            />
           </el-table>
         </div>
       </el-tab-pane>
 
-      <el-tab-pane :label="'存量归位'" name="backfill">
-        <el-form :model="backfillForm" label-width="160px">
-          <el-form-item :label="'归位目标租户 ID'" required>
+      <el-tab-pane
+        :label="'存量归位'"
+        name="backfill"
+      >
+        <el-form
+          :model="backfillForm"
+          label-width="160px"
+        >
+          <el-form-item
+            :label="'归位目标租户 ID'"
+            required
+          >
             <el-input
               v-model.number="backfillForm.targetTenantId"
               type="number"
@@ -42,14 +92,25 @@
             @confirm="onBackfill"
           >
             <template #reference>
-              <el-button type="danger" :loading="backfillLoading">{{ '存量归位' }}</el-button>
+              <el-button
+                type="danger"
+                :loading="backfillLoading"
+              >
+                {{ '存量归位' }}
+              </el-button>
             </template>
           </el-popconfirm>
         </el-form>
       </el-tab-pane>
 
-      <el-tab-pane :label="'跨租户迁移'" name="reassign">
-        <el-form :model="reassignForm" label-width="160px">
+      <el-tab-pane
+        :label="'跨租户迁移'"
+        name="reassign"
+      >
+        <el-form
+          :model="reassignForm"
+          label-width="160px"
+        >
           <el-form-item :label="'迁移源租户 ID'">
             <el-input
               v-model.number="reassignForm.fromTenantId"
@@ -57,7 +118,10 @@
               :placeholder="'选填'"
             />
           </el-form-item>
-          <el-form-item :label="'迁移目标租户 ID'" required>
+          <el-form-item
+            :label="'迁移目标租户 ID'"
+            required
+          >
             <el-input
               v-model.number="reassignForm.toTenantId"
               type="number"
@@ -72,7 +136,12 @@
               :placeholder="'留空表示迁移全部业务表'"
               style="width: 100%"
             >
-              <el-option v-for="name in tableOptions" :key="name" :label="name" :value="name" />
+              <el-option
+                v-for="name in tableOptions"
+                :key="name"
+                :label="name"
+                :value="name"
+              />
             </el-select>
           </el-form-item>
           <el-popconfirm
@@ -81,7 +150,12 @@
             @confirm="onReassign"
           >
             <template #reference>
-              <el-button type="danger" :loading="reassignLoading">{{ '跨租户迁移' }}</el-button>
+              <el-button
+                type="danger"
+                :loading="reassignLoading"
+              >
+                {{ '跨租户迁移' }}
+              </el-button>
             </template>
           </el-popconfirm>
         </el-form>
@@ -89,7 +163,9 @@
     </el-tabs>
 
     <template #footer>
-      <el-button @click="visible = false">{{ '关闭' }}</el-button>
+      <el-button @click="visible = false">
+        {{ '关闭' }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

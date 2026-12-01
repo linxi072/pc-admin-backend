@@ -1,19 +1,39 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '模板中心' }}</h2>
+    <h2 class="page-title">
+      {{ '模板中心' }}
+    </h2>
 
-    <el-tabs v-model="activeTab" class="tpl-tabs">
+    <el-tabs
+      v-model="activeTab"
+      class="tpl-tabs"
+    >
       <!-- ============ 导出模板 ============ -->
-      <el-tab-pane name="export" :label="'导出模板'">
-        <el-card class="page-card" shadow="never">
+      <el-tab-pane
+        name="export"
+        :label="'导出模板'"
+      >
+        <el-card
+          class="page-card"
+          shadow="never"
+        >
           <template #header>
             <span class="card-title">{{ '导出模板' }}</span>
           </template>
 
           <!-- 文件管理列表导出：附筛选条件 -->
-          <div v-if="filesTemplate" class="filter-bar">
+          <div
+            v-if="filesTemplate"
+            class="filter-bar"
+          >
             <span class="filter-label">{{ '来源功能模块' }}</span>
-            <el-select v-model="query.sourceModule" :placeholder="'全部'" clearable filterable style="width: 180px">
+            <el-select
+              v-model="query.sourceModule"
+              :placeholder="'全部'"
+              clearable
+              filterable
+              style="width: 180px"
+            >
               <el-option
                 v-for="opt in sourceModuleOptions"
                 :key="opt.value"
@@ -40,9 +60,16 @@
           </div>
 
           <!-- 报表管理导出：附报表类型 / 统计窗口 / 关键字（与报表管理页同一数据与口径） -->
-          <div v-else-if="reportTemplate" class="filter-bar">
+          <div
+            v-else-if="reportTemplate"
+            class="filter-bar"
+          >
             <span class="filter-label">{{ '报表类型' }}</span>
-            <el-select v-model="query.reportType" style="width: 180px" @keyup.enter="onExport(reportTemplate)">
+            <el-select
+              v-model="query.reportType"
+              style="width: 180px"
+              @keyup.enter="onExport(reportTemplate)"
+            >
               <el-option
                 v-for="opt in reportTypeOptions"
                 :key="opt.value"
@@ -51,9 +78,19 @@
               />
             </el-select>
             <span class="filter-label">{{ '统计窗口' }}</span>
-            <el-select v-model="query.reportRange" style="width: 140px" @keyup.enter="onExport(reportTemplate)">
-              <el-option :label="'近 7 天'" value="LAST_7D" />
-              <el-option :label="'近 30 天'" value="LAST_30D" />
+            <el-select
+              v-model="query.reportRange"
+              style="width: 140px"
+              @keyup.enter="onExport(reportTemplate)"
+            >
+              <el-option
+                :label="'近 7 天'"
+                value="LAST_7D"
+              />
+              <el-option
+                :label="'近 30 天'"
+                value="LAST_30D"
+              />
             </el-select>
             <span class="filter-label">{{ '关键字' }}</span>
             <el-input
@@ -65,22 +102,50 @@
             />
           </div>
 
-          <el-table :data="exportRows" v-loading="exportLoading" border stripe>
-            <el-table-column prop="displayName" :label="'模板名称'" min-width="200" />
-            <el-table-column prop="fileName" :label="'文件名'" width="200" />
-            <el-table-column prop="code" :label="'编码'" width="160">
+          <el-table
+            v-loading="exportLoading"
+            :data="exportRows"
+            border
+            stripe
+          >
+            <el-table-column
+              prop="displayName"
+              :label="'模板名称'"
+              min-width="200"
+            />
+            <el-table-column
+              prop="fileName"
+              :label="'文件名'"
+              width="200"
+            />
+            <el-table-column
+              prop="code"
+              :label="'编码'"
+              width="160"
+            >
               <template #default="{ row }">
-                <el-tag size="small" type="info">{{ row.code }}</el-tag>
+                <el-tag
+                  size="small"
+                  type="info"
+                >
+                  {{ row.code }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'操作'" width="260" fixed="right">
+            <el-table-column
+              :label="'操作'"
+              width="260"
+              fixed="right"
+            >
               <template #default="{ row }">
                 <el-button
                   type="primary"
                   :icon="Download"
                   :loading="exporting === row.code + ':CSV'"
                   @click="onExport(row, 'CSV')"
-                >{{ '导出 CSV' }}</el-button>
+                >
+                  {{ '导出 CSV' }}
+                </el-button>
                 <!-- 按模板声明渲染双格式按钮（formats 由后端 /templates 返回，单表与多段模板均可声明 XLSX） -->
                 <el-button
                   v-if="supportsXlsx(row)"
@@ -88,14 +153,18 @@
                   :icon="Download"
                   :loading="exporting === row.code + ':XLSX'"
                   @click="onExport(row, 'XLSX')"
-                >{{ '导出 XLSX' }}</el-button>
+                >
+                  {{ '导出 XLSX' }}
+                </el-button>
                 <el-button
                   v-if="supportsPdf(row)"
                   type="warning"
                   :icon="Download"
                   :loading="exporting === row.code + ':PDF'"
                   @click="onExport(row, 'PDF', true)"
-                >{{ '导出 PDF（异步）' }}</el-button>
+                >
+                  {{ '导出 PDF（异步）' }}
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -103,50 +172,124 @@
       </el-tab-pane>
 
       <!-- ============ 导入模板 ============ -->
-      <el-tab-pane name="import" :label="'导入模板'">
-        <el-card class="page-card" shadow="never">
+      <el-tab-pane
+        name="import"
+        :label="'导入模板'"
+      >
+        <el-card
+          class="page-card"
+          shadow="never"
+        >
           <template #header>
             <span class="card-title">{{ '导入模板' }}</span>
           </template>
 
-          <el-table :data="importRows" v-loading="importLoading" border stripe>
-            <el-table-column prop="displayName" :label="'模板名称'" min-width="140" />
-            <el-table-column prop="code" :label="'编码'" width="140">
+          <el-table
+            v-loading="importLoading"
+            :data="importRows"
+            border
+            stripe
+          >
+            <el-table-column
+              prop="displayName"
+              :label="'模板名称'"
+              min-width="140"
+            />
+            <el-table-column
+              prop="code"
+              :label="'编码'"
+              width="140"
+            >
               <template #default="{ row }">
-                <el-tag size="small" type="info">{{ row.code }}</el-tag>
+                <el-tag
+                  size="small"
+                  type="info"
+                >
+                  {{ row.code }}
+                </el-tag>
               </template>
             </el-table-column>
-            <el-table-column :label="'表头列'" min-width="280">
+            <el-table-column
+              :label="'表头列'"
+              min-width="280"
+            >
               <template #default="{ row }">
                 <template v-if="row.multiSegment">
-                  <div v-for="seg in row.segments" :key="seg.name" class="segment-block">
-                    <el-tag size="small" type="warning" class="segment-name">{{ seg.name }}</el-tag>
-                    <el-tag v-for="h in seg.headers" :key="h" size="small" class="header-tag">{{ h }}</el-tag>
+                  <div
+                    v-for="seg in row.segments"
+                    :key="seg.name"
+                    class="segment-block"
+                  >
+                    <el-tag
+                      size="small"
+                      type="warning"
+                      class="segment-name"
+                    >
+                      {{ seg.name }}
+                    </el-tag>
+                    <el-tag
+                      v-for="h in seg.headers"
+                      :key="h"
+                      size="small"
+                      class="header-tag"
+                    >
+                      {{ h }}
+                    </el-tag>
                   </div>
                 </template>
                 <template v-else>
-                  <el-tag v-for="h in row.headers" :key="h" size="small" class="header-tag">{{ h }}</el-tag>
+                  <el-tag
+                    v-for="h in row.headers"
+                    :key="h"
+                    size="small"
+                    class="header-tag"
+                  >
+                    {{ h }}
+                  </el-tag>
                 </template>
               </template>
             </el-table-column>
-            <el-table-column :label="'操作'" width="360" fixed="right">
+            <el-table-column
+              :label="'操作'"
+              width="360"
+              fixed="right"
+            >
               <template #default="{ row }">
                 <el-button
                   type="primary"
                   :icon="Download"
                   :loading="downloading === row.code + ':XLSX'"
                   @click="onDownloadTemplate(row, 'XLSX')"
-                >{{ '下载模板 XLSX' }}</el-button>
-                <el-tooltip v-if="row.multiSegment" :content="'多段模板仅支持 XLSX（含多工作表）'" placement="top">
-                  <el-button :icon="Download" disabled>CSV</el-button>
+                >
+                  {{ '下载模板 XLSX' }}
+                </el-button>
+                <el-tooltip
+                  v-if="row.multiSegment"
+                  :content="'多段模板仅支持 XLSX（含多工作表）'"
+                  placement="top"
+                >
+                  <el-button
+                    :icon="Download"
+                    disabled
+                  >
+                    CSV
+                  </el-button>
                 </el-tooltip>
                 <el-button
                   v-else
                   :icon="Download"
                   :loading="downloading === row.code + ':CSV'"
                   @click="onDownloadTemplate(row, 'CSV')"
-                >CSV</el-button>
-                <el-button type="success" :icon="Upload" @click="openImport(row)">{{ '导入' }}</el-button>
+                >
+                  CSV
+                </el-button>
+                <el-button
+                  type="success"
+                  :icon="Upload"
+                  @click="openImport(row)"
+                >
+                  {{ '导入' }}
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -155,12 +298,22 @@
     </el-tabs>
 
     <!-- 导入对话框（跨 Tab 复用，仅导入面板触发） -->
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="780px" @closed="resetDialog">
-      <el-alert type="info" :closable="false" show-icon class="dialog-tip">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="780px"
+      @closed="resetDialog"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        class="dialog-tip"
+      >
         <template #title>
           请先下载模板，严格按模板表头填写后上传（支持 CSV / XLSX）。建议先「预检」确认数据无误，再「确认导入」。
           <template v-if="current && current.multiSegment">
-            <br />{{ '本模板为' }}<b>{{ '多段结构' }}</b>，仅支持 XLSX：每个工作表对应一段数据，工作表名须与模板完全一致。
+            <br>{{ '本模板为' }}<b>{{ '多段结构' }}</b>，仅支持 XLSX：每个工作表对应一段数据，工作表名须与模板完全一致。
           </template>
         </template>
       </el-alert>
@@ -176,10 +329,16 @@
         :on-remove="onFileRemove"
         :on-exceed="onExceed"
       >
-        <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-        <div class="el-upload__text">{{ '将文件拖到此处，或' }}<em>{{ '点击选择' }}</em></div>
+        <el-icon class="el-icon--upload">
+          <UploadFilled />
+        </el-icon>
+        <div class="el-upload__text">
+          {{ '将文件拖到此处，或' }}<em>{{ '点击选择' }}</em>
+        </div>
         <template #tip>
-          <div class="el-upload__tip">{{ '仅支持 .csv / .xlsx 单文件；表头须与模板完全一致' }}</div>
+          <div class="el-upload__tip">
+            {{ '仅支持 .csv / .xlsx 单文件；表头须与模板完全一致' }}
+          </div>
         </template>
       </el-upload>
 
@@ -200,7 +359,11 @@
             （下方仅展示前 {{ result.errors.length }} 条失败明细）
           </span>
           <template v-if="result.segments && result.segments.length > 1">
-            <div v-for="seg in result.segments" :key="seg.name" class="seg-summary">
+            <div
+              v-for="seg in result.segments"
+              :key="seg.name"
+              class="seg-summary"
+            >
               · {{ seg.name }}：{{ seg.totalRows }} 行 / 成功 {{ seg.successCount }} / 失败 {{ seg.failureCount }}
             </div>
           </template>
@@ -216,24 +379,48 @@
         max-height="260"
         class="error-table"
       >
-        <el-table-column v-if="resultHasSegment" prop="segment" :label="'数据段'" width="120" />
-        <el-table-column prop="rowNo" :label="'数据行号'" width="110" />
-        <el-table-column prop="message" :label="'失败原因'" />
+        <el-table-column
+          v-if="resultHasSegment"
+          prop="segment"
+          :label="'数据段'"
+          width="120"
+        />
+        <el-table-column
+          prop="rowNo"
+          :label="'数据行号'"
+          width="110"
+        />
+        <el-table-column
+          prop="message"
+          :label="'失败原因'"
+        />
       </el-table>
 
       <div class="submit-row">
-        <el-checkbox v-model="withReport">{{ '失败时下载错误报告（CSV，含失败行原始值）' }}</el-checkbox>
+        <el-checkbox v-model="withReport">
+          {{ '失败时下载错误报告（CSV，含失败行原始值）' }}
+        </el-checkbox>
       </div>
 
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '关闭' }}</el-button>
-        <el-button :icon="View" :loading="submitting === 'dry'" @click="onSubmit(true)">{{ '预检' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '关闭' }}
+        </el-button>
+        <el-button
+          :icon="View"
+          :loading="submitting === 'dry'"
+          @click="onSubmit(true)"
+        >
+          {{ '预检' }}
+        </el-button>
         <el-button
           type="primary"
           :icon="Upload"
           :loading="submitting === 'real'"
           @click="onSubmit(false)"
-        >{{ '确认导入' }}</el-button>
+        >
+          {{ '确认导入' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

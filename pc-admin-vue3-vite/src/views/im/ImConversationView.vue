@@ -1,15 +1,28 @@
 <template>
   <div>
-    <h2 class="page-title">{{ 'IM 消息中心' }}</h2>
+    <h2 class="page-title">
+      {{ 'IM 消息中心' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <div class="im-layout">
         <!-- 左侧：会话列表 -->
         <div class="conv-list">
           <div class="conv-header">
             <span>{{ '我的会话' }}</span>
-            <el-badge :value="totalUnread" :hidden="!totalUnread" type="danger">
-              <el-button link :icon="Refresh" @click="loadConversations" />
+            <el-badge
+              :value="totalUnread"
+              :hidden="!totalUnread"
+              type="danger"
+            >
+              <el-button
+                link
+                :icon="Refresh"
+                @click="loadConversations"
+              />
             </el-badge>
           </div>
           <el-scrollbar height="480px">
@@ -22,23 +35,38 @@
             >
               <div class="conv-item-main">
                 <div class="conv-item-title">
-                  <el-tag size="small" :type="conv.conversationType === 'GROUP' ? 'warning' : 'primary'">
+                  <el-tag
+                    size="small"
+                    :type="conv.conversationType === 'GROUP' ? 'warning' : 'primary'"
+                  >
                     {{ conv.conversationType === 'GROUP' ? '群聊' : '单聊' }}
                   </el-tag>
                   <span class="title-text">{{ conv.title || '（未命名会话）' }}</span>
                 </div>
-                <div class="conv-item-preview">{{ conv.lastMessagePreview || '暂无消息' }}</div>
+                <div class="conv-item-preview">
+                  {{ conv.lastMessagePreview || '暂无消息' }}
+                </div>
               </div>
               <div class="conv-item-side">
                 <span class="conv-item-time">{{ shortTime(conv.lastMessageAt) }}</span>
-                <el-badge v-if="conv.unreadCount" :value="conv.unreadCount" type="danger" />
+                <el-badge
+                  v-if="conv.unreadCount"
+                  :value="conv.unreadCount"
+                  type="danger"
+                />
               </div>
             </div>
-            <el-empty v-if="!loadingConversations && conversations.length === 0" :description="'暂无会话'" />
+            <el-empty
+              v-if="!loadingConversations && conversations.length === 0"
+              :description="'暂无会话'"
+            />
           </el-scrollbar>
         </div>
 
-        <el-divider direction="vertical" class="layout-divider" />
+        <el-divider
+          direction="vertical"
+          class="layout-divider"
+        />
 
         <!-- 右侧：消息区 -->
         <div class="msg-panel">
@@ -54,8 +82,15 @@
                 @current-change="loadMessages"
               />
             </div>
-            <el-scrollbar ref="msgScrollbar" height="380px" class="msg-scroll">
-              <div class="msg-list" v-loading="loadingMessages">
+            <el-scrollbar
+              ref="msgScrollbar"
+              height="380px"
+              class="msg-scroll"
+            >
+              <div
+                v-loading="loadingMessages"
+                class="msg-list"
+              >
                 <div
                   v-for="msg in messages"
                   :key="msg.id"
@@ -67,8 +102,18 @@
                       <span>{{ '发送者' }} #{{ msg.senderId }}</span>
                       <span>{{ formatTime(msg.createdAt) }}</span>
                     </div>
-                    <div v-if="isRecalled(msg)" class="msg-recalled">{{ '消息已撤回' }}</div>
-                    <div v-else class="msg-bubble">{{ msg.content }}</div>
+                    <div
+                      v-if="isRecalled(msg)"
+                      class="msg-recalled"
+                    >
+                      {{ '消息已撤回' }}
+                    </div>
+                    <div
+                      v-else
+                      class="msg-bubble"
+                    >
+                      {{ msg.content }}
+                    </div>
                     <el-button
                       v-if="isMine(msg) && !isRecalled(msg)"
                       link
@@ -81,7 +126,10 @@
                     </el-button>
                   </div>
                 </div>
-                <el-empty v-if="!loadingMessages && messages.length === 0" :description="'暂无消息'" />
+                <el-empty
+                  v-if="!loadingMessages && messages.length === 0"
+                  :description="'暂无消息'"
+                />
               </div>
             </el-scrollbar>
             <div class="msg-input">
@@ -94,10 +142,20 @@
                 show-word-limit
                 @keydown.enter.exact.prevent="onSend"
               />
-              <el-button type="primary" :loading="sending" @click="onSend">{{ '发送' }}</el-button>
+              <el-button
+                type="primary"
+                :loading="sending"
+                @click="onSend"
+              >
+                {{ '发送' }}
+              </el-button>
             </div>
           </template>
-          <el-empty v-else :description="'请从左侧选择一个会话开始聊天'" class="msg-empty" />
+          <el-empty
+            v-else
+            :description="'请从左侧选择一个会话开始聊天'"
+            class="msg-empty"
+          />
         </div>
       </div>
     </el-card>

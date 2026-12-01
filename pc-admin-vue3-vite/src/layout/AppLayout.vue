@@ -1,11 +1,21 @@
 <template>
   <el-container class="app-root">
-    <el-header class="app-header" height="56px">
-      <Topbar :collapsed="collapsed" @toggle="onToggle" />
+    <el-header
+      class="app-header"
+      height="56px"
+    >
+      <Topbar
+        :collapsed="collapsed"
+        @toggle="onToggle"
+      />
     </el-header>
     <el-container class="app-body">
       <!-- 桌面端：常驻侧边栏（可折叠为图标栏） -->
-      <el-aside v-if="!isMobile" :width="collapsed ? '64px' : '220px'" class="app-aside">
+      <el-aside
+        v-if="!isMobile"
+        :width="collapsed ? '64px' : '220px'"
+        class="app-aside"
+      >
         <Sidebar :collapsed="collapsed" />
       </el-aside>
       <!-- 移动端：侧边栏改为抽屉式浮层，由顶栏汉堡按钮唤起，避免窄屏占用内容区 -->
@@ -18,17 +28,30 @@
         class="app-drawer"
         @update:model-value="drawerOpen = $event"
       >
-        <Sidebar :collapsed="false" @navigate="drawerOpen = false" />
+        <Sidebar
+          :collapsed="false"
+          @navigate="drawerOpen = false"
+        />
       </el-drawer>
-      <el-main class="app-main" :class="{ 'is-mobile': isMobile }">
+      <el-main
+        class="app-main"
+        :class="{ 'is-mobile': isMobile }"
+      >
         <router-view v-slot="{ Component }">
-          <transition name="fade" mode="out-in">
+          <transition
+            name="fade"
+            mode="out-in"
+          >
             <component :is="Component" />
           </transition>
         </router-view>
       </el-main>
     </el-container>
-    <el-footer v-if="!isMobile" class="app-footer" height="40px">
+    <el-footer
+      v-if="!isMobile"
+      class="app-footer"
+      height="40px"
+    >
       {{ '© 2026 运营管理后台 · 基于 Vue3 + Element Plus + Vite ·' }}
       <span class="muted">{{ '仅供内部使用' }}</span>
     </el-footer>

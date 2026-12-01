@@ -1,6 +1,8 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '报表大屏' }}</h2>
+    <h2 class="page-title">
+      {{ '报表大屏' }}
+    </h2>
 
     <!-- 概览：错误态（拦截器已统一提示，此处仅提供重试入口） -->
     <el-alert
@@ -12,46 +14,94 @@
     >
       <template #title>
         <span>{{ overviewError }}</span>
-        <el-button size="small" text type="primary" class="retry-btn" @click="loadOverview">{{ '重试' }}</el-button>
+        <el-button
+          size="small"
+          text
+          type="primary"
+          class="retry-btn"
+          @click="loadOverview"
+        >
+          {{ '重试' }}
+        </el-button>
       </template>
     </el-alert>
-    <el-skeleton v-else-if="overviewLoading" :rows="6" animated />
+    <el-skeleton
+      v-else-if="overviewLoading"
+      :rows="6"
+      animated
+    />
 
     <template v-else>
       <!-- 运营概览 -->
-      <el-card class="page-card section" :header="'运营概览'">
+      <el-card
+        class="page-card section"
+        :header="'运营概览'"
+      >
         <div class="stat-grid">
           <div
-            class="stat-card"
             v-for="s in systemStats"
             :key="s.key"
+            class="stat-card"
             :class="{ 'is-clickable': CARD_DRILL[s.key] }"
             @click="onStatCardClick(s)"
           >
-            <div class="label">{{ s.label }}</div>
-            <div class="value">{{ fmtCount(s.value) }}</div>
+            <div class="label">
+              {{ s.label }}
+            </div>
+            <div class="value">
+              {{ fmtCount(s.value) }}
+            </div>
           </div>
         </div>
       </el-card>
 
       <!-- 可观测指标（跨模块端口接入：N+1 疑似 + 链路追踪） -->
-      <el-card class="page-card section" :header="'可观测指标'">
+      <el-card
+        class="page-card section"
+        :header="'可观测指标'"
+      >
         <el-row :gutter="16">
-          <el-col :xs="24" :md="12">
-            <div class="obs-subtitle">{{ 'N+1 查询疑似' }}</div>
+          <el-col
+            :xs="24"
+            :md="12"
+          >
+            <div class="obs-subtitle">
+              {{ 'N+1 查询疑似' }}
+            </div>
             <div class="stat-grid">
-              <div class="stat-card" v-for="s in n1Stats" :key="s.key">
-                <div class="label">{{ s.label }}</div>
-                <div class="value">{{ s.value }}</div>
+              <div
+                v-for="s in n1Stats"
+                :key="s.key"
+                class="stat-card"
+              >
+                <div class="label">
+                  {{ s.label }}
+                </div>
+                <div class="value">
+                  {{ s.value }}
+                </div>
               </div>
             </div>
           </el-col>
-          <el-col :xs="24" :md="12">
-            <div class="obs-subtitle">{{ '链路追踪' }}</div>
+          <el-col
+            :xs="24"
+            :md="12"
+          >
+            <div class="obs-subtitle">
+              {{ '链路追踪' }}
+            </div>
             <div class="stat-grid">
-              <div class="stat-card" v-for="s in traceStats" :key="s.key">
-                <div class="label">{{ s.label }}</div>
-                <div class="value">{{ s.value }}</div>
+              <div
+                v-for="s in traceStats"
+                :key="s.key"
+                class="stat-card"
+              >
+                <div class="label">
+                  {{ s.label }}
+                </div>
+                <div class="value">
+                  {{ s.value }}
+                </div>
               </div>
             </div>
           </el-col>
@@ -60,15 +110,30 @@
     </template>
 
     <!-- 时间序列趋势 -->
-      <el-card class="page-card section" :header="`时间序列趋势（近 ${days} 日）`">
+    <el-card
+      class="page-card section"
+      :header="`时间序列趋势（近 ${days} 日）`"
+    >
       <div class="trend-toolbar">
         <span class="filter-label">{{ '回溯天数' }}</span>
-        <el-radio-group v-model="days" @change="loadTrend">
-          <el-radio-button :value="7">{{ '近 7 天' }}</el-radio-button>
-          <el-radio-button :value="14">{{ '近 14 天' }}</el-radio-button>
-          <el-radio-button :value="30">{{ '近 30 天' }}</el-radio-button>
+        <el-radio-group
+          v-model="days"
+          @change="loadTrend"
+        >
+          <el-radio-button :value="7">
+            {{ '近 7 天' }}
+          </el-radio-button>
+          <el-radio-button :value="14">
+            {{ '近 14 天' }}
+          </el-radio-button>
+          <el-radio-button :value="30">
+            {{ '近 30 天' }}
+          </el-radio-button>
         </el-radio-group>
-        <span class="trend-hint" v-if="overview">快照生成：{{ formatDateTime(overview.generatedAt) }}</span>
+        <span
+          v-if="overview"
+          class="trend-hint"
+        >快照生成：{{ formatDateTime(overview.generatedAt) }}</span>
       </div>
 
       <el-alert
@@ -80,16 +145,46 @@
       >
         <template #title>
           <span>{{ trendError }}</span>
-          <el-button size="small" text type="primary" class="retry-btn" @click="loadTrend">{{ '重试' }}</el-button>
+          <el-button
+            size="small"
+            text
+            type="primary"
+            class="retry-btn"
+            @click="loadTrend"
+          >
+            {{ '重试' }}
+          </el-button>
         </template>
       </el-alert>
-      <el-skeleton v-else-if="trendLoading" :rows="8" animated />
-      <el-empty v-else-if="!trend" :description="'暂无趋势数据'" />
+      <el-skeleton
+        v-else-if="trendLoading"
+        :rows="8"
+        animated
+      />
+      <el-empty
+        v-else-if="!trend"
+        :description="'暂无趋势数据'"
+      />
 
-      <el-row v-else :gutter="16">
-        <el-col :xs="24" :md="8" v-for="m in trendMetrics" :key="m.key">
-          <el-card class="chart-card" :header="m.label">
-            <BaseChart :option="trendOption(m)" height="280px" @chart-click="(p) => onTrendClick(p, m)" />
+      <el-row
+        v-else
+        :gutter="16"
+      >
+        <el-col
+          v-for="m in trendMetrics"
+          :key="m.key"
+          :xs="24"
+          :md="8"
+        >
+          <el-card
+            class="chart-card"
+            :header="m.label"
+          >
+            <BaseChart
+              :option="trendOption(m)"
+              height="280px"
+              @chart-click="(p) => onTrendClick(p, m)"
+            />
           </el-card>
         </el-col>
       </el-row>

@@ -1,16 +1,37 @@
 <template>
-    <div class="login-wrap">
+  <div class="login-wrap">
     <el-card class="login-card">
       <div class="brand">
         <!-- 品牌色统一走全局 --brand 变量 -->
-        <el-icon size="28" color="var(--brand)"><Setting /></el-icon>
+        <el-icon
+          size="28"
+          color="var(--brand)"
+        >
+          <Setting />
+        </el-icon>
         <h2>{{ '运营管理后台' }}</h2>
       </div>
-      <el-form :model="form" :rules="rules" ref="formRef" label-position="top" @submit.prevent>
-        <el-form-item :label="'用户名'" prop="username">
-          <el-input v-model="form.username" :placeholder="'请输入用户名'" :prefix-icon="User" />
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        @submit.prevent
+      >
+        <el-form-item
+          :label="'用户名'"
+          prop="username"
+        >
+          <el-input
+            v-model="form.username"
+            :placeholder="'请输入用户名'"
+            :prefix-icon="User"
+          />
         </el-form-item>
-        <el-form-item :label="'密码'" prop="password">
+        <el-form-item
+          :label="'密码'"
+          prop="password"
+        >
           <el-input
             v-model="form.password"
             type="password"
@@ -20,7 +41,10 @@
             @keyup.enter="onSubmit"
           />
         </el-form-item>
-        <el-form-item :label="'验证码'" prop="captchaAnswer">
+        <el-form-item
+          :label="'验证码'"
+          prop="captchaAnswer"
+        >
           <div class="captcha-row">
             <el-input
               v-model="form.captchaAnswer"
@@ -28,27 +52,72 @@
               :prefix-icon="Key"
               @keyup.enter="onSubmit"
             />
-            <div class="captcha-box" @click="loadCaptcha" :title="'点击刷新验证码'">
+            <div
+              class="captcha-box"
+              :title="'点击刷新验证码'"
+              @click="loadCaptcha"
+            >
               <span class="captcha-question">{{ captcha.question || '—' }}</span>
-              <el-icon class="captcha-refresh"><Refresh /></el-icon>
+              <el-icon class="captcha-refresh">
+                <Refresh />
+              </el-icon>
             </div>
           </div>
         </el-form-item>
-        <el-button type="primary" :loading="loading" class="submit" @click="onSubmit">{{ '登 录' }}</el-button>
+        <el-button
+          type="primary"
+          :loading="loading"
+          class="submit"
+          @click="onSubmit"
+        >
+          {{ '登 录' }}
+        </el-button>
         <div class="login-extra">
-          <el-link type="primary" :underline="false" @click="openForgot">{{ '忘记密码' }}</el-link>
-          <el-link type="info" :underline="false" @click="openChange">{{ '修改密码' }}</el-link>
+          <el-link
+            type="primary"
+            :underline="false"
+            @click="openForgot"
+          >
+            {{ '忘记密码' }}
+          </el-link>
+          <el-link
+            type="info"
+            :underline="false"
+            @click="openChange"
+          >
+            {{ '修改密码' }}
+          </el-link>
         </div>
       </el-form>
     </el-card>
 
     <!-- 修改密码：知道原密码时的自助改密（会话无关，登录被 AUTH_014 拦截时自动弹出） -->
-    <el-dialog v-model="changeDlg.visible" :title="'修改密码'" width="420px" @closed="resetChangeDlg">
-      <el-form :model="changeDlg.form" :rules="changeRules" ref="changeFormRef" label-position="top">
-        <el-form-item :label="'用户名'" prop="username">
-          <el-input v-model="changeDlg.form.username" :placeholder="'请输入用户名'" :prefix-icon="User" />
+    <el-dialog
+      v-model="changeDlg.visible"
+      :title="'修改密码'"
+      width="420px"
+      @closed="resetChangeDlg"
+    >
+      <el-form
+        ref="changeFormRef"
+        :model="changeDlg.form"
+        :rules="changeRules"
+        label-position="top"
+      >
+        <el-form-item
+          :label="'用户名'"
+          prop="username"
+        >
+          <el-input
+            v-model="changeDlg.form.username"
+            :placeholder="'请输入用户名'"
+            :prefix-icon="User"
+          />
         </el-form-item>
-        <el-form-item :label="'原密码'" prop="oldPassword">
+        <el-form-item
+          :label="'原密码'"
+          prop="oldPassword"
+        >
           <el-input
             v-model="changeDlg.form.oldPassword"
             type="password"
@@ -57,7 +126,10 @@
             :prefix-icon="Lock"
           />
         </el-form-item>
-        <el-form-item :label="'新密码'" prop="newPassword">
+        <el-form-item
+          :label="'新密码'"
+          prop="newPassword"
+        >
           <el-input
             v-model="changeDlg.form.newPassword"
             type="password"
@@ -66,7 +138,10 @@
             :prefix-icon="Lock"
           />
         </el-form-item>
-        <el-form-item :label="'确认新密码'" prop="confirmPassword">
+        <el-form-item
+          :label="'确认新密码'"
+          prop="confirmPassword"
+        >
           <el-input
             v-model="changeDlg.form.confirmPassword"
             type="password"
@@ -78,26 +153,73 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="changeDlg.visible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="changeDlg.loading" @click="submitChange">{{ '确认' }}</el-button>
+        <el-button @click="changeDlg.visible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="changeDlg.loading"
+          @click="submitChange"
+        >
+          {{ '确认' }}
+        </el-button>
       </template>
     </el-dialog>
 
     <!-- 忘记密码：忘记原密码时凭手机号/邮箱核验自助重置 -->
-    <el-dialog v-model="forgotDlg.visible" :title="'忘记密码'" width="420px" @closed="resetForgotDlg">
-      <el-alert type="info" :closable="false" show-icon
-        :title="'请填写账号登记的手机号或邮箱（二选一）完成身份核验，核验通过后可重置密码。'" />
-      <el-form :model="forgotDlg.form" :rules="forgotRules" ref="forgotFormRef" label-position="top" style="margin-top: 12px">
-        <el-form-item :label="'用户名'" prop="username">
-          <el-input v-model="forgotDlg.form.username" :placeholder="'请输入用户名'" :prefix-icon="User" />
+    <el-dialog
+      v-model="forgotDlg.visible"
+      :title="'忘记密码'"
+      width="420px"
+      @closed="resetForgotDlg"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        :title="'请填写账号登记的手机号或邮箱（二选一）完成身份核验，核验通过后可重置密码。'"
+      />
+      <el-form
+        ref="forgotFormRef"
+        :model="forgotDlg.form"
+        :rules="forgotRules"
+        label-position="top"
+        style="margin-top: 12px"
+      >
+        <el-form-item
+          :label="'用户名'"
+          prop="username"
+        >
+          <el-input
+            v-model="forgotDlg.form.username"
+            :placeholder="'请输入用户名'"
+            :prefix-icon="User"
+          />
         </el-form-item>
-        <el-form-item :label="'手机号'" prop="mobile">
-          <el-input v-model="forgotDlg.form.mobile" :placeholder="'账号登记的手机号（与邮箱二选一）'" :prefix-icon="Iphone" />
+        <el-form-item
+          :label="'手机号'"
+          prop="mobile"
+        >
+          <el-input
+            v-model="forgotDlg.form.mobile"
+            :placeholder="'账号登记的手机号（与邮箱二选一）'"
+            :prefix-icon="Iphone"
+          />
         </el-form-item>
-        <el-form-item :label="'邮箱'" prop="email">
-          <el-input v-model="forgotDlg.form.email" :placeholder="'账号登记的邮箱（与手机号二选一）'" :prefix-icon="Message" />
+        <el-form-item
+          :label="'邮箱'"
+          prop="email"
+        >
+          <el-input
+            v-model="forgotDlg.form.email"
+            :placeholder="'账号登记的邮箱（与手机号二选一）'"
+            :prefix-icon="Message"
+          />
         </el-form-item>
-        <el-form-item :label="'新密码'" prop="newPassword">
+        <el-form-item
+          :label="'新密码'"
+          prop="newPassword"
+        >
           <el-input
             v-model="forgotDlg.form.newPassword"
             type="password"
@@ -106,7 +228,10 @@
             :prefix-icon="Lock"
           />
         </el-form-item>
-        <el-form-item :label="'确认新密码'" prop="confirmPassword">
+        <el-form-item
+          :label="'确认新密码'"
+          prop="confirmPassword"
+        >
           <el-input
             v-model="forgotDlg.form.confirmPassword"
             type="password"
@@ -118,8 +243,16 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="forgotDlg.visible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="forgotDlg.loading" @click="submitForgot">{{ '重 置' }}</el-button>
+        <el-button @click="forgotDlg.visible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="forgotDlg.loading"
+          @click="submitForgot"
+        >
+          {{ '重 置' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

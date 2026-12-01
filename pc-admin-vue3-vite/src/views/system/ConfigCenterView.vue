@@ -1,46 +1,115 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '配置中心' }}</h2>
+    <h2 class="page-title">
+      {{ '配置中心' }}
+    </h2>
 
-    <el-empty v-if="denied" :description="'配置中心未启用（app.config-center.enabled=false），后端控制器未注册，暂不可操作。'">
-      <el-button type="primary" @click="load">{{ '重新加载' }}</el-button>
+    <el-empty
+      v-if="denied"
+      :description="'配置中心未启用（app.config-center.enabled=false），后端控制器未注册，暂不可操作。'"
+    >
+      <el-button
+        type="primary"
+        @click="load"
+      >
+        {{ '重新加载' }}
+      </el-button>
     </el-empty>
 
     <template v-else>
-      <el-card class="page-card" shadow="never" :header="'运行状态'">
-        <el-descriptions :column="3" border v-loading="statusLoading">
-          <el-descriptions-item :label="'中心类型'">{{ status.centerType || '--' }}</el-descriptions-item>
+      <el-card
+        class="page-card"
+        shadow="never"
+        :header="'运行状态'"
+      >
+        <el-descriptions
+          v-loading="statusLoading"
+          :column="3"
+          border
+        >
+          <el-descriptions-item :label="'中心类型'">
+            {{ status.centerType || '--' }}
+          </el-descriptions-item>
           <el-descriptions-item :label="'动态刷新'">
-            <el-tag :type="status.dynamicRefreshSupported ? 'success' : 'info'" size="small">
+            <el-tag
+              :type="status.dynamicRefreshSupported ? 'success' : 'info'"
+              size="small"
+            >
               {{ status.dynamicRefreshSupported ? '支持' : '不支持' }}
             </el-tag>
           </el-descriptions-item>
-          <el-descriptions-item :label="'生效配置数'">{{ status.effectiveCount ?? 0 }}</el-descriptions-item>
+          <el-descriptions-item :label="'生效配置数'">
+            {{ status.effectiveCount ?? 0 }}
+          </el-descriptions-item>
         </el-descriptions>
-        <div v-if="lastRefreshCount != null" class="hint">{{ `上次刷新：成功生效 ${lastRefreshCount} 条配置` }}</div>
+        <div
+          v-if="lastRefreshCount != null"
+          class="hint"
+        >
+          {{ `上次刷新：成功生效 ${lastRefreshCount} 条配置` }}
+        </div>
       </el-card>
 
-      <el-card class="page-card" shadow="never" :header="'配置快照'">
+      <el-card
+        class="page-card"
+        shadow="never"
+        :header="'配置快照'"
+      >
         <div class="toolbar">
           <div class="toolbar-filters">
-            <el-input v-model="prefix" :placeholder="'前缀过滤'" clearable style="width: 260px"
-              @keyup.enter="load" @clear="load" />
+            <el-input
+              v-model="prefix"
+              :placeholder="'前缀过滤'"
+              clearable
+              style="width: 260px"
+              @keyup.enter="load"
+              @clear="load"
+            />
           </div>
           <div class="toolbar-actions">
             <div class="action-buttons">
-              <el-button type="primary" :loading="refreshing" :icon="Refresh" @click="onRefresh">
+              <el-button
+                type="primary"
+                :loading="refreshing"
+                :icon="Refresh"
+                @click="onRefresh"
+              >
                 {{ refreshing ? '刷新中…' : '热刷新' }}
               </el-button>
-              <el-button :icon="Search" @click="load">{{ '搜索' }}</el-button>
+              <el-button
+                :icon="Search"
+                @click="load"
+              >
+                {{ '搜索' }}
+              </el-button>
             </div>
           </div>
         </div>
 
-        <el-table :data="snapshotRows" v-loading="loading" border stripe>
-          <el-table-column prop="key" :label="'配置项'" min-width="280" show-overflow-tooltip />
-          <el-table-column prop="value" :label="'配置值'" min-width="280" show-overflow-tooltip />
+        <el-table
+          v-loading="loading"
+          :data="snapshotRows"
+          border
+          stripe
+        >
+          <el-table-column
+            prop="key"
+            :label="'配置项'"
+            min-width="280"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="value"
+            :label="'配置值'"
+            min-width="280"
+            show-overflow-tooltip
+          />
         </el-table>
-        <el-empty v-if="!loading && !snapshotRows.length" :description="'暂无配置快照'" :image-size="80" />
+        <el-empty
+          v-if="!loading && !snapshotRows.length"
+          :description="'暂无配置快照'"
+          :image-size="80"
+        />
       </el-card>
     </template>
   </div>

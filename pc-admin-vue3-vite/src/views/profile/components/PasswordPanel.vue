@@ -1,6 +1,8 @@
 <template>
   <div class="panel">
-    <h3 class="panel-title">{{ '修改密码' }}</h3>
+    <h3 class="panel-title">
+      {{ '修改密码' }}
+    </h3>
     <p class="panel-desc">
       修改成功后，当前账号在所有设备上的登录状态都会失效，需使用新密码重新登录。
     </p>
@@ -13,7 +15,10 @@
       class="pwd-form"
       @submit.prevent
     >
-      <el-form-item :label="'原密码'" prop="oldPassword">
+      <el-form-item
+        :label="'原密码'"
+        prop="oldPassword"
+      >
         <el-input
           v-model="form.oldPassword"
           type="password"
@@ -22,7 +27,10 @@
           :prefix-icon="Lock"
         />
       </el-form-item>
-      <el-form-item :label="'新密码'" prop="newPassword">
+      <el-form-item
+        :label="'新密码'"
+        prop="newPassword"
+      >
         <el-input
           v-model="form.newPassword"
           type="password"
@@ -31,7 +39,10 @@
           :prefix-icon="Lock"
         />
       </el-form-item>
-      <el-form-item :label="'确认新密码'" prop="confirmPassword">
+      <el-form-item
+        :label="'确认新密码'"
+        prop="confirmPassword"
+      >
         <el-input
           v-model="form.confirmPassword"
           type="password"
@@ -42,10 +53,16 @@
         />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" :loading="submitting" @click="onSubmit">
+        <el-button
+          type="primary"
+          :loading="submitting"
+          @click="onSubmit"
+        >
           确认修改
         </el-button>
-        <el-button @click="reset">{{ '重置' }}</el-button>
+        <el-button @click="reset">
+          {{ '重置' }}
+        </el-button>
       </el-form-item>
     </el-form>
   </div>

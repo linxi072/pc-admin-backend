@@ -1,5 +1,8 @@
 <template>
-  <ReportPanel type="JOB_EXEC" :title="'定时任务执行统计'" />
+  <ReportPanel
+    type="JOB_EXEC"
+    :title="'定时任务执行统计'"
+  />
 </template>
 
 <script setup>

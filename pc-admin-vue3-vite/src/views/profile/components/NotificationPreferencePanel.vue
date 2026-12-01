@@ -1,13 +1,19 @@
 <template>
   <div class="panel">
-    <h3 class="panel-title">{{ '通知订阅' }}</h3>
+    <h3 class="panel-title">
+      {{ '通知订阅' }}
+    </h3>
     <p class="panel-desc">
       按渠道与消息类型控制是否接收通知：未单独设置的格子默认开通；
       渠道总开关（「通知与隐私」）关闭时，该渠道全部类型不再接收。
     </p>
 
     <!-- 加载态 -->
-    <el-skeleton v-if="loading && !loaded" :rows="5" animated />
+    <el-skeleton
+      v-if="loading && !loaded"
+      :rows="5"
+      animated
+    />
 
     <!-- 错误态：允许重试，不阻断其他 Tab -->
     <el-alert
@@ -17,19 +23,39 @@
       show-icon
       class="load-error"
     >
-      <template #title>订阅设置加载失败：{{ error }}</template>
+      <template #title>
+        订阅设置加载失败：{{ error }}
+      </template>
       <template #default>
-        <el-button size="small" @click="load">{{ '重新加载' }}</el-button>
+        <el-button
+          size="small"
+          @click="load"
+        >
+          {{ '重新加载' }}
+        </el-button>
       </template>
     </el-alert>
 
     <template v-else>
-      <el-table :data="rows" border size="small" class="matrix">
-        <el-table-column :label="'渠道'" width="170">
+      <el-table
+        :data="rows"
+        border
+        size="small"
+        class="matrix"
+      >
+        <el-table-column
+          :label="'渠道'"
+          width="170"
+        >
           <template #default="{ row }">
             <div class="channel-cell">
               <span class="channel-name">{{ CHANNEL_LABELS[row.channel] || row.channel }}</span>
-              <el-tag v-if="!row.channelEnabled" type="info" size="small" effect="plain">
+              <el-tag
+                v-if="!row.channelEnabled"
+                type="info"
+                size="small"
+                effect="plain"
+              >
                 {{ row.channel === 'EMAIL' && !profile?.emailBound ? '需先绑定邮箱' : row.channel === 'SMS' && !profile?.mobileBound ? '需先绑定手机号' : '总开关已关闭' }}
               </el-tag>
             </div>
@@ -62,7 +88,11 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="100" align="center">
+        <el-table-column
+          :label="'操作'"
+          width="100"
+          align="center"
+        >
           <template #default="{ row }">
             <el-button
               link
@@ -83,11 +113,24 @@
       </p>
 
       <div class="actions">
-        <el-button type="primary" :loading="saving" :disabled="!dirty" @click="onSave">
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="!dirty"
+          @click="onSave"
+        >
           保存订阅
         </el-button>
-        <el-button :disabled="!dirty" @click="reset">{{ '还原' }}</el-button>
-        <span v-if="!dirty && loaded" class="saved-tip">{{ '已保存' }}</span>
+        <el-button
+          :disabled="!dirty"
+          @click="reset"
+        >
+          {{ '还原' }}
+        </el-button>
+        <span
+          v-if="!dirty && loaded"
+          class="saved-tip"
+        >{{ '已保存' }}</span>
       </div>
     </template>
   </div>

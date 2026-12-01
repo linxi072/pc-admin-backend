@@ -1,6 +1,8 @@
 <template>
   <div class="panel">
-    <h3 class="panel-title">{{ '免打扰时段' }}</h3>
+    <h3 class="panel-title">
+      {{ '免打扰时段' }}
+    </h3>
     <p class="panel-desc">
       设置在指定时间段内不接收通知（按服务器本地时间生效）：免打扰是时间维总闸，
       先于「通知订阅」的渠道/类型偏好生效；广播（角色/机构维度）与 Webhook 不过滤。
@@ -8,7 +10,11 @@
     </p>
 
     <!-- 加载态 -->
-    <el-skeleton v-if="loading && !loaded" :rows="4" animated />
+    <el-skeleton
+      v-if="loading && !loaded"
+      :rows="4"
+      animated
+    />
 
     <!-- 错误态：允许重试，不阻断其他 Tab -->
     <el-alert
@@ -18,18 +24,35 @@
       show-icon
       class="load-error"
     >
-      <template #title>免打扰设置加载失败：{{ error }}</template>
+      <template #title>
+        免打扰设置加载失败：{{ error }}
+      </template>
       <template #default>
-        <el-button size="small" @click="load">{{ '重新加载' }}</el-button>
+        <el-button
+          size="small"
+          @click="load"
+        >
+          {{ '重新加载' }}
+        </el-button>
       </template>
     </el-alert>
 
     <template v-else>
-      <el-form label-width="120px" class="form" :model="form">
+      <el-form
+        label-width="120px"
+        class="form"
+        :model="form"
+      >
         <el-form-item :label="'启用免打扰'">
           <el-switch v-model="form.enabled" />
-          <span v-if="form.quietNow" class="now-tag now-tag-on">{{ '当前处于免打扰中' }}</span>
-          <span v-else-if="loaded" class="now-tag">{{ '当前不在免打扰时段' }}</span>
+          <span
+            v-if="form.quietNow"
+            class="now-tag now-tag-on"
+          >{{ '当前处于免打扰中' }}</span>
+          <span
+            v-else-if="loaded"
+            class="now-tag"
+          >{{ '当前不在免打扰时段' }}</span>
         </el-form-item>
 
         <el-form-item :label="'免打扰开始'">
@@ -50,7 +73,10 @@
             :placeholder="'选择结束时间'"
             :clearable="false"
           />
-          <span v-if="crossMidnight" class="cross-tip">{{ '跨午夜免打扰（如 22:00–08:00）' }}</span>
+          <span
+            v-if="crossMidnight"
+            class="cross-tip"
+          >{{ '跨午夜免打扰（如 22:00–08:00）' }}</span>
         </el-form-item>
 
         <el-form-item :label="'告警穿透'">
@@ -65,11 +91,24 @@
       </p>
 
       <div class="actions">
-        <el-button type="primary" :loading="saving" :disabled="!dirty" @click="onSave">
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="!dirty"
+          @click="onSave"
+        >
           保存设置
         </el-button>
-        <el-button :disabled="!dirty" @click="reset">{{ '还原' }}</el-button>
-        <span v-if="!dirty && loaded" class="saved-tip">{{ '已保存' }}</span>
+        <el-button
+          :disabled="!dirty"
+          @click="reset"
+        >
+          {{ '还原' }}
+        </el-button>
+        <span
+          v-if="!dirty && loaded"
+          class="saved-tip"
+        >{{ '已保存' }}</span>
       </div>
     </template>
   </div>

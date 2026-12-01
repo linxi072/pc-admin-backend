@@ -1,8 +1,13 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '脱敏策略中心' }}</h2>
+    <h2 class="page-title">
+      {{ '脱敏策略中心' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
@@ -18,53 +23,149 @@
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '脱敏类型' }}</span>
-            <el-select v-model="query.sensitiveType" :placeholder="'全部'" clearable style="width: 140px">
-              <el-option v-for="t in typeOptions" :key="t.value" :label="t.label" :value="t.value" />
+            <el-select
+              v-model="query.sensitiveType"
+              :placeholder="'全部'"
+              clearable
+              style="width: 140px"
+            >
+              <el-option
+                v-for="t in typeOptions"
+                :key="t.value"
+                :label="t.label"
+                :value="t.value"
+              />
             </el-select>
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.enabled" :placeholder="'全部'" clearable style="width: 120px">
-              <el-option :label="'启用'" :value="true" />
-              <el-option :label="'停用'" :value="false" />
+            <el-select
+              v-model="query.enabled"
+              :placeholder="'全部'"
+              clearable
+              style="width: 120px"
+            >
+              <el-option
+                :label="'启用'"
+                :value="true"
+              />
+              <el-option
+                :label="'停用'"
+                :value="false"
+              />
             </el-select>
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-            <el-button type="success" :icon="Plus" @click="openCreate">{{ '新建策略' }}</el-button>
-            <el-button :icon="Refresh" @click="onRefreshCache">{{ '刷新缓存' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
+            <el-button
+              type="success"
+              :icon="Plus"
+              @click="openCreate"
+            >
+              {{ '新建策略' }}
+            </el-button>
+            <el-button
+              :icon="Refresh"
+              @click="onRefreshCache"
+            >
+              {{ '刷新缓存' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 策略列表 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="strategyCode" :label="'编码'" width="180" sortable="custom" show-overflow-tooltip />
-        <el-table-column prop="strategyName" :label="'名称'" width="160" show-overflow-tooltip />
-        <el-table-column prop="fieldKey" :label="'字段键'" width="180" show-overflow-tooltip />
-        <el-table-column :label="'脱敏类型'" width="130">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="strategyCode"
+          :label="'编码'"
+          width="180"
+          sortable="custom"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="strategyName"
+          :label="'名称'"
+          width="160"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="fieldKey"
+          :label="'字段键'"
+          width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'脱敏类型'"
+          width="130"
+        >
           <template #default="{ row }">
-            <el-tag :type="typeTag(row.sensitiveType).type" size="small">{{ typeTag(row.sensitiveType).label }}</el-tag>
+            <el-tag
+              :type="typeTag(row.sensitiveType).type"
+              size="small"
+            >
+              {{ typeTag(row.sensitiveType).label }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="'作用范围'" width="120">
+        <el-table-column
+          :label="'作用范围'"
+          width="120"
+        >
           <template #default="{ row }">
-            <el-tag :type="scopeTag(row.applyScope).type" size="small" effect="plain">
+            <el-tag
+              :type="scopeTag(row.applyScope).type"
+              size="small"
+              effect="plain"
+            >
               {{ scopeTag(row.applyScope).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="exemptRoles" :label="'豁免角色'" min-width="150" show-overflow-tooltip>
+        <el-table-column
+          prop="exemptRoles"
+          :label="'豁免角色'"
+          min-width="150"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span v-if="row.exemptRoles">{{ row.exemptRoles }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column prop="priority" :label="'优先级'" width="90" sortable="custom" />
-        <el-table-column :label="'启用'" width="90">
+        <el-table-column
+          prop="priority"
+          :label="'优先级'"
+          width="90"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'启用'"
+          width="90"
+        >
           <template #default="{ row }">
             <el-switch
               v-model="row.enabled"
@@ -73,12 +174,32 @@
             />
           </template>
         </el-table-column>
-        <el-table-column :label="'操作'" width="150" fixed="right">
+        <el-table-column
+          :label="'操作'"
+          width="150"
+          fixed="right"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-            <el-popconfirm :title="'确认删除该策略？'" @confirm="onDelete(row)">
+            <el-button
+              link
+              type="primary"
+              :icon="Edit"
+              @click="openEdit(row)"
+            >
+              {{ '编辑' }}
+            </el-button>
+            <el-popconfirm
+              :title="'确认删除该策略？'"
+              @confirm="onDelete(row)"
+            >
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button
+                  link
+                  type="danger"
+                  :icon="Delete"
+                >
+                  {{ '删除' }}
+                </el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -110,26 +231,60 @@
       width="640px"
       @closed="resetForm"
     >
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="92px">
-        <el-form-item :label="'策略编码'" prop="strategyCode">
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="92px"
+      >
+        <el-form-item
+          :label="'策略编码'"
+          prop="strategyCode"
+        >
           <el-input
             v-model="form.strategyCode"
             :placeholder="'如 AUDIT_IP_MASK（租户内唯一）'"
             :disabled="editingId !== null"
           />
         </el-form-item>
-        <el-form-item :label="'策略名称'" prop="strategyName">
-          <el-input v-model="form.strategyName" :placeholder="'如 审计日志 IP 脱敏'" />
+        <el-form-item
+          :label="'策略名称'"
+          prop="strategyName"
+        >
+          <el-input
+            v-model="form.strategyName"
+            :placeholder="'如 审计日志 IP 脱敏'"
+          />
         </el-form-item>
-        <el-form-item :label="'字段键'" prop="fieldKey">
-          <el-input v-model="form.fieldKey" :placeholder="'如 audit.ip（视图/导出任务的逻辑字段键）'" />
+        <el-form-item
+          :label="'字段键'"
+          prop="fieldKey"
+        >
+          <el-input
+            v-model="form.fieldKey"
+            :placeholder="'如 audit.ip（视图/导出任务的逻辑字段键）'"
+          />
         </el-form-item>
-        <el-form-item :label="'脱敏类型'" prop="sensitiveType">
-          <el-select v-model="form.sensitiveType" style="width: 100%">
-            <el-option v-for="t in typeOptions" :key="t.value" :label="t.label" :value="t.value" />
+        <el-form-item
+          :label="'脱敏类型'"
+          prop="sensitiveType"
+        >
+          <el-select
+            v-model="form.sensitiveType"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="t in typeOptions"
+              :key="t.value"
+              :label="t.label"
+              :value="t.value"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item :label="'效果预览'" v-if="form.sensitiveType">
+        <el-form-item
+          v-if="form.sensitiveType"
+          :label="'效果预览'"
+        >
           <div class="preview-box">
             <el-input
               v-model="previewSample"
@@ -137,21 +292,42 @@
               style="width: 100%"
               @keyup.enter="runPreview"
             >
-              <template #prepend>{{ '示例值' }}</template>
+              <template #prepend>
+                {{ '示例值' }}
+              </template>
               <template #append>
-                <el-button :loading="previewing" :icon="View" @click="runPreview">{{ '预览' }}</el-button>
+                <el-button
+                  :loading="previewing"
+                  :icon="View"
+                  @click="runPreview"
+                >
+                  {{ '预览' }}
+                </el-button>
               </template>
             </el-input>
-            <div v-if="previewSample !== '' || previewResult !== '' || previewing" class="preview-result">
+            <div
+              v-if="previewSample !== '' || previewResult !== '' || previewing"
+              class="preview-result"
+            >
               <code class="preview-origin">{{ previewSample === '' ? '（空）' : previewSample }}</code>
-              <el-icon class="preview-arrow"><Right /></el-icon>
+              <el-icon class="preview-arrow">
+                <Right />
+              </el-icon>
               <code class="preview-masked">{{ previewResult === '' ? '（无结果）' : previewResult }}</code>
             </div>
-            <div class="preview-tip">{{ '预览复用后端 SensitiveMasker 单一数据源，与运行时实际脱敏口径一致。' }}</div>
+            <div class="preview-tip">
+              {{ '预览复用后端 SensitiveMasker 单一数据源，与运行时实际脱敏口径一致。' }}
+            </div>
           </div>
         </el-form-item>
-        <el-form-item :label="'作用范围'" prop="applyScope">
-          <el-select v-model="form.applyScope" style="width: 100%">
+        <el-form-item
+          :label="'作用范围'"
+          prop="applyScope"
+        >
+          <el-select
+            v-model="form.applyScope"
+            style="width: 100%"
+          >
             <el-option
               v-for="s in scopeOptions"
               :key="s.value"
@@ -160,26 +336,50 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="form.applyScope === 'ROLE_EXEMPT'" :label="'豁免角色'" prop="exemptRoles">
+        <el-form-item
+          v-if="form.applyScope === 'ROLE_EXEMPT'"
+          :label="'豁免角色'"
+          prop="exemptRoles"
+        >
           <el-input
             v-model="form.exemptRoles"
             :placeholder="'role_code，多个用逗号/分号分隔；留空表示无人豁免'"
           />
         </el-form-item>
-        <el-form-item :label="'优先级'" prop="priority">
-          <el-input-number v-model="form.priority" :min="0" :max="9999" style="width: 160px" />
+        <el-form-item
+          :label="'优先级'"
+          prop="priority"
+        >
+          <el-input-number
+            v-model="form.priority"
+            :min="0"
+            :max="9999"
+            style="width: 160px"
+          />
           <span class="field-hint">{{ '同字段键多条策略时，数值高者生效' }}</span>
         </el-form-item>
         <el-form-item :label="'启用'">
           <el-switch v-model="form.enabled" />
         </el-form-item>
         <el-form-item :label="'备注'">
-          <el-input v-model="form.remark" type="textarea" :rows="2" />
+          <el-input
+            v-model="form.remark"
+            type="textarea"
+            :rows="2"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '取消' }}</el-button>
-        <el-button type="primary" :loading="saving" @click="onSubmit">{{ '保存' }}</el-button>
+        <el-button @click="dialogVisible = false">
+          {{ '取消' }}
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          @click="onSubmit"
+        >
+          {{ '保存' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

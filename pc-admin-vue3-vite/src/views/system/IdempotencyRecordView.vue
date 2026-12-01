@@ -1,30 +1,67 @@
 <template>
   <div>
-    <h2 class="page-title">{{ '幂等记录' }}</h2>
+    <h2 class="page-title">
+      {{ '幂等记录' }}
+    </h2>
 
-    <el-card class="page-card" shadow="never">
+    <el-card
+      class="page-card"
+      shadow="never"
+    >
       <!-- 筛选工具栏 -->
       <div class="toolbar">
         <div class="toolbar-filters">
           <div class="filter-group">
             <span class="filter-label">{{ '状态' }}</span>
-            <el-select v-model="query.status" :placeholder="'全部'" clearable style="width: 130px">
-              <el-option :label="'处理中'" value="PROCESSING" />
-              <el-option :label="'成功'" value="SUCCESS" />
-              <el-option :label="'失败'" value="FAILED" />
+            <el-select
+              v-model="query.status"
+              :placeholder="'全部'"
+              clearable
+              style="width: 130px"
+            >
+              <el-option
+                :label="'处理中'"
+                value="PROCESSING"
+              />
+              <el-option
+                :label="'成功'"
+                value="SUCCESS"
+              />
+              <el-option
+                :label="'失败'"
+                value="FAILED"
+              />
             </el-select>
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '接口域' }}</span>
-            <el-input v-model="query.apiScope" :placeholder="'接口域'" clearable style="width: 160px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.apiScope"
+              :placeholder="'接口域'"
+              clearable
+              style="width: 160px"
+              @keyup.enter="onSearch"
+            />
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '用户ID' }}</span>
-            <el-input v-model="query.userId" :placeholder="'用户ID'" clearable style="width: 130px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.userId"
+              :placeholder="'用户ID'"
+              clearable
+              style="width: 130px"
+              @keyup.enter="onSearch"
+            />
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '关键字' }}</span>
-            <el-input v-model="query.keyword" :placeholder="'幂等键'" clearable style="width: 220px" @keyup.enter="onSearch" />
+            <el-input
+              v-model="query.keyword"
+              :placeholder="'幂等键'"
+              clearable
+              style="width: 220px"
+              @keyup.enter="onSearch"
+            />
           </div>
           <div class="filter-group">
             <span class="filter-label">{{ '时间范围' }}</span>
@@ -41,94 +78,227 @@
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
-            <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-            <el-button :icon="Download" @click="onExportCsv">{{ '导出当前页 CSV' }}</el-button>
-            <el-button type="warning" :icon="Delete" :loading="purging" @click="onPurge">{{ '清理过期记录' }}</el-button>
+            <el-button
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              {{ '查询' }}
+            </el-button>
+            <el-button
+              :icon="RefreshLeft"
+              @click="resetQuery"
+            >
+              {{ '重置' }}
+            </el-button>
+            <el-button
+              :icon="Download"
+              @click="onExportCsv"
+            >
+              {{ '导出当前页 CSV' }}
+            </el-button>
+            <el-button
+              type="warning"
+              :icon="Delete"
+              :loading="purging"
+              @click="onPurge"
+            >
+              {{ '清理过期记录' }}
+            </el-button>
           </div>
         </div>
       </div>
 
       <!-- 统计摘要（随筛选联动） -->
-      <el-row :gutter="16" class="summary-row">
+      <el-row
+        :gutter="16"
+        class="summary-row"
+      >
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ summary.total ?? '--' }}</div>
-            <div class="stat-label">{{ '总记录' }}</div>
+            <div class="stat-num">
+              {{ summary.total ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '总记录' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-warn">{{ summary.processing ?? '--' }}</div>
-            <div class="stat-label">{{ '处理中' }}</div>
+            <div class="stat-num stat-warn">
+              {{ summary.processing ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '处理中' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-ok">{{ summary.success ?? '--' }}</div>
-            <div class="stat-label">{{ '成功' }}</div>
+            <div class="stat-num stat-ok">
+              {{ summary.success ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '成功' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-danger">{{ summary.failed ?? '--' }}</div>
-            <div class="stat-label">{{ '失败' }}</div>
+            <div class="stat-num stat-danger">
+              {{ summary.failed ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '失败' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num stat-danger">{{ summary.expiredPending ?? '--' }}</div>
-            <div class="stat-label">{{ '待清理(已过期)' }}</div>
+            <div class="stat-num stat-danger">
+              {{ summary.expiredPending ?? '--' }}
+            </div>
+            <div class="stat-label">
+              {{ '待清理(已过期)' }}
+            </div>
           </div>
         </el-col>
         <el-col :span="4">
           <div class="stat-card">
-            <div class="stat-num">{{ fmtPct(summary.processingShare) }}</div>
-            <div class="stat-label">{{ '处理中占比' }}</div>
+            <div class="stat-num">
+              {{ fmtPct(summary.processingShare) }}
+            </div>
+            <div class="stat-label">
+              {{ '处理中占比' }}
+            </div>
           </div>
         </el-col>
       </el-row>
-      <el-row :gutter="16" class="summary-row">
+      <el-row
+        :gutter="16"
+        class="summary-row"
+      >
         <el-col :span="24">
           <div class="stat-card stat-wide">
-            <div class="stat-num stat-time">{{ fmtTime(summary.lastCreatedAt) }}</div>
-            <div class="stat-label">{{ '最近登记' }}</div>
+            <div class="stat-num stat-time">
+              {{ fmtTime(summary.lastCreatedAt) }}
+            </div>
+            <div class="stat-label">
+              {{ '最近登记' }}
+            </div>
           </div>
         </el-col>
       </el-row>
 
       <!-- 明细表格 -->
-      <el-table :data="rows" v-loading="loading" border stripe @sort-change="onSortChange">
-        <el-table-column prop="idempotencyKey" :label="'幂等键'" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="apiScope" :label="'接口域'" width="150" show-overflow-tooltip />
-        <el-table-column prop="userId" :label="'用户ID'" width="100" />
-        <el-table-column prop="requestFingerprint" :label="'请求指纹'" min-width="160" show-overflow-tooltip />
-        <el-table-column :label="'状态'" width="100">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        @sort-change="onSortChange"
+      >
+        <el-table-column
+          prop="idempotencyKey"
+          :label="'幂等键'"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="apiScope"
+          :label="'接口域'"
+          width="150"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="userId"
+          :label="'用户ID'"
+          width="100"
+        />
+        <el-table-column
+          prop="requestFingerprint"
+          :label="'请求指纹'"
+          min-width="160"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          :label="'状态'"
+          width="100"
+        >
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.status).type" size="small">
+            <el-tag
+              :type="statusTag(row.status).type"
+              size="small"
+            >
               {{ statusTag(row.status).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="errorCode" :label="'错误码'" width="130" show-overflow-tooltip>
+        <el-table-column
+          prop="errorCode"
+          :label="'错误码'"
+          width="130"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span v-if="row.errorCode">{{ row.errorCode }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column :label="'失败原因'" min-width="180" show-overflow-tooltip>
+        <el-table-column
+          :label="'失败原因'"
+          min-width="180"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            <span v-if="row.errorMessage" class="error-text">{{ row.errorMessage }}</span>
-            <span v-else class="muted">--</span>
+            <span
+              v-if="row.errorMessage"
+              class="error-text"
+            >{{ row.errorMessage }}</span>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
-        <el-table-column prop="expiresAt" :label="'过期时间'" width="180" sortable="custom" />
-        <el-table-column prop="createdAt" :label="'登记时间'" width="180" sortable="custom" />
-        <el-table-column prop="updatedAt" :label="'更新时间'" width="180" sortable="custom" />
-        <el-table-column :label="'已过期'" width="90">
+        <el-table-column
+          prop="expiresAt"
+          :label="'过期时间'"
+          width="180"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="createdAt"
+          :label="'登记时间'"
+          width="180"
+          sortable="custom"
+        />
+        <el-table-column
+          prop="updatedAt"
+          :label="'更新时间'"
+          width="180"
+          sortable="custom"
+        />
+        <el-table-column
+          :label="'已过期'"
+          width="90"
+        >
           <template #default="{ row }">
-            <el-tag v-if="row.expired" type="danger" size="small">{{ '已过期' }}</el-tag>
-            <span v-else class="muted">--</span>
+            <el-tag
+              v-if="row.expired"
+              type="danger"
+              size="small"
+            >
+              {{ '已过期' }}
+            </el-tag>
+            <span
+              v-else
+              class="muted"
+            >--</span>
           </template>
         </el-table-column>
       </el-table>
@@ -144,7 +314,9 @@
           @size-change="onSizeChange"
         />
       </div>
-      <div class="hint">{{ '幂等记录用于防止重复提交：同一幂等键在有效期内仅首次生效。PROCESSING 多为客户端中断的残留；「待清理」持续增长说明清理任务未运行。' }}</div>
+      <div class="hint">
+        {{ '幂等记录用于防止重复提交：同一幂等键在有效期内仅首次生效。PROCESSING 多为客户端中断的残留；「待清理」持续增长说明清理任务未运行。' }}
+      </div>
     </el-card>
   </div>
 </template>

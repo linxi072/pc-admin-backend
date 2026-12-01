@@ -2,13 +2,21 @@
   <div class="panel">
     <div class="panel-head">
       <div>
-        <h3 class="panel-title">{{ '登录设备' }}</h3>
+        <h3 class="panel-title">
+          {{ '登录设备' }}
+        </h3>
         <p class="panel-desc">
           展示当前账号的活跃会话。发现陌生设备可立即下线；下线后该设备需重新登录。
         </p>
       </div>
       <div class="head-actions">
-        <el-button :icon="Refresh" :loading="loading" @click="load">{{ '刷新' }}</el-button>
+        <el-button
+          :icon="Refresh"
+          :loading="loading"
+          @click="load"
+        >
+          {{ '刷新' }}
+        </el-button>
         <el-button
           type="danger"
           plain
@@ -16,13 +24,20 @@
           :disabled="otherCount === 0"
           :loading="loggingOut"
           @click="onLogoutOthers"
-        >{{ '退出其他设备' }}<template v-if="otherCount > 0">（{{ otherCount }}）</template>
+        >
+          {{ '退出其他设备' }}<template v-if="otherCount > 0">
+            （{{ otherCount }}）
+          </template>
         </el-button>
       </div>
     </div>
 
     <!-- 加载态 -->
-    <el-skeleton v-if="loading && !devices.length" :rows="3" animated />
+    <el-skeleton
+      v-if="loading && !devices.length"
+      :rows="3"
+      animated
+    />
 
     <!-- 错误态 -->
     <el-result
@@ -32,7 +47,12 @@
       :sub-title="error"
     >
       <template #extra>
-        <el-button type="primary" @click="load">{{ '重新加载' }}</el-button>
+        <el-button
+          type="primary"
+          @click="load"
+        >
+          {{ '重新加载' }}
+        </el-button>
       </template>
     </el-result>
 
@@ -42,31 +62,71 @@
       :description="'暂无登录设备记录'"
     />
 
-    <el-table v-else :data="devices" v-loading="loading" border stripe>
-      <el-table-column :label="'设备'" min-width="180">
+    <el-table
+      v-else
+      v-loading="loading"
+      :data="devices"
+      border
+      stripe
+    >
+      <el-table-column
+        :label="'设备'"
+        min-width="180"
+      >
         <template #default="{ row }">
           <div class="device-cell">
-            <el-icon class="device-icon"><Monitor /></el-icon>
+            <el-icon class="device-icon">
+              <Monitor />
+            </el-icon>
             <div class="device-text">
               <div class="device-name">
                 {{ row.deviceName || '未知设备' }}
-                <el-tag v-if="row.current" type="success" size="small" effect="dark">{{ '当前' }}</el-tag>
+                <el-tag
+                  v-if="row.current"
+                  type="success"
+                  size="small"
+                  effect="dark"
+                >
+                  {{ '当前' }}
+                </el-tag>
               </div>
-              <div class="device-ua">{{ row.userAgent || '-' }}</div>
+              <div class="device-ua">
+                {{ row.userAgent || '-' }}
+              </div>
             </div>
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="ipAddress" :label="'IP 地址'" width="130">
-        <template #default="{ row }">{{ row.ipAddress || '-' }}</template>
+      <el-table-column
+        prop="ipAddress"
+        :label="'IP 地址'"
+        width="130"
+      >
+        <template #default="{ row }">
+          {{ row.ipAddress || '-' }}
+        </template>
       </el-table-column>
-      <el-table-column :label="'最近使用'" width="160">
-        <template #default="{ row }">{{ formatTime(row.lastUsedAt || row.issuedAt) }}</template>
+      <el-table-column
+        :label="'最近使用'"
+        width="160"
+      >
+        <template #default="{ row }">
+          {{ formatTime(row.lastUsedAt || row.issuedAt) }}
+        </template>
       </el-table-column>
-      <el-table-column :label="'登录时间'" width="160">
-        <template #default="{ row }">{{ formatTime(row.issuedAt) }}</template>
+      <el-table-column
+        :label="'登录时间'"
+        width="160"
+      >
+        <template #default="{ row }">
+          {{ formatTime(row.issuedAt) }}
+        </template>
       </el-table-column>
-      <el-table-column :label="'操作'" width="100" fixed="right">
+      <el-table-column
+        :label="'操作'"
+        width="100"
+        fixed="right"
+      >
         <template #default="{ row }">
           <el-button
             text
