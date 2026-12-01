@@ -3049,6 +3049,36 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6du 任务扩展表生命周期同步回归（WorkflowService.syncTaskExt / claim）
+
+**目标**：workflow 模块审计发现 `wf_task_ext` 与引擎任务生命周期脱节：①流转产生的新节点
+任务无扩展行（due_at/委派/original_assignee 追踪缺失、认领无法回写）；②会签驳回提前终止
+时被引擎回收的兄弟任务残留 PENDING，监控待办统计虚高；③认领不回写
+original_assignee_user_id，已办列表追踪不到。办结后统一同步 + 认领补写。
+
+**验收标准**：新增 `WorkflowServiceTaskExtSyncTest` 6 例全过；既有终态/发起守卫用例无
+回归；后端累计 1175 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 新节点补行 | 办结后按引擎活跃集补建缺失扩展行（PENDING，含 assignee/due_at 快照）；已有行不重复建 |
+| 兄弟回收 | 引擎回收的遗留 PENDING 行置 CANCELLED（completed_at 记回收时刻）；本次办结任务与活跃兄弟不误伤 |
+| 认领留痕 | claim 回写 assignee_user_id 与 original_assignee_user_id（已办列表按 original 查询可追踪） |
+| 幂等与隔离 | 以引擎活跃集为唯一事实、重复执行幂等；审批记录写入口径不变 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='WorkflowServiceTaskExtSyncTest,WorkflowServiceTerminalStatusTest,WorkflowServiceStartGuardTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 13, Failures: 0, Errors: 0
+mvn -o test          # 预期 1175 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：CANCELLED 为扩展表新增状态值（引擎回收、未办理），不出现在任何列表视图；
+存量悬挂 PENDING 行在对应实例下次办结动作时随同步清理，不做一次性回刷。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

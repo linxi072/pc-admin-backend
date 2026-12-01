@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 任务扩展表生命周期同步：流转补行、兄弟回收与认领留痕（WorkflowService）
+
+- **背景**：workflow 模块审计发现 `wf_task_ext` 与引擎任务生命周期脱节的三处问题：
+  ①扩展行只在发起时建——流转产生的新节点任务没有扩展行，`due_at` / 委派 /
+  `original_assignee_user_id` 追踪缺失、池化任务认领无法回写；②会签（ALL）驳回提前
+  终止时被引擎回收的兄弟任务扩展行永久残留 PENDING——监控统计（待办任务数按
+  `status=PENDING` 计数）虚高且数据失真；③认领只更新 `assignee_user_id` 不回写
+  `original_assignee_user_id`，已办列表（按 original 查询）追踪不到认领办理的任务。
+- **实现**：
+  - `completeTask` 办结后新增 `syncTaskExt`：按引擎活跃任务集补建新节点扩展行
+    （PENDING，含 due_at/assignee 快照）；不再活跃的遗留 PENDING 行置 CANCELLED
+    （completed_at 记回收时刻）。同步以「引擎活跃集」为唯一事实，重复执行幂等。
+  - `claim` 回写 `original_assignee_user_id`（认领者即最初办理人）。
+  - 无前端改动、无 API 变更（CANCELLED 行不出现在任何列表视图：待办来自引擎活跃集、
+    已办按 COMPLETED 过滤，仅监控待办计数回归真实）。
+- **测试**：新增 `WorkflowServiceTaskExtSyncTest` 6 例（新节点补建 PENDING 扩展行、已有
+  扩展行不重复建、被回收兄弟置 CANCELLED 且不误伤本次办结任务、活跃兄弟保持 PENDING、
+  认领回写 assignee 与 original_assignee、审批记录不受同步影响）。既有
+  `WorkflowServiceTerminalStatusTest` / `WorkflowServiceStartGuardTest` 无回归。
+  后端 1169 → 1175 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：同步在审批同事务内执行（查询引擎活跃集 + 少量 INSERT/UPDATE，开销可忽略）；
+  存量悬挂 PENDING 行（修复前产生）不会自动回收，仅在对应实例下次办结动作时随同步清理；
+  CANCELLED 是新增扩展表状态值，语义为「引擎回收、未办理」。
+
 ### 审批受让人 USER 分支过滤已删除用户（AssigneeResolver）
 
 - **背景**：workflow 模块审计发现受让人解析口径漂移——ROLE / ORG / INITIATOR_MANAGER

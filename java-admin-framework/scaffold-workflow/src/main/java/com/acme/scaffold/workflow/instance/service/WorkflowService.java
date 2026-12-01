@@ -36,6 +36,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -191,6 +192,7 @@ public class WorkflowService {
         markTaskCompleted(task.taskId());
         saveApprovalRecord(request.operationId(), task, request.action().name(),
                 principal.userId(), null, null, request.opinion(), null);
+        syncTaskExt(task.processInstanceId());
         refreshInstanceStatus(task.processInstanceId());
     }
 
@@ -328,8 +330,12 @@ public class WorkflowService {
             }
             case CLAIMABLE -> {
                 engine.claim(taskId, principal.userId());
+                // 认领者即最初办理人：回写 original_assignee_user_id，保证已办列表
+                // （按 original_assignee 查询）能追踪到认领办理的任务
                 dsl.update(WF_TASK_EXT.table())
                         .set(WF_TASK_EXT.field("assignee_user_id", Long.class), principal.userId())
+                        .set(WF_TASK_EXT.field("original_assignee_user_id", Long.class),
+                                principal.userId())
                         .where(WF_TASK_EXT.field("task_id", String.class).eq(taskId))
                         .execute();
             }
@@ -461,6 +467,44 @@ public class WorkflowService {
                         Timestamp.valueOf(LocalDateTime.now()))
                 .where(WF_TASK_EXT.field("task_id", String.class).eq(taskId))
                 .execute();
+    }
+
+    /**
+     * 任务扩展表生命周期同步（每次办结后调用）：
+     * <ul>
+     *   <li>流转产生的新活跃任务补建扩展行——此前仅发起时建行，后续节点任务缺行导致
+     *       {@code due_at} / 委派 / {@code original_assignee_user_id} 追踪缺失、认领无法回写；</li>
+     *   <li>会签驳回提前终止等场景下，被引擎回收的兄弟任务扩展行由 PENDING 置为 CANCELLED，
+     *       避免监控统计（待办任务数按 {@code status=PENDING} 计数）虚高与永久悬挂的 PENDING 行。</li>
+     * </ul>
+     * 同步失败不影响审批主流程（调用方不在此处抛出前已各自提交业务写入）。
+     */
+    private void syncTaskExt(String processInstanceId) {
+        List<WorkflowEnginePort.TaskInfo> active = engine.activeTasks(processInstanceId);
+        Set<String> activeIds = active.stream()
+                .map(WorkflowEnginePort.TaskInfo::taskId).collect(Collectors.toSet());
+        Set<String> known = SqlWriters.fetchList(dsl, WF_TASK_EXT, WfTaskExt.class,
+                        WF_TASK_EXT.field("process_instance_id", String.class).eq(processInstanceId))
+                .stream().map(WfTaskExt::getTaskId).collect(Collectors.toSet());
+        // 新活跃任务补建扩展行
+        for (WorkflowEnginePort.TaskInfo t : active) {
+            if (!known.contains(t.taskId())) {
+                saveTaskExt(processInstanceId, t);
+            }
+        }
+        // 引擎已回收（不再活跃）的遗留 PENDING 行置 CANCELLED
+        for (WfTaskExt row : SqlWriters.fetchList(dsl, WF_TASK_EXT, WfTaskExt.class,
+                WF_TASK_EXT.field("process_instance_id", String.class).eq(processInstanceId)
+                        .and(WF_TASK_EXT.field("status", String.class).eq("PENDING")))) {
+            if (!activeIds.contains(row.getTaskId())) {
+                dsl.update(WF_TASK_EXT.table())
+                        .set(WF_TASK_EXT.field("status", String.class), "CANCELLED")
+                        .set(WF_TASK_EXT.field("completed_at", Timestamp.class),
+                                Timestamp.valueOf(LocalDateTime.now()))
+                        .where(WF_TASK_EXT.field("task_id", String.class).eq(row.getTaskId()))
+                        .execute();
+            }
+        }
     }
 
     private void saveApprovalRecord(String operationId, WorkflowEnginePort.TaskInfo task, String action,
