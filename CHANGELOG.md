@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：刷新令牌全生命周期与用户创建主链路（TEST-COVERAGE-PLAN 第二批推进）
+
+- **背景**：待办清单 1.2/1.3 落地——按 TEST-COVERAGE-PLAN 优先级推进 scaffold-security
+  「TokenService（签发/刷新/吊销轮换）」（计划标注优先级最高，本批收口）与
+  scaffold-system「用户服务主链路」两个未覆盖项；沿用既定「纯单测 + 内存 fake」口径，零新增依赖。
+- **实现**（纯测试，无生产代码改动）：
+  - `RefreshTokenServiceLifecycleTest`（scaffold-security，14 例，FakeMapper 假持久层，
+    按语句绑定值特征路由语义）：签发——SHA-256 哈希落库而明文令牌绝不入绑定、UA 截断
+    500、过期时间 = 签发时刻 + 配置 TTL；校验——有效令牌刷新 last_used_at、已吊销令牌
+    触发家族连带吊销（重放检测）、过期令牌拒绝但**不**连带家族、未知令牌拒绝；轮换——
+    历史数据 family_id 为空时兼容签发、过期拒绝不占用；吊销——LOGOUT / 会话 /
+    客户端 / 空设备标识回落全量吊销并返回 -1；会话挤占——最早登录淘汰交由
+    SessionLimitRules 纯函数裁决（保留 N 个、其余按 SESSION_LIMIT 标记）。
+  - `UserServiceCreateChainTest`（scaffold-system，7 例，mockStatic(SqlWriters)）：
+    预校验顺序——用户名查重先于插入且失败不落库、角色/部门绑定必填先于密码策略、
+    弱口令拒绝先于实体存在性、角色实体缺失 fail-fast、手机占用可读 409；数据库唯一键
+    DataIntegrityViolation 冲突回查映射回「用户名已存在」且不写密码历史、不绑定关系；
+    创建成功全链——哈希落库非明文、password_expired=1 首登强制改密、初始口令入密码
+    历史、岗位可选兼任透传。
+- **测试**：后端 1247 → 1268 例全过（新增 21 例；两个新测试类 14 + 7）；前端 165 例不变。
+  定向命令见验收手册 §3.6en。
+- **验证**：Lint（0 errors / 22 warnings）、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：本批为「计划内分批推进」的又一批次，非一次性收口——security 剩余项
+  （OAuth2 回调端点、在线会话服务编排）与 system 剩余项（角色/菜单/接口资源服务链）
+  依计划后续批次继续；JaCoCo 离线不可用，CI 阈值维持起步线（Q3 决策不变）。
+
 ### 门禁契约别名归组、前端格式收敛与 APM 大盘参考件（一次性多项收尾）
 
 - **背景**：对待办清单一次性盘点时发现——门禁 api-contract 报告的多条 `backend_only`

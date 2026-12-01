@@ -33,6 +33,11 @@
      `SessionLimitRulesTest`（7 例：上限判定/淘汰顺序/tie-break/不变量）、
      `DataScopeResultTest`（5 例：fail-closed 兜底/不可变集合）、
      `RateLimiterTest`（5 例：固定窗口/窗口重置/并发上限/fail-closed）。
+   - 进展（2026-12-01）：`RefreshTokenServiceLifecycleTest`（14 例，FakeMapper 假持久层）——
+     签发（SHA-256 哈希落库不存明文 / UA 截断 500 / TTL 精确生效）、校验（有效刷新 last_used_at /
+     已吊销连带家族 / 过期不连带 / 未知令牌）、轮换（历史数据无 familyId 兼容签发 / 过期拒绝不占用）、
+     吊销（登出 LOGOUT / 会话 / 客户端 / 空设备回落全量并返回 -1）、会话挤占（最早登录淘汰
+     交由 SessionLimitRules 纯函数裁决）。至此计划中「TokenService 签发/刷新/吊销轮换」项收口。
 2. **scaffold-common**：幂等（IdempotentStore）、审计（AuditRecorder）、导入导出（Importer/Exporter）、
    树构建（TreeBuilder）、租户上下文（TenantContext）。
    - 进展（1.1.0）：`TreeBuilderTest` 已落地（6 例：层级/保序/森林升根/成环守卫/空输入/孤儿忽略）。
@@ -45,8 +50,13 @@
      `PostRulesTest`（6 例：编码校验/岗位集合去重与上限）、
      `FileValidatorTest`（4 例：扩展名白名单/图片与PDF魔数）、
      `FileDedupRulesTest`（5 例：SHA-256/哈希格式/删除引用计数）。
-     - 修复：`PostRules` 编码正则原拒绝中文，与注释「总经理-001 合法」及调用方预期不符，
-       已扩充白名单支持 CJK 统一表意文字（行为修正，测试锁定）。
+    - 修复：`PostRules` 编码正则原拒绝中文，与注释「总经理-001 合法」及调用方预期不符，
+      已扩充白名单支持 CJK 统一表意文字（行为修正，测试锁定）。
+   - 进展（2026-12-01）：`UserServiceCreateChainTest`（7 例，mockStatic(SqlWriters)）——
+     用户创建主链路：预校验顺序（用户名查重先于插入且失败不落库 / 角色部门绑定必填先于密码策略 /
+     弱口令拒绝先于实体存在性 / 角色实体缺失 fail-fast / 手机占用可读 409）、数据库唯一键
+     DataIntegrityViolation 冲突回查映射回「用户名已存在」且不写密码历史、创建成功全链
+     （哈希落库非明文 / password_expired=1 首登强改密 / 初始口令入历史 / 岗位可选兼任透传）。
 
 > 第二批累计新增 61 例纯单元测试（12 个测试类），后端累计 138 例全绿。集成测试采用「纯单测 + 内存 fake」
 > 形态（Q4 决策，零新增依赖）；JaCoCo 插件离线不可用，CI 阈值维持起步线 0.10/0.05（Q3 决策）。

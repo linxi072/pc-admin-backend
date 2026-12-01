@@ -3705,6 +3705,46 @@ claim 同语义），保留为 REST 层能力、不阻断。
 
 ---
 
+### 3.6en 刷新令牌全生命周期与用户创建主链路测试回归（RefreshTokenService / UserService）
+
+**背景**：TEST-COVERAGE-PLAN 第二批推进（清单 1.2/1.3）——security 优先级最高的
+「TokenService 签发/刷新/吊销轮换」与 system「用户服务主链路」此前无服务级测试；
+按既定「纯单测 + 内存 fake」口径补齐，零新增依赖。
+
+**实现**：`RefreshTokenServiceLifecycleTest`（14 例）经 FakeMapper 按语句绑定值特征路由
+（REUSE_DETECTED / ROTATED / LOGOUT / DEVICE_REVOKED / SESSION_LIMIT / 其余视为
+last_used_at 刷新），锁定签发（哈希落库不存明文、UA 截断、TTL 精确生效）、校验四态
+（有效 touch / 吊销连带家族 / 过期不连带 / 未知拒绝）、轮换兼容（历史无 familyId 签发、
+过期不占用）、吊销四口径（含空设备回落全量返回 -1）与会话挤占（最早登录淘汰）。
+`UserServiceCreateChainTest`（7 例）经 mockStatic(SqlWriters)（须桩
+`notDeleted → DSL.trueCondition()`，历史教训）锁定创建预校验顺序、唯一键冲突 409
+文案映射、成功链（哈希非明文 / password_expired=1 / 口令入历史 / 岗位透传）。
+
+**验收标准**：两个新测试类 21 例全过；后端累计 1268 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 明文不落库 | 签发返回 raw 但落库绑定仅含 SHA-256 哈希与截断 UA |
+| 重放连带家族 | 已吊销令牌再校验/轮换 → 家族整体吊销（REUSE_DETECTED） |
+| 过期 ≠ 重放 | 过期令牌拒绝（REFRESH_INVALID）且不连带家族 |
+| 冲突文案映射 | 插入唯一键冲突回查转换为与预校验一致的 409，且回滚语义不写历史 |
+| 首登强改密 | 创建成功 password_expired=1、口令入密码历史、岗位可选透传 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-security,scaffold-system -am test -Dtest='RefreshTokenServiceLifecycleTest,UserServiceCreateChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 21, Failures: 0, Errors: 0（Lifecycle 14 + CreateChain 7）
+mvn -o test          # 预期 1268 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：FakeMapper 的 `select` 通道同时承载 `fetchOne`（findByRaw）与列投影
+（revokeOldestSessions），按「会话行是否非空」路由；`SqlWriters.deleteByColumn` 为
+void 静态方法，mockStatic 下默认静默不可桩返回值。security 剩余项（OAuth2 回调端点、
+在线会话服务编排）与 system 剩余项（角色/菜单/接口资源链）依计划后续批次推进。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
