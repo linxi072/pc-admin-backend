@@ -3745,6 +3745,62 @@ void 静态方法，mockStatic 下默认静默不可桩返回值。security 剩�
 
 ---
 
+### 3.6eo OAuth2 授权/同意回调与在线会话链路测试回归（Authorize / Consent / OnlineSessionFilter）
+
+**背景**：TEST-COVERAGE-PLAN 第二批第 1 项（security）剩余收口——OAuth2 授权码流程的
+「授权端点 / 同意端点」与「在线会话管理」（强制下线过滤器、禁用踢下线事件、登录限制到期
+自动解除）此前无端点级/过滤器级测试；沿用「纯单测 + Mock 端口」口径，零新增依赖。
+
+**实现**（5 个测试类 / 35 例，纯测试无生产代码改动）：
+
+- `OAuth2AuthorizeEndpointTest`（11 例）：协议校验顺序（response_type 白名单 → 客户端
+  启用态 → PKCE 强制与结构 → scope 子集 → redirect_uri 白名单 → 主体认证）；未同意分流
+  返回 200 + `consent_required` + RS256 签名 consent_token（跨请求唯一，可经公钥解码并
+  断言 subject/client_id/scope/redirect_uri/state claims）；已同意直接签发授权码
+  （CodeContext 绑定用户/客户端/scope/PKCE 挑战透传）；scope 缺省回落客户端全量 scope
+  （LinkedHashSet 保序）。
+- `OAuth2ConsentEndpointTest`（8 例）：consent_token 签名校验（畸形串 / 异钥签名 → 400
+  invalid_grant）、未认证 401、subject 与当前用户不匹配拒绝跨用户授权、deny 决策
+  access_denied 且不签发授权码、allow + remember 缺省落库并签发（state 透传、CodeContext
+  绑定 consent_token claims）、remember=false 由 service 内部跳过落库、scope 串多值解析。
+- `OnlineSessionFilterTest`（8 例）：未认证/无 X-Device-Id 跳过校验与心跳、OFFLINE 会话
+  下一请求即 401（AUTH_005）且链路终止、ONLINE 放行 + 心跳 touch、无会话行（历史令牌）
+  fail-open、会话查询异常 fail-open、心跳节流（间隔内仅一次 touch）、touch 失败不阻断。
+- `UserDisabledSessionRevokerTest`（3 例）：以 DISABLED 原因标记全量会话离线、事件类型
+  绑定、端口异常自愈不拖累事件总线。
+- `LoginRestrictionAutoReleaseTest`（5 例）：定时任务与启动补偿都调用 releaseExpired、
+  各自异常自愈、任务不触碰无关端口方法。
+
+**验收标准**：5 个测试类 35 例全过；后端累计 1303 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 跨用户授权防护 | consent_token subject ≠ 当前用户 → invalid_grant |
+| consent_token 完整性 | 畸形串 / 非本服务私钥签名 → invalid_grant，不进入决策 |
+| 强制下线即时生效 | JWT 合法但会话 OFFLINE → 下一个请求 401（AUTH_005） |
+| fail-open 立场 | 无会话行 / 查询异常 → 放行（与 TokenVersionVerifier 同口径） |
+| 心跳写放大治理 | 同一用户+设备间隔内至多一次 touch |
+| 事件驱动踢下线 | UserDisabledEvent → 全量会话 DISABLED 下线，异常自愈 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-security -am test -Dtest='OnlineSession*Test,UserDisabledSessionRevokerTest,LoginRestrictionAutoReleaseTest,OAuth2AuthorizeEndpointTest,OAuth2ConsentEndpointTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 35, Failures: 0, Errors: 0
+mvn -o test          # 预期 1303 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：测试中 `new ObjectMapper()` 必须注册 `JavaTimeModule`（或
+`findAndRegisterModules()`）——`Result.timestamp` 为 `Instant`，缺 JSR310 模块时序列化抛
+`InvalidDefinitionException`，被过滤器 fail-open 的 catch 吞掉后放行而非返回 401
+（生产环境 Spring Boot 注入的 ObjectMapper 已自带该模块，本坑仅现于手工构造场景）。
+FilterChain 验证须用 `ArgumentMatchers.any()`——`anyString()` 只匹配 String 实参，
+`doFilter(ServletRequest, ...)` 永不匹配导致 never 校验误报。至此计划第 1 项
+「OAuth2 回调、在线会话管理」与「TokenService」均收口；system 剩余项（角色/菜单/
+接口资源链）依计划后续批次推进。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

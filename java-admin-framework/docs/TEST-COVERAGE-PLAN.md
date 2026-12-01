@@ -57,6 +57,14 @@
      弱口令拒绝先于实体存在性 / 角色实体缺失 fail-fast / 手机占用可读 409）、数据库唯一键
      DataIntegrityViolation 冲突回查映射回「用户名已存在」且不写密码历史、创建成功全链
      （哈希落库非明文 / password_expired=1 首登强改密 / 初始口令入历史 / 岗位可选兼任透传）。
+   - 进展（2026-12-01 第二批收口）：`OAuth2AuthorizeEndpointTest`（11 例）、
+     `OAuth2ConsentEndpointTest`（8 例）、`OnlineSessionFilterTest`（8 例）、
+     `UserDisabledSessionRevokerTest`（3 例）、`LoginRestrictionAutoReleaseTest`（5 例）
+     ——授权端点协议校验顺序与 consent 分流（RS256 consent_token 签发/解码断言）、
+     同意端点签名校验与跨用户防护（subject 不匹配拒绝）、强制下线过滤器下一请求即 401、
+     fail-open 立场（无会话行/查询异常放行）、心跳节流、禁用事件全量踢下线与异常自愈、
+     登录限制到期自动解除（定时任务 + 启动补偿）。至此第 1 项（TokenService / 数据权限 /
+     限流器 / OAuth2 回调 / 在线会话）全部收口。
 
 > 第二批累计新增 61 例纯单元测试（12 个测试类），后端累计 138 例全绿。集成测试采用「纯单测 + 内存 fake」
 > 形态（Q4 决策，零新增依赖）；JaCoCo 插件离线不可用，CI 阈值维持起步线 0.10/0.05（Q3 决策）。

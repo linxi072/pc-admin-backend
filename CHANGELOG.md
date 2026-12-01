@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：OAuth2 授权/同意回调与在线会话链路（TEST-COVERAGE-PLAN security 收口）
+
+- **背景**：TEST-COVERAGE-PLAN 第二批第 1 项（scaffold-security）最后两个未覆盖块——
+  OAuth2 授权码流程的授权/同意端点与在线会话管理（强制下线过滤器、禁用踢下线事件、
+  登录限制到期自动解除）；至此该项（TokenService / 数据权限 / 限流器 / OAuth2 回调 /
+  在线会话）全部收口，沿用「纯单测 + Mock 端口」口径，零新增依赖。
+- **实现**（纯测试，5 个测试类 / 35 例，无生产代码改动）：
+  - `OAuth2AuthorizeEndpointTest`（11 例）：协议校验顺序、未同意分流签发 RS256
+    consent_token（跨请求唯一、claims 可解码断言）、已同意直接签发授权码、scope 缺省
+    回落客户端全量 scope（保序）。
+  - `OAuth2ConsentEndpointTest`（8 例）：consent_token 签名校验（畸形/异钥 →
+    invalid_grant）、跨用户授权防护（subject 不匹配拒绝）、deny 不签发码、allow 缺省
+    remember=true 落库、remember=false 由 service 内部跳过落库、多值 scope 解析。
+  - `OnlineSessionFilterTest`（8 例）：未认证/无设备头跳过、OFFLINE 会话下一请求即
+    401（AUTH_005）终止链路、无会话行/查询异常 fail-open、心跳节流与心跳失败不阻断。
+  - `UserDisabledSessionRevokerTest`（3 例）：DISABLED 原因全量踢下线、异常自愈。
+  - `LoginRestrictionAutoReleaseTest`（5 例）：定时任务/启动补偿调用 releaseExpired
+    且异常自愈。
+- **测试**：后端 1268 → 1303 例全过（新增 35 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6eo。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：手工构造 ObjectMapper 须注册 JavaTimeModule（Result.timestamp 为 Instant），
+  否则过滤器 401 序列化抛异常被 fail-open 吞掉放行；FilterChain 验证须用
+  `ArgumentMatchers.any()`（anyString 不匹配 ServletRequest）。security 第二批至此收口，
+  system 剩余项（角色/菜单/接口资源链）依计划后续批次推进。
+
 ### 测试覆盖批次：刷新令牌全生命周期与用户创建主链路（TEST-COVERAGE-PLAN 第二批推进）
 
 - **背景**：待办清单 1.2/1.3 落地——按 TEST-COVERAGE-PLAN 优先级推进 scaffold-security
