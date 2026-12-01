@@ -203,6 +203,23 @@ public class MessageService {
     // ------------------------------------------------------------------
 
     /**
+     * 收件箱筛选条件（user_id 边界 + 可选未读过滤），并经 {@link SqlWriters#withTenant} 租户装饰。
+     *
+     * <p>历史缺陷：收件列表的计数走 {@code SqlWriters.count}（内部自动装饰租户），而分页明细为
+     * 裸投影查询（无装饰）——强隔离开启时明细逃逸租户作用域，且可能与 total 口径分裂。
+     * 现统一由本方法产出「已装饰」条件：明细直接使用；计数改走 {@link SqlWriters#countGlobal}
+     * （显式全局口径、不再自动装饰），既保证口径一致又避免 tenant_id 谓词重复追加。
+     * 游标分页（{@link #pageMineKeyset}）经 {@code KeysetPager} 内部装饰，无需本方法。
+     */
+    static Condition mineCondition(Long userId, boolean onlyUnread) {
+        Condition cond = RC.field("user_id", Long.class).eq(userId);
+        if (onlyUnread) {
+            cond = DSL.and(cond, RC.field("is_read", Integer.class).eq(0));
+        }
+        return SqlWriters.withTenant(RC, cond);
+    }
+
+    /**
      * 我的消息分页（按未读优先、时间倒序）。
      *
      * @param onlyUnread true 时仅返回未读
@@ -213,20 +230,16 @@ public class MessageService {
                     PagingRules.offsetLimitMessage("站内信", "/api/system/messages/mine-keyset"));
         }
         Long userId = requireCurrentUserId();
-        List<Condition> conds = new ArrayList<>();
-        conds.add(RC.field("user_id", Long.class).eq(userId));
-        if (onlyUnread) {
-            conds.add(RC.field("is_read", Integer.class).eq(0));
-        }
 
-        // 以收件表为主表做分页查询（仅返回属于自己的消息）
-        long total = SqlWriters.count(dsl, RC, DSL.and(conds));
+        // 以收件表为主表做分页查询（仅返回属于自己的消息）；计数与明细共用同一「已装饰」条件，口径严格一致
+        Condition mine = mineCondition(userId, onlyUnread);
+        long total = SqlWriters.countGlobal(dsl, RC, mine);
         var q = com.acme.scaffold.common.api.domain.PageQuery.of(page, size);
         List<Record2<Long, Integer>> receipts = dsl.select(
                         RC.field("message_id", Long.class),
                         RC.field("is_read", Integer.class))
                 .from(RC.table())
-                .where(DSL.and(conds))
+                .where(mine)
                 // 未读优先，其次接收时间倒序
                 .orderBy(RC.field("is_read", Integer.class).asc(),
                         RC.field("id", Long.class).desc())

@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 站内信收件箱偏移分页补租户装饰（MessageService.pageMine）
+
+- **背景**：审计发现 `pageMine`（我的消息偏移分页）的计数与明细口径分裂——计数走
+  `SqlWriters.count`（内部自动经 `withTenant` 注入租户过滤），而分页明细为裸投影查询
+  （`dsl.select(...).from(sys_message_receipt)` 无装饰）。`sys_message_receipt` 为租户
+  隔离表（含 `tenant_id`，不在平台维表豁免列表），强隔离开启（`app.tenant.enforce=true`）
+  时明细逃逸租户作用域，且可能与 total 口径不一致。游标分页（`pageMineKeyset`）已在
+  R58 经 `KeysetPager` 内部装饰，无此问题。
+- **实现**：
+  - 抽出 `mineCondition(userId, onlyUnread)`：user_id 边界 + 可选未读过滤 + `withTenant`
+    租户装饰，作为收件箱筛选条件的单一产出点；分页明细 select 直接使用。
+  - 计数改走 `SqlWriters.countGlobal` 承接「已装饰」条件——`countGlobal` 为显式全局口径
+    （不再自动装饰），既保证计数与明细共用同一条件、口径严格一致，又避免
+    `SqlWriters.count` 二次装饰导致 `tenant_id` 谓词重复追加。
+  - 发送路径（`doSend` / `resolveReceivers`）与未读数、已读标记等其余收件路径本就经
+    `SqlWriters` 自动装饰，未改动；`markRead` / `markAllRead` 的裸更新以 user_id /
+    已装饰读取所得 id 为访问边界，维持既有语义。无前端改动、无 API 变更。
+- **测试**：新增 `MessageMineConditionTest` 3 例（mockStatic(TenantEnforcement) 模式，
+  先例 R57）：强隔离开启时条件含 `tenant_id` 且绑定当前租户 42、user_id 边界保留；
+  隔离关闭不追加租户条件；`onlyUnread=true` 时未读过滤与租户过滤共存。
+  后端 1203 → 1206 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：`sys_message_receipt` 行在发送事务内以投递时租户落库（insert 自动填充
+  tenant_id），消息与回执租户恒一致；如未来出现「平台广播跨租户投递」需求，需同步
+  评估本条件的租户口径与 `buildMineViews` 中消息批量装载（自动装饰）的匹配关系。
+
 ### 会话列表 N+1 批量预载（ImConversationService.listMyConversations）
 
 - **背景**：IM 最热读路径 `listMyConversations` 为逐会话子查询形态——每个会话 4 次查询

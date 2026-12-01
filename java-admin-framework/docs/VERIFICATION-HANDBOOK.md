@@ -3303,6 +3303,42 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ec 站内信收件箱偏移分页租户口径回归（MessageService.pageMine）
+
+**目标**：`pageMine` 的计数与明细口径分裂——计数经 `SqlWriters.count` 自动装饰租户，
+分页明细为裸投影查询（`dsl.select` 直查 `sys_message_receipt`）无装饰，强隔离开启时
+明细逃逸租户作用域且可能与 total 不一致。修复：抽出 `mineCondition(userId, onlyUnread)`
+（user_id 边界 + 可选未读 + `SqlWriters.withTenant` 装饰）作为收件箱条件单一产出点，
+明细直接使用；计数改走 `SqlWriters.countGlobal` 承接已装饰条件（不再自动装饰，避免
+`tenant_id` 谓词重复追加），计数与明细严格共用同一条件。
+
+**验收标准**：新增 `MessageMineConditionTest` 3 例全过（enforce=true 条件含 `tenant_id`
+且绑定当前租户、user_id 边界保留；enforce=false 不追加；onlyUnread 未读过滤共存）；
+站内信既有用例无回归；后端累计 1206 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 明细租户装饰 | 裸投影查询条件经 withTenant 注入 `tenant_id = current`（enforce=true 且表需隔离） |
+| 口径一致 | 计数（countGlobal）与明细（select where）共用 mineCondition，单一产出点无漂移 |
+| 无谓词重复 | countGlobal 为显式全局口径，不与已装饰条件叠加第二次 tenant_id |
+| 开关语义 | enforce=false 单租户部署不追加租户条件，行为与既有完全一致 |
+| 游标路径不重复处理 | pageMineKeyset 经 KeysetPager 内部装饰（R58），不使用 mineCondition |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='MessageMineConditionTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 3, Failures: 0, Errors: 0
+mvn -o test          # 预期 1206 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：回执行在发送事务内以投递时租户落库（insert 自动填充 tenant_id），消息与回执
+租户恒一致；若未来引入「平台广播跨租户投递」，需重新评估 mineCondition 与 buildMineViews
+消息批量装载（fetchList 自动装饰）的租户匹配关系。同类裸查询审计先例：R57 通知/短信
+摘要、R58 KeysetPager、R60 聚合下推。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
