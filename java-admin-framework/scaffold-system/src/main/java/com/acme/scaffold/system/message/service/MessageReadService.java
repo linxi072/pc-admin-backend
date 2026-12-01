@@ -70,6 +70,22 @@ public class MessageReadService {
     // ------------------------------------------------------------------
 
     /**
+     * 回执阅读人关键字条件：display_name/username LIKE + 未删除 + 租户装饰。
+     *
+     * <p>历史缺陷：关键字子查询为裸 select 直查 sys_user（租户隔离表）——无未删除过滤
+     * （已删除用户命中关键字）、无租户装饰（强隔离开启时子查询逃逸租户作用域）、
+     * LIKE 通配符未转义（{@code %/_} 被当作通配符，R59 全仓收敛漏网点）。
+     * 统一由本方法产出「已装饰」条件，测试与查询体共用。</p>
+     */
+    static Condition readerKeywordCondition(String keyword) {
+        String pattern = "%" + SqlWriters.likePattern(keyword) + "%";
+        return SqlWriters.withTenant(USER,
+                DSL.and(SqlWriters.notDeleted(USER),
+                        DSL.or(USER.field("display_name", String.class).like(pattern, '\\'),
+                                USER.field("username", String.class).like(pattern, '\\'))));
+    }
+
+    /**
      * 单条站内信已读统计（eager 模型：分母来自回执表行数，已读来自 is_read=1 行数，源真值聚合）。
      * 经 {@link MessageReadStatsView#of} 统一推导比率与未读数，保证各调用点口径一致。
      */
@@ -98,11 +114,9 @@ public class MessageReadService {
         }
         if (query.hasKeyword()) {
             // 阅读人关键字走子查询限定 user_id 集合：保持主表单表分页，免 join
-            String kw = "%" + query.keyword().trim() + "%";
             conds.add(rc.field("user_id", Long.class).in(
                     dsl.select(usr.field("id", Long.class)).from(usr.table())
-                            .where(DSL.or(usr.field("display_name", String.class).like(kw),
-                                    usr.field("username", String.class).like(kw)))));
+                            .where(readerKeywordCondition(query.keyword()))));
         }
 
         var q = query.toPageQuery();

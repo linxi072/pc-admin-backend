@@ -218,6 +218,23 @@ public class AnnouncementReadService {
         return new PageResult<>(pageResult.page(), pageResult.size(), pageResult.total(), views);
     }
 
+    /**
+     * 公告阅读人关键字条件：display_name/username LIKE + 未删除 + 租户装饰。
+     *
+     * <p>历史缺陷：关键字子查询为裸 select 直查 sys_user（租户隔离表）——无未删除过滤
+     * （已删除用户命中关键字）、无租户装饰（强隔离开启时子查询逃逸租户作用域）、
+     * LIKE 通配符未转义（{@code %/_} 被当作通配符，R59 全仓收敛漏网点）。与
+     * {@code MessageReadService.readerKeywordCondition} 同构，统一由本方法产出
+     * 「已装饰」条件，测试与查询体共用。</p>
+     */
+    static Condition readerKeywordCondition(String keyword) {
+        String pattern = "%" + SqlWriters.likePattern(keyword) + "%";
+        return SqlWriters.withTenant(USER,
+                DSL.and(SqlWriters.notDeleted(USER),
+                        DSL.or(USER.field("display_name", String.class).like(pattern, '\\'),
+                                USER.field("username", String.class).like(pattern, '\\'))));
+    }
+
     /** 公告已读回执分页（谁在何时已读），批量装载阅读人显示名防 N+1。 */
     public PageResult<AnnouncementReceiptView> pageReceipts(AnnouncementReceiptQuery query) {
         var rd = READ;
@@ -227,11 +244,9 @@ public class AnnouncementReadService {
         conds.add(SqlTables.SYS_ANNOUNCEMENT_READ.field("announcement_id", Long.class).eq(query.announcementId()));
         if (StringUtils.hasText(query.keyword())) {
             // 阅读人关键字走子查询限定 user_id 集合：保持主表单表分页，免 join
-            String kw = "%" + query.keyword().trim() + "%";
             conds.add(SqlTables.SYS_ANNOUNCEMENT_READ.field("user_id", Long.class).in(
                     dsl.select(usr.field("id", Long.class)).from(usr.table())
-                            .where(DSL.or(usr.field("display_name", String.class).like(kw),
-                                    usr.field("username", String.class).like(kw)))));
+                            .where(readerKeywordCondition(query.keyword()))));
         }
 
         var q = query.toPageQuery();

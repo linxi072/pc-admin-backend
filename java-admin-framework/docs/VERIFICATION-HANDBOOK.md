@@ -3413,6 +3413,41 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ef 已读回执关键字子查询回归（MessageReadService / AnnouncementReadService）
+
+**目标**：站内信与公告已读回执分页的「阅读人关键字」子查询均为裸 select 直查
+`sys_user`（租户隔离表），三重缺陷：无 notDeleted（已删除用户命中）、无租户装饰
+（强隔离开启时与主分页自动隔离口径分裂）、LIKE 通配符未转义（R59 收敛漏网点）。
+修复：两服务各抽出 `readerKeywordCondition(keyword)`（notDeleted + withTenant +
+likePattern/ESCAPE）作为条件单一产出点，子查询 where 直接使用。
+
+**验收标准**：新增 `MessageReceiptKeywordConditionTest` 3 例 +
+`AnnouncementReceiptKeywordConditionTest` 3 例全过（enforce=true 条件含 `tenant_id`
+且绑定当前租户、未删除过滤与双列匹配保留；enforce=false 不追加；`a%b_c` 转义 +
+ESCAPE）；后端累计 1222 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 未删除过滤 | 已删除用户不再命中关键字（幽灵用户从回执名单排除） |
+| 子查询租户装饰 | 裸 select 条件经 withTenant 注入 `tenant_id = current`，与主分页口径一致 |
+| LIKE 转义 | `%/_` 经 likePattern 转义 + ESCAPE 子句（R59 漏网点收敛） |
+| 开关语义 | enforce=false 单租户部署不追加租户条件，其余行为一致 |
+| 同构收敛 | 站内信/公告两处共用同形方法，测试与查询体单出口 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='MessageReceiptKeywordConditionTest,AnnouncementReceiptKeywordConditionTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 6, Failures: 0, Errors: 0
+mvn -o test          # 预期 1222 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：resolveReceivers 的 USER_ROLE/USER_ORG 子查询依赖外层 fetchList(USER) 自动
+隔离兜底，无需装饰；裸查询审计先例：R57 摘要、R58 KeysetPager、R60 聚合下推、
+R62 收件箱明细、R63 总开关/地址反查、本轮回执关键字。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

@@ -4,6 +4,34 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 已读回执关键字子查询补未删除过滤、租户装饰与 LIKE 转义（MessageReadService / AnnouncementReadService）
+
+- **背景**：全仓裸查询扫描发现两处同构缺陷——站内信回执分页与公告已读回执分页的
+  「阅读人关键字」子查询均为裸 select 直查 `sys_user`（租户隔离表），三重问题：
+  ① 无 `notDeleted` 过滤（已删除用户命中关键字，回执名单混入幽灵用户）；② 无租户
+  装饰（强隔离开启时子查询逃逸租户作用域，与主分页 `SqlWriters.page` 自动隔离口径
+  分裂）；③ LIKE 通配符未转义（`%/_` 被当作通配符——R59 全仓 LIKE 收敛的漏网调用点，
+  与 `listStats` 等已修复点同文件并存）。
+- **实现**：
+  - 两服务各抽出 `readerKeywordCondition(keyword)`：`notDeleted + withTenant +
+    likePattern/ESCAPE` 三合一的条件单一产出点，display_name/username 双列 OR 匹配
+    语义不变；子查询 where 直接使用。测试与查询体共用。
+  - 同轮扫描复核其余裸查询：`MessageService.resolveReceivers` 的 USER_ROLE/USER_ORG
+    子查询虽无装饰，但外层 USER 查询（fetchList）自动隔离，跨租户 user_id 被外层
+    过滤排除，无泄露；`markRead`/`markAllRead` 裸更新以 user_id/已装饰读取所得 id
+    为访问边界（ImMessageService 先例语义）；统计聚合（R57/R60 已修复点）均自带
+    租户口径——均不构成本轮缺陷。
+  - 无前端改动、无 API 变更，关键字匹配行为除「排除已删除用户」外保持一致。
+- **测试**：新增 `MessageReceiptKeywordConditionTest` 3 例 +
+  `AnnouncementReceiptKeywordConditionTest` 3 例（mockStatic(TenantEnforcement) 模式）：
+  强隔离开启时条件含 `tenant_id` 且绑定当前租户 42、未删除过滤保留、双列匹配保留；
+  隔离关闭不追加租户条件；`a%b_c` 关键字转义为 `%a\%b\_c%` 且带 ESCAPE 子句。
+  后端 1216 → 1222 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：回执行在投递时已锁定 user_id，子查询装饰不影响既有回执的展示，仅收紧
+  「关键字 → user_id 候选集」的口径（排除已删除/跨租户/含通配符误匹配）；如前端存在
+  以 `*` 等字符进行的模糊搜索引导文案，无需变更（通配符语义从未承诺）。
+
 ### 异步通知派发传播租户上下文（NotificationService.dispatchAsync）
 
 - **背景**：R63 注意项确认的遗留缺陷——`dispatchAsync` 在 `notificationExecutor`
