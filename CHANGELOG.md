@@ -4,6 +4,25 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 去重计数下推 SQL 消除内存无界聚合（MonitorService / LoginLogService）
+
+- **背景**：审计发现两处以 `selectDistinct(...).fetch().size()` 形态在应用内存计数：
+  `MonitorService.onlineSummary`（活跃会话数 / 在线用户数）与
+  `LoginLogService.summary`（去重登录用户数）——把**全量**去重结果拉进堆内再取 size，
+  活跃会话量大或登录日志长期累积时内存无界（与项目此前「fetchTop 下推 LIMIT 防 OOM」
+  的整改方向相悖）。同模式全仓已无其他残留。
+- **实现**：
+  - 两处改为 `DSL.countDistinct(field)` 单行 SQL 聚合（`COUNT(DISTINCT ...)`)，计数在
+    数据库侧完成，返回单行单值；空结果置 0（与既有 null 防护一致）。
+  - 租户口径不变（R58 已使条件自带 withTenant）。无前端改动、无 API 变更，
+    响应字段与语义完全一致。
+- **测试**：新增 `CountDistinctRenderTest`（渲染为 `count(distinct col)`、不引入绑定
+  参数），并以注释锁定该口径禁止回退为内存计数。后端 1200 → 1201 例全过，
+  前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：`COUNT(DISTINCT)` 与 `selectDistinct().size()` 语义一致（均不计 NULL 值），
+  计数结果不变；大表场景数据库侧聚合性能亦优于全量拉取。
+
 ### LIKE 模式全仓统一通配符转义（SqlWriters.likePattern + 12 处调用点收敛）
 
 - **背景**：R57/R58 修复登录/通知/短信日志时确立了「关键字 LIKE 必须转义通配符 +

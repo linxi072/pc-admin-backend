@@ -3242,6 +3242,36 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ea 去重计数下推 SQL 回归（MonitorService / LoginLogService）
+
+**目标**：审计发现两处 `selectDistinct(...).fetch().size()` 形态的内存无界聚合——
+`MonitorService.onlineSummary`（活跃会话/在线用户数）与 `LoginLogService.summary`
+（去重登录用户数）把全量去重结果拉进堆内再取 size，大表场景内存无界。改为
+`DSL.countDistinct(field)` 单行 SQL 聚合，计数下推数据库。
+
+**验收标准**：新增 `CountDistinctRenderTest`（渲染 `count(distinct col)`、无绑定参数）
+全过；主代码 grep 无 `.fetch().size()` 残留；后端累计 1201 例、前端 165 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| SQL 侧计数 | COUNT(DISTINCT ...) 单行聚合，返回值经 null 防护置 0，语义与内存计数一致（不计 NULL） |
+| 内存有界 | 不再全量拉取去重结果（与 fetchTop 下推 LIMIT 的整改方向一致） |
+| 口径不变 | 租户口径（R58 条件自带 withTenant）、响应字段与语义完全一致 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common -am test -Dtest='CountDistinctRenderTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 1, Failures: 0, Errors: 0
+mvn -o test          # 预期 1201 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：后续新增去重计数一律走 `DSL.countDistinct`，禁止 `selectDistinct().fetch().size()`
+形态；代码注释已锁定该口径。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

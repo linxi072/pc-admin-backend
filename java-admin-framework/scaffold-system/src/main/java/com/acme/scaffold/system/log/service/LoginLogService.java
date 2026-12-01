@@ -128,9 +128,11 @@ public class LoginLogService {
         Long success = dsl.selectCount().from(LL.table())
                 .where(DSL.and(cond, SqlTables.SYS_LOGIN_LOG.field("result", String.class)
                         .eq("SUCCESS"))).fetchOne(0, Long.class);
-        Integer distinctUsers = dsl.selectDistinct(
-                        SqlTables.SYS_LOGIN_LOG.field("username", String.class))
-                .from(LL.table()).where(cond).fetch().size();
+        // 去重用户数下推 SQL（COUNT(DISTINCT ...)）：selectDistinct(...).fetch().size() 会把
+        // 全量去重结果拉进堆内，登录日志量大时内存无界。
+        Integer distinctUsers = dsl.select(
+                        DSL.countDistinct(SqlTables.SYS_LOGIN_LOG.field("username", String.class)))
+                .from(LL.table()).where(cond).fetchOne(0, Integer.class);
         LocalDateTime lastLoginAt = dsl.select(
                         SqlTables.SYS_LOGIN_LOG.field("occurred_at", java.time.LocalDateTime.class).max())
                 .from(LL.table())
@@ -145,7 +147,7 @@ public class LoginLogService {
         out.put("success", successVal);
         out.put("failure", totalVal - successVal);
         out.put("failureRate", failureRate);
-        out.put("distinctUsers", distinctUsers);
+        out.put("distinctUsers", distinctUsers == null ? 0 : distinctUsers);
         out.put("lastLoginAt", lastLoginAt);
         return out;
     }
