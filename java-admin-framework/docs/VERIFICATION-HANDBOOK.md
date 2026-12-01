@@ -3112,6 +3112,38 @@ deleted 过滤由真实实现保证。
 
 ---
 
+### 3.6dw 报表聚合租户口径修复回归（ReportService）
+
+**目标**：workbench 模块审计发现报表聚合与 §3.6dv 的 JobService 同类问题——
+`statCondition` / `baseCondition` 硬编码 `tenant_id = 0`：①强隔离下经 `SqlWriters.count`
+聚合与内部 withTenant 自动条件叠加为矛盾条件，报表整体恒为空；②裸 `dsl.select` 聚合
+（活跃数/耗时分布/P95/Top 接口等直连查询）唯一的租户过滤即该硬编码，租户用户被错误收敛
+到平台租户 0 的日志。改为 `SqlWriters.withTenant` 按当前租户作用域统一施加。
+
+**验收标准**：新增 `ReportServiceTenantScopeTest` 3 例全过（强隔离下绑定当前租户、时间窗
+过滤保留、隔离关闭不追加条件）；workbench 模块 24 例无回归；后端累计 1181 例、前端
+165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 聚合口径 | 两处条件构建器统一经 withTenant 施加租户过滤，不再硬编码 tenant_id=0 |
+| 覆盖面 | 主报表（汇总/趋势/分布/明细）与下钻同源复用，全链路一次修复 |
+| 隔离开关语义 | enforce 开启绑定当前租户 ID；关闭时不追加条件，单租户部署聚合结果不变 |
+| 口径同源 | 与日志写入侧 fillAutoColumns 的租户归属完全对称（读所见即写所归） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workbench -am test -Dtest='ReportServiceTenantScopeTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 3, Failures: 0, Errors: 0
+mvn -o test          # 预期 1181 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`SqlWriters.count` 场景租户谓词在 cond 与 withTenant 重复出现（语义幂等无影响）；
+隔离关闭时裸 DSL 聚合不再显式过滤 tenant_id=0，多租户混存部署需开启 enforce 才有隔离。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

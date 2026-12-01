@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 报表聚合租户口径修复：条件构建统一走 withTenant（ReportService）
+
+- **背景**：workbench 模块审计发现报表聚合与 R55 修复的 `JobService.buildCondition` 同类
+  问题——`statCondition` / `baseCondition` 硬编码 `tenant_id = 0`：①强隔离开启时，经
+  `SqlWriters.count` 聚合的口径与内部 `withTenant` 自动条件叠加为
+  `tenant_id=0 AND tenant_id=<当前租户>` 矛盾条件，汇总/趋势/分布/明细整体恒为空；
+  ②裸 `dsl.select` 聚合（活跃数、耗时分布、P95、Top 接口等十余处直连查询）唯一的租户
+  过滤就是该硬编码，租户用户会被错误收敛到平台租户 0 的日志，看不到自己租户的数据。
+- **实现**：
+  - 两处条件构建器改为 `SqlWriters.withTenant(t, null)` 按当前租户作用域施加过滤（与
+    `IdempotencyService` / `FileService` 直连 DSL 查询的既定模式一致，也与日志写入时的
+    租户归属同源）：enforce 开启 → 绑定当前租户 ID；隔离关闭 → 不追加条件，单租户
+    部署（全量数据本就在租户 0）聚合结果不变。
+  - 覆盖主报表与下钻全链路（两构建器为同源入口，drill 复用）；方法/类注释同步修正
+    过时的「单租户口径」说明。无前端改动、无 API 变更。
+- **测试**：新增 `ReportServiceTenantScopeTest` 3 例——baseCondition 强隔离下绑定当前
+  租户（42）、statCondition 强隔离下绑定任务日志租户口径（7）且时间窗过滤保留、隔离
+  关闭时不追加租户条件（单租户行为不变）。workbench 模块 24 例、后端 1178 → 1181 例
+  全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：`SqlWriters.count` 场景下租户条件会出现于 cond 与 withTenant 两处（谓词重复、
+  语义幂等、无正确性影响）；裸 DSL 聚合在隔离关闭时不再显式过滤 `tenant_id=0`，多租户
+  数据混存且未开启强隔离的部署需自行开启 enforce 才能获得租户隔离（与写入侧
+  `fillAutoColumns` 的口径完全对称）。
+
 ### 定时任务域租户口径修复：查询条件、恢复与执行三大作用域（JobService / JobScheduleRecovery / JobExecutor）
 
 - **背景**：job 模块审计发现三处与 `TenantEnforcement` 交互的租户口径问题：

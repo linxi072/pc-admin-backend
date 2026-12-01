@@ -67,7 +67,9 @@ import org.springframework.stereotype.Service;
  *       关键字条件见 {@link #keywordCondition}；</li>
  *   <li><b>P95 策略</b>：样本量 ≤ {@value #P95_MEMORY_LIMIT} 时内存精确计算（最近秩法），
  *       超过则退化为最大值，避免大窗口全量排序拖垮数据库；</li>
- *   <li><b>单租户口径</b>：当前 scaffold 为单租户，统一按 {@code tenant_id = 0} 收敛。</li>
+ *   <li><b>租户口径</b>：聚合条件统一经 {@link SqlWriters#withTenant} 按当前租户作用域施加
+ *       （与日志写入时的租户归属同源），不硬编码 tenant_id——强隔离开启时租户内聚合、
+ *       隔离关闭时保持既有单租户行为。</li>
  * </ul>
  */
 @Service
@@ -541,11 +543,14 @@ public class ReportService {
     // 统计视角公共构件
     // ==================================================================
 
-    /** 统计视角基础条件：单租户 + 发生时间落在 [from, to] + 可选关键字。 */
-    private Condition statCondition(TableRef t, String timeField, LocalDateTime from, LocalDateTime to,
+    /** 统计视角基础条件：租户口径 + 发生时间落在 [from, to] + 可选关键字。 */
+    static Condition statCondition(TableRef t, String timeField, LocalDateTime from, LocalDateTime to,
                                     Condition keywordCond) {
+        // 此处不能硬编码 tenant_id=0：强隔离开启时与 SqlWriters.count 的 withTenant 自动条件
+        // 叠加为矛盾条件（报表恒为空），且裸 DSL 聚合查询会看错租户。口径统一交由
+        // SqlWriters.withTenant 按当前租户作用域施加（与写入时的租户归属同源）。
         Condition c = DSL.and(
-                t.field("tenant_id", Long.class).eq(0L),
+                SqlWriters.withTenant(t, null),
                 t.field(timeField, LocalDateTime.class).ge(from),
                 t.field(timeField, LocalDateTime.class).le(to));
         if (keywordCond != null) {
@@ -756,11 +761,11 @@ public class ReportService {
         return list;
     }
 
-    /** 时间窗基础条件：单租户 + 发生时间落在 [from, to]，可选类别/状态筛选（使用视角）。 */
-    private Condition baseCondition(LocalDateTime from, LocalDateTime to, String module, Boolean success) {
+    /** 时间窗基础条件：租户口径 + 发生时间落在 [from, to]，可选类别/状态筛选（使用视角）。 */
+    static Condition baseCondition(LocalDateTime from, LocalDateTime to, String module, Boolean success) {
         var t = SYS_OPERATION_LOG;
         Condition c = DSL.and(
-                t.field("tenant_id", Long.class).eq(0L),
+                SqlWriters.withTenant(t, null),
                 t.field("occurred_at", LocalDateTime.class).ge(from),
                 t.field("occurred_at", LocalDateTime.class).le(to));
         if (module != null && !module.isBlank()) {
