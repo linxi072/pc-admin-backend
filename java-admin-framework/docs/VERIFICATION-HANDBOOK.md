@@ -2779,6 +2779,37 @@ dry-run 不消耗评估周期、不影响后续真实评估的连续计数。
 
 ---
 
+### 3.6dl 告警出站 Webhook SSRF 防护回归（AlertWebhookTargetRules）
+
+**目标**：规则 `channelConfig` 出站 POST 无目标校验，可被用作 SSRF 跳板探测内网
+（回环/云元数据/私网段）。补纯函数校验类 + 保存/出站双道门禁 + 放行逃生口
+（`monitoring.alert.webhook.allow-private-network`，默认 false）。
+
+**验收标准**：2 个测试类新增 15 例 + `AlertRuleServiceTest` 补 2 例全过；后端累计
+1110 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| scheme 白名单 | file:/ftp: 拒绝；http/https 通过 |
+| 内网拦截 | 回环/localhost/私网三段/链路本地（169.254）/0.0.0.0/IPv6 ::1 与 fc00::、fd12::/组播拒绝；公网文档段 203.0.113.10 通过 |
+| fail-closed | 主机不可解析 / 解析为空 → 拒绝；出站前拦截且不发 HTTP 请求（RestTemplate 桩零调用） |
+| 双道门禁 | 保存时（create 回环目标 400 不落库）+ 出站时（dispatch 拦截） |
+| 逃生口 | allowPrivateNetwork=true 跳过内网判定与解析，内网目标可出站 |
+| Locale 硬化 | toLowerCase 锁定 Locale.ROOT（门禁 locale 检测器覆盖） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-monitor -am test -Dtest='AlertWebhookTargetRulesTest,AlertDispatchServiceTest,AlertRuleServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 30, Failures: 0, Errors: 0
+mvn -o test          # 预期 1110 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：字面 IP 目标不做 DNS；主机名目标按出站时实时解析结果判定（防 DNS rebinding
+依赖实时语义）；内网接收端部署需显式开启逃生口并自担网络边界责任。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

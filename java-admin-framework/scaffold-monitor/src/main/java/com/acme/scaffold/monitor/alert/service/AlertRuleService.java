@@ -2,8 +2,10 @@ package com.acme.scaffold.monitor.alert.service;
 
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.monitor.alert.AlertInboxEntry;
+import com.acme.scaffold.monitor.alert.AlertProperties;
 import com.acme.scaffold.monitor.alert.AlertReceiverService;
 import com.acme.scaffold.monitor.alert.rules.AlertRuleRules;
+import com.acme.scaffold.monitor.alert.rules.AlertWebhookTargetRules;
 import com.acme.scaffold.monitor.domain.AlertRuleCreateRequest;
 import com.acme.scaffold.monitor.domain.AlertRulePreviewView;
 import com.acme.scaffold.monitor.domain.AlertRuleUpdateRequest;
@@ -41,16 +43,38 @@ public class AlertRuleService {
     private final MetricSampler sampler;
     private final AlertReceiverService receiver;
     private final AlertDispatchService dispatcher;
+    private final boolean allowPrivateWebhookTarget;
 
     /** 规则触发状态（进程内，重启丢失；仅用于边沿触发去重，不影响规则持久化）。 */
     private final Map<Long, BreachState> breachState = new ConcurrentHashMap<>();
 
     public AlertRuleService(AlertRuleStore store, MetricSampler sampler,
-                            AlertReceiverService receiver, AlertDispatchService dispatcher) {
+                            AlertReceiverService receiver, AlertDispatchService dispatcher,
+                            AlertProperties properties) {
         this.store = store;
         this.sampler = sampler;
         this.receiver = receiver;
         this.dispatcher = dispatcher;
+        this.allowPrivateWebhookTarget = properties.getWebhook().isAllowPrivateNetwork();
+    }
+
+    /**
+     * WEBHOOK 渠道地址保存时校验（SSRF 防护第一道门）：scheme 白名单 + 内网/保留地址拦截，
+     * 与出站链路（{@link AlertDispatchService}）共用 {@link AlertWebhookTargetRules}；
+     * 不通过以 400 返回，错误不落库。
+     */
+    private void validateWebhookTarget(AlertRule rule) {
+        if (AlertRuleRules.ChannelType.WEBHOOK != AlertRuleRules.parseChannelType(rule.getChannelType())) {
+            return;
+        }
+        String url = rule.getChannelConfig();
+        if (url == null || url.isBlank()) {
+            return; // 渠道配置非空校验由 AlertRuleRules.validate 负责
+        }
+        List<String> errors = AlertWebhookTargetRules.validate(url, allowPrivateWebhookTarget);
+        if (!errors.isEmpty()) {
+            throw BusinessException.badRequest(String.join("; ", errors));
+        }
     }
 
     // ---------------- CRUD ----------------
@@ -73,6 +97,7 @@ public class AlertRuleService {
         if (!errs.isEmpty()) {
             throw BusinessException.badRequest(String.join("; ", errs));
         }
+        validateWebhookTarget(d);
         store.insert(d);
         return AlertRuleView.of(d);
     }
@@ -87,6 +112,7 @@ public class AlertRuleService {
         if (!errs.isEmpty()) {
             throw BusinessException.badRequest(String.join("; ", errs));
         }
+        validateWebhookTarget(existing);
         store.update(id, existing);
         // 评估语义相关字段（指标/比较符/阈值/持续时长/连续次数）变更时重置触发状态：
         // 旧口径下累计的 consecutive / firstBreachAt / firing 对新阈值无意义，沿用会误触发或漏报

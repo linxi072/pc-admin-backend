@@ -75,6 +75,12 @@ public class AlertProperties {
         private boolean enabled = true;
         /** 非空时，要求请求携带匹配的 {@code X-Alert-Token} 头；生产须由网络/网关层加固。 */
         private String token = "";
+        /**
+         * 是否放行出站 Webhook 指向内网/保留地址（回环/链路本地/私网段/IPv6 ULA）。
+         * 默认 false（fail-closed）：防止规则 channelConfig 被用作 SSRF 跳板探测内网；
+         * 确有内网接收端（如内网机器人网关）的部署可显式开启，网络边界责任自负。
+         */
+        private boolean allowPrivateNetwork = false;
 
         public boolean isEnabled() {
             return enabled;
@@ -90,6 +96,14 @@ public class AlertProperties {
 
         public void setToken(String token) {
             this.token = token;
+        }
+
+        public boolean isAllowPrivateNetwork() {
+            return allowPrivateNetwork;
+        }
+
+        public void setAllowPrivateNetwork(boolean allowPrivateNetwork) {
+            this.allowPrivateNetwork = allowPrivateNetwork;
         }
     }
 }

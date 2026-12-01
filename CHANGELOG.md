@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 告警出站 Webhook SSRF 防护（AlertWebhookTargetRules fail-closed）
+
+- **背景**：告警规则的 `channelConfig` 是管理员填写的任意 URL，规则触发后服务端会向其
+  发起 POST——若不校验，被攻陷的管理员会话（或配置录入失误）可把出站地址指向
+  `127.0.0.1` / `169.254.169.254`（云元数据）/ `10.x` 等内网目标，让服务端充当 SSRF
+  跳板探测内网。出站链路此前无任何目标校验。
+- **实现**：
+  - 新增纯函数规则类 `AlertWebhookTargetRules`：scheme 白名单（http/https）→ 主机解析 →
+    解析出的每个地址均非内网/保留段（回环、链路本地、站点本地、IPv4 私有三段、
+    IPv6 ULA fc00::/7、任意地址、组播）；解析失败按不可判定拒绝（fail-closed，
+    与防重放缓存饱和同姿态）。DNS 解析经 `HostResolver` 注入，单测完全离线。
+  - 双道门禁：规则保存时（`AlertRuleService.create/update`，WEBHOOK 渠道非空地址校验，
+    不通过 400 不落库）+ 每次出站前（`AlertDispatchService`，被拒目标记 warn 不发请求）。
+  - 逃生口：`monitoring.alert.webhook.allow-private-network`（默认 false）——确有内网
+    接收端（如内网机器人网关）的部署显式开启，网络边界责任自负。
+- **测试**：新增 `AlertWebhookTargetRulesTest` 9 例（内网段/IPv6 ULA/解析到内网/解析
+  失败/非 http scheme/畸形 URL/放行开关/判定函数）与 `AlertDispatchServiceTest` 6 例
+  （回环/元数据地址出站前拦截、离线 fail-closed、放行放行、INBOX 与空配置跳过）；
+  `AlertRuleServiceTest` 补 2 例（回环目标创建 400 不落库、公网文档段 IP 通过）。
+  后端 1093 → 1110 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿（含 locale 检测器
+  复查——`toLowerCase` 已锁定 `Locale.ROOT`）、`git diff --check` 干净。
+- **注意**：校验在每次出站前实时执行（开关配置可即时生效）；字面 IP 目标不做 DNS；
+  主机名目标以解析结果为准（防 DNS rebinding 依赖出站时实时解析语义）。
+
 ### 告警规则试运行（dry-run 预览：单条规则即时采样判定）
 
 - **背景**：告警规则保存后无法在不产生真实副作用（入收件箱 / 出站 Webhook）的前提下

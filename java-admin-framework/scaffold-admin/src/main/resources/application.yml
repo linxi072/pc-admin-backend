@@ -330,11 +330,15 @@ observability:
 
 # 告警接收（A2）：作为 Alertmanager 的真实 webhook 接收端（应用内）。
 # token 非空时要求请求携带匹配的 X-Alert-Token 头；生产须由网络/网关层加固。
+# allow-private-network=false（默认）：出站 Webhook 目标 fail-closed 校验——scheme 白名单
+# （http/https）+ 内网/保留地址拦截（回环/链路本地/私网段/IPv6 ULA），解析失败同样拒绝，
+# 防止规则 channelConfig 被用作 SSRF 跳板探测内网；确有内网接收端时显式开启。
 monitoring:
   alert:
     webhook:
       enabled: true
       token: ${ALERT_WEBHOOK_TOKEN:}
+      allow-private-network: false
     inbox-capacity: 200
 
 # 海量数据有序消费（Kafka）：默认关闭——无集群环境（本地/CI）不建连。

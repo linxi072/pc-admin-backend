@@ -8,7 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.acme.scaffold.monitor.alert.AlertInboxEntry;
+import com.acme.scaffold.monitor.alert.AlertProperties;
 import com.acme.scaffold.monitor.alert.AlertReceiverService;
+import com.acme.scaffold.monitor.domain.AlertRuleCreateRequest;
 import com.acme.scaffold.monitor.domain.AlertRulePreviewView;
 import com.acme.scaffold.monitor.domain.AlertRuleUpdateRequest;
 import com.acme.scaffold.monitor.entity.AlertRule;
@@ -47,7 +49,7 @@ class AlertRuleServiceTest {
         sampler = mock(MetricSampler.class);
         receiver = mock(AlertReceiverService.class);
         dispatcher = mock(AlertDispatchService.class);
-        service = new AlertRuleService(store, sampler, receiver, dispatcher);
+        service = new AlertRuleService(store, sampler, receiver, dispatcher, new AlertProperties());
     }
 
     @Test
@@ -247,6 +249,29 @@ class AlertRuleServiceTest {
         org.junit.jupiter.api.Assertions.assertThrows(
                 com.acme.scaffold.common.exception.BusinessException.class,
                 () -> service.previewEvaluate(RULE_ID, NOW));
+    }
+
+    // ---------------- WEBHOOK 出站目标 SSRF 校验（保存时第一道门） ----------------
+
+    @Test
+    void createWebhookToLoopbackShouldFail() {
+        AlertRuleCreateRequest req = new AlertRuleCreateRequest(
+                "内网探测", "CPU_USAGE", "GT", BigDecimal.valueOf(50), "WARNING",
+                0, 1, "WEBHOOK", "http://127.0.0.1:9090/hook", true, null);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.acme.scaffold.common.exception.BusinessException.class,
+                () -> service.create(req));
+        verify(store, never()).insert(any());
+    }
+
+    @Test
+    void createWebhookToPublicIpShouldPass() {
+        // 203.0.113.0/24 为文档保留段（非内网段），字面 IP 不触发 DNS
+        AlertRuleCreateRequest req = new AlertRuleCreateRequest(
+                "外网回调", "CPU_USAGE", "GT", BigDecimal.valueOf(50), "WARNING",
+                0, 1, "WEBHOOK", "http://203.0.113.10/hook", true, null);
+        service.create(req);
+        verify(store).insert(any());
     }
 
     private static AlertRule rule(int consecutiveCount) {
