@@ -2932,6 +2932,35 @@ CAS 重试耗尽仅 WARN，当次统计可能缺失但任务日志完整；Quart
 
 ---
 
+### 3.6dq 工作流实例终态判定回归（InstanceTerminalRules / WorkflowService）
+
+**目标**：workflow 模块审计发现实例终态误判——`refreshInstanceStatus` 以「存在 REJECT
+审批记录」判定 FINISHED 实例为 REJECTED；驳回重审（REJECT 后流程回环同实例继续审批）
+最终通过的实例因历史 REJECT 记录残留被永久误标。改为由「最近一次审批动作」判定终态。
+
+**验收标准**：`InstanceTerminalRulesTest` 4 例 + `WorkflowServiceTerminalStatusTest` 3 例
+全过；后端累计 1154 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 终态规则（纯函数） | 最近动作为 REJECT → REJECTED；APPROVE / 无记录 → APPROVED；TRANSFER 等过程动作与空串不触发 REJECTED |
+| 服务层回写 | 经 fetchTop（主键降序 1 条、action IN ('APPROVE','REJECT')）取最近动作；实例扩展表 UPDATE 绑定值与最近动作一致 |
+| 驳回重审场景 | 历史 REJECT + 最终 APPROVE → 回写 APPROVED（核心回归）；以 REJECT 结束 → REJECTED |
+| 历史兼容 | 无审批记录回退 APPROVED，与旧口径一致 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='InstanceTerminalRulesTest,WorkflowServiceTerminalStatusTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 7, Failures: 0, Errors: 0
+mvn -o test          # 预期 1154 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：判定依据是 `wf_approval_record` 主键降序的最新一条审批动作（记录不可变、顺序
+写入）；已误标 REJECTED 的存量实例不会自动纠正，如需修正按最近审批动作人工回刷。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

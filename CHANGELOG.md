@@ -4,6 +4,30 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 工作流实例终态判定修复：驳回重审通过不再误标 REJECTED（WorkflowService）
+
+- **背景**：workflow 模块审计发现实例终态误判——`refreshInstanceStatus` 以「存在 REJECT
+  审批记录」判定 FINISHED 实例为 REJECTED。但引擎侧驳回（置 `rejected` 变量）只走流程
+  分支，驳回重审场景下流程回环到前置节点、同一实例继续审批，最终通过时历史 REJECT 记录
+  仍在，实例被永久误标 REJECTED（终态写入后不再刷新）；引擎 `status()` 只能区分
+  RUNNING/FINISHED，无法区分通过/驳回结束。
+- **实现**：
+  - 终态改为由「最近一次 APPROVE/REJECT 审批动作」判定：新增纯函数
+    `InstanceTerminalRules.terminalStatus`（最近动作为 REJECT → REJECTED，APPROVE/无记录
+    → APPROVED；TRANSFER/DELEGATE 等过程记录天然被过滤）。
+  - `WorkflowService` 经 `SqlWriters.fetchTop`（主键降序取 1 条，`action IN
+    ('APPROVE','REJECT')`）取最近审批动作回写终态；无审批记录（历史数据）回退 APPROVED，
+    与旧口径一致。
+  - 无前端改动、无 API 变更（仅修正错误终态值的判定依据）。
+- **测试**：新增 `InstanceTerminalRulesTest` 4 例（REJECT/APPROVE/无记录/非审批动作）与
+  `WorkflowServiceTerminalStatusTest` 3 例（驳回重审后通过回写 APPROVED、以驳回结束回写
+  REJECTED、无记录回退 APPROVED，均校验实例扩展表 UPDATE 的终态绑定值）。
+  后端 1147 → 1154 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：判定依据是 `wf_approval_record` 主键降序的最新一条审批动作（审批记录不可变、
+  顺序写入，主键即时间序）；已误标 REJECTED 的存量实例不会被本修复自动纠正，如需修正
+  可按最近审批动作人工回刷；转办/委派记录不参与终态判定。
+
 ### 任务执行统计回写原子化与 ONE_TIME 失败终态修复（JobExecutor）
 
 - **背景**：workflow/job 模块审计发现两处缺陷：①`JobExecutor.recordResult` 用「启动快照 +

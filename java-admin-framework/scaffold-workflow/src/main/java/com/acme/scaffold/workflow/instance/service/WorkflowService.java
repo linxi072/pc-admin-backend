@@ -6,7 +6,6 @@ import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.idempotency.Idempotent;
 import com.acme.scaffold.monitor.domain.BusinessMetrics;
-import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -19,6 +18,7 @@ import com.acme.scaffold.workflow.instance.domain.model.WfApprovalRecord;
 import com.acme.scaffold.workflow.instance.domain.model.WfInstanceExt;
 import com.acme.scaffold.workflow.instance.domain.model.WfTaskExt;
 import com.acme.scaffold.workflow.instance.domain.rule.ClaimRules;
+import com.acme.scaffold.workflow.instance.domain.rule.InstanceTerminalRules;
 import com.acme.scaffold.workflow.instance.domain.ApprovalRecordView;
 import com.acme.scaffold.workflow.instance.domain.CompleteTaskRequest;
 import com.acme.scaffold.workflow.instance.domain.DelegateTaskRequest;
@@ -471,13 +471,12 @@ public class WorkflowService {
         }
         String engineStatus = engine.status(processInstanceId);
         if ("FINISHED".equals(engineStatus)) {
-            boolean rejected = SqlWriters.count(dsl, WF_APPROVAL_RECORD,
-                    DSL.and(WF_APPROVAL_RECORD.field("process_instance_id", String.class)
-                                    .eq(processInstanceId),
-                            WF_APPROVAL_RECORD.field("action", String.class).eq("REJECT"))) > 0;
+            // 终态由「最近一次 APPROVE/REJECT 审批动作」判定（见 InstanceTerminalRules）：
+            // 驳回重审（REJECT 后回环同实例继续审批）最终通过的实例会残留历史 REJECT 记录，
+            // 不能以「存在 REJECT 记录」判定，否则最终通过的实例被误标 REJECTED。
+            String terminal = InstanceTerminalRules.terminalStatus(latestApprovalAction(processInstanceId));
             dsl.update(WF_INSTANCE_EXT.table())
-                    .set(WF_INSTANCE_EXT.field("status", String.class),
-                            rejected ? "REJECTED" : "APPROVED")
+                    .set(WF_INSTANCE_EXT.field("status", String.class), terminal)
                     .set(WF_INSTANCE_EXT.field("finished_at", Timestamp.class),
                             Timestamp.valueOf(LocalDateTime.now()))
                     .where(WF_INSTANCE_EXT.field("process_instance_id", String.class)
@@ -491,6 +490,17 @@ public class WorkflowService {
                             .eq(processInstanceId))
                     .execute();
         }
+    }
+
+    /** 最近一次 APPROVE/REJECT 审批动作（按主键降序取 1 条）；无审批记录（历史数据）返回 null。 */
+    private String latestApprovalAction(String processInstanceId) {
+        List<WfApprovalRecord> latest = SqlWriters.fetchTop(dsl, WF_APPROVAL_RECORD,
+                WfApprovalRecord.class,
+                WF_APPROVAL_RECORD.field("process_instance_id", String.class).eq(processInstanceId)
+                        .and(WF_APPROVAL_RECORD.field("action", String.class)
+                                .in(List.of("APPROVE", "REJECT"))),
+                1, WF_APPROVAL_RECORD.field("id", Long.class).desc());
+        return latest.isEmpty() ? null : latest.get(0).getAction();
     }
 
     private String currentActivity(String processInstanceId) {
