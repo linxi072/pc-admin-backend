@@ -12,14 +12,17 @@ import com.acme.scaffold.im.message.domain.model.ImMessage;
 import com.acme.scaffold.im.support.ImRules;
 import com.acme.scaffold.im.support.ImStatus;
 import com.acme.scaffold.mybatis.dsl.Condition;
+import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -75,7 +78,12 @@ public class ImConversationService {
         return convId;
     }
 
-    /** 当前用户的会话列表（含成员、未读计数、最近消息预览），按最近消息时间倒序。 */
+    /**
+     * 当前用户的会话列表（含成员、未读计数、最近消息预览），按最近消息时间倒序。
+     *
+     * <p>批量预载：会话、成员、最近消息、未读计数各一次查询（共 5 条固定 SQL），
+     * 替代此前逐会话 4 次子查询的 N+1 形态——会话数增长时请求数与往返恒定。</p>
+     */
     @Transactional(readOnly = true)
     public List<ConversationView> listMyConversations() {
         Long userId = currentUserId();
@@ -83,13 +91,37 @@ public class ImConversationService {
                 MEMBER.field("user_id", Long.class).eq(userId)
                         .and(SqlWriters.notDeleted(MEMBER))
                         .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE)));
+        if (myMembers.isEmpty()) {
+            return List.of();
+        }
+        List<Long> convIds = myMembers.stream()
+                .map(ImConversationMember::getConversationId).toList();
+
+        Map<Long, ImConversation> convMap = SqlWriters.fetchList(dsl, CONVERSATION, ImConversation.class,
+                        SqlWriters.notDeleted(CONVERSATION)
+                                .and(CONVERSATION.field("id", Long.class).in(convIds)))
+                .stream().collect(Collectors.toMap(ImConversation::getId, c -> c));
+
+        // 成员口径与 toView 单会话路径一致：仅过滤逻辑删除（LEFT 行仍计入展示）
+        Map<Long, List<ImConversationMember>> membersByConv = SqlWriters.fetchList(dsl, MEMBER,
+                        ImConversationMember.class,
+                        SqlWriters.notDeleted(MEMBER)
+                                .and(MEMBER.field("conversation_id", Long.class).in(convIds)))
+                .stream().collect(Collectors.groupingBy(ImConversationMember::getConversationId));
+
+        Map<Long, ImMessage> lastMsgByConv = fetchLastMessages(convIds);
+        Map<Long, Long> unreadByConv = fetchUnreadCounts(myMembers, userId);
+
         List<ConversationView> views = new ArrayList<>();
         for (ImConversationMember mem : myMembers) {
-            ImConversation conv = SqlWriters.fetchById(dsl, CONVERSATION, ImConversation.class, mem.getConversationId());
+            ImConversation conv = convMap.get(mem.getConversationId());
             if (conv == null || (conv.getDeleted() != null && conv.getDeleted() == 1)) {
                 continue;
             }
-            views.add(toView(conv, mem));
+            views.add(toView(conv, mem,
+                    membersByConv.getOrDefault(mem.getConversationId(), List.of()),
+                    lastMsgByConv.get(mem.getConversationId()),
+                    unreadByConv.getOrDefault(mem.getConversationId(), 0L)));
         }
         views.sort((a, b) -> ImRules.compareLastMessageAt(a.getLastMessageAt(), b.getLastMessageAt()));
         return views;
@@ -223,7 +255,21 @@ public class ImConversationService {
         }
     }
 
+    /** 单会话视图（详情路径）：逐项查询后委托批量装配入口。 */
     private ConversationView toView(ImConversation conv, ImConversationMember myMember) {
+        List<ImConversationMember> members = SqlWriters.fetchList(dsl, MEMBER, ImConversationMember.class,
+                MEMBER.field("conversation_id", Long.class).eq(conv.getId()).and(SqlWriters.notDeleted(MEMBER)));
+        List<ImMessage> last = SqlWriters.fetchTop(dsl, MESSAGE, ImMessage.class,
+                MESSAGE.field("conversation_id", Long.class).eq(conv.getId()).and(SqlWriters.notDeleted(MESSAGE)),
+                1, MESSAGE.field("id", Long.class).desc());
+        long unread = computeUnread(conv.getId(), currentUserId(), myMember.getLastReadMessageId());
+        return toView(conv, myMember, members, last == null || last.isEmpty() ? null : last.get(0), unread);
+    }
+
+    /** 视图装配（纯装配，数据由调用方预载）：列表路径批量预载，详情路径单查。 */
+    private ConversationView toView(ImConversation conv, ImConversationMember myMember,
+                                    List<ImConversationMember> members, ImMessage lastMessage,
+                                    long unreadCount) {
         ConversationView v = new ConversationView();
         v.setId(conv.getId());
         v.setConversationType(conv.getConversationType());
@@ -231,20 +277,71 @@ public class ImConversationService {
         v.setOwnerId(conv.getOwnerId());
         v.setCreatedAt(conv.getCreatedAt());
         v.setUpdatedAt(conv.getUpdatedAt());
-        List<ImConversationMember> members = SqlWriters.fetchList(dsl, MEMBER, ImConversationMember.class,
-                MEMBER.field("conversation_id", Long.class).eq(conv.getId()).and(SqlWriters.notDeleted(MEMBER)));
         v.setMemberIds(members.stream().map(ImConversationMember::getUserId).toList());
         v.setMemberCount(members.size());
-        v.setUnreadCount(computeUnread(conv.getId(), currentUserId(), myMember.getLastReadMessageId()));
-        List<ImMessage> last = SqlWriters.fetchTop(dsl, MESSAGE, ImMessage.class,
-                MESSAGE.field("conversation_id", Long.class).eq(conv.getId()).and(SqlWriters.notDeleted(MESSAGE)),
-                1, MESSAGE.field("id", Long.class).desc());
-        if (last != null && !last.isEmpty()) {
-            ImMessage m = last.get(0);
-            v.setLastMessagePreview(m.getContent());
-            v.setLastMessageAt(m.getCreatedAt());
+        v.setUnreadCount(unreadCount);
+        if (lastMessage != null) {
+            v.setLastMessagePreview(lastMessage.getContent());
+            v.setLastMessageAt(lastMessage.getCreatedAt());
         }
         return v;
+    }
+
+    /** 每会话最近一条消息：先按会话聚合 max(id)，再按 id 批量取消息（两查替代 N 查）。 */
+    private Map<Long, ImMessage> fetchLastMessages(List<Long> convIds) {
+        var rs = dsl.select(MESSAGE.field("conversation_id", Long.class),
+                        DSL.max(MESSAGE.field("id", Long.class)))
+                .from(MESSAGE.table())
+                .where(SqlWriters.notDeleted(MESSAGE)
+                        .and(MESSAGE.field("conversation_id", Long.class).in(convIds)))
+                .groupBy(MESSAGE.field("conversation_id", Long.class))
+                .fetch();
+        List<Long> lastIds = new ArrayList<>();
+        for (var r : rs) {
+            Long maxId = r.get(1, Long.class);
+            if (maxId != null) {
+                lastIds.add(maxId);
+            }
+        }
+        if (lastIds.isEmpty()) {
+            return Map.of();
+        }
+        return SqlWriters.fetchList(dsl, MESSAGE, ImMessage.class,
+                        SqlWriters.notDeleted(MESSAGE)
+                                .and(MESSAGE.field("id", Long.class).in(lastIds)))
+                .stream().collect(Collectors.toMap(ImMessage::getConversationId, m -> m, (a, b) -> a));
+    }
+
+    /**
+     * 每会话未读数：单查询按会话分组——他人发送、未撤回、id 大于各自已读游标
+     * （游标为空视为全部未读），与 {@link #computeUnread} 口径逐条一致。
+     */
+    private Map<Long, Long> fetchUnreadCounts(List<ImConversationMember> myMembers, Long userId) {
+        List<Condition> perConv = new ArrayList<>();
+        for (ImConversationMember mem : myMembers) {
+            Condition c = MESSAGE.field("conversation_id", Long.class).eq(mem.getConversationId());
+            if (mem.getLastReadMessageId() != null) {
+                c = c.and(MESSAGE.field("id", Long.class).gt(mem.getLastReadMessageId()));
+            }
+            perConv.add(c);
+        }
+        var rs = dsl.select(MESSAGE.field("conversation_id", Long.class), DSL.count())
+                .from(MESSAGE.table())
+                .where(SqlWriters.notDeleted(MESSAGE)
+                        .and(MESSAGE.field("sender_id", Long.class).ne(userId))
+                        .and(MESSAGE.field("status", String.class).ne(ImStatus.MSG_STATUS_RECALLED))
+                        .and(DSL.or(perConv)))
+                .groupBy(MESSAGE.field("conversation_id", Long.class))
+                .fetch();
+        Map<Long, Long> out = new HashMap<>();
+        for (var r : rs) {
+            Long convId = r.get(0, Long.class);
+            Integer cnt = r.get(1, Integer.class);
+            if (convId != null) {
+                out.put(convId, cnt == null ? 0L : cnt.longValue());
+            }
+        }
+        return out;
     }
 
     long computeUnread(Long conversationId, Long userId, Long lastReadId) {

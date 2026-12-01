@@ -4,6 +4,28 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 会话列表 N+1 批量预载（ImConversationService.listMyConversations）
+
+- **背景**：IM 最热读路径 `listMyConversations` 为逐会话子查询形态——每个会话 4 次查询
+  （fetchById 会话、成员列表、未读计数、最近消息），无分页全量返回：用户有 N 个会话即
+  约 4N+1 条 SQL，往返次数与会话数线性增长，会话多时列表页显著变慢。
+- **实现**：
+  - 批量预载改为固定 5 条 SQL（与会话数无关）：①我的成员行 ②会话 `id IN (...)` ③
+    全体成员 `conversation_id IN (...)` ④最近消息（按会话聚合 `max(id)` 后按 id 批量取，
+    两查替代 N 查）⑤未读分组计数（单查询按会话分组：他人发送、未撤回、id 大于各自
+    已读游标，游标为空视为全部未读——与 `computeUnread` 逐条口径一致）。
+  - 视图装配抽出共享入口：列表路径消费预载数据，详情路径（`getConversation`）保持
+    既有单查形态；成员口径（仅过滤逻辑删除）、排序（最近消息时间倒序）与原实现一致。
+  - 无前端改动、无 API 变更，响应字段与语义完全一致。
+- **测试**：新增 `ImConversationListBatchTest` 2 例（mockStatic(SqlWriters) 依调用序
+  打桩 + SqlStatement RETURNS_SELF 链 mock：双会话装配断言排序/未读/成员/预览、
+  并验证 2 次 raw 聚合查询；无成员时返回空列表）。后端 1201 → 1203 例全过，
+  前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：未读分组查询按会话构造 OR 谓词后 GROUP BY，会话数极大时 OR 子句变长，
+  如出现超长 SQL 可演进为游标快照表（当前规模无必要）；最近消息取各会话 `max(id)` 的
+  未删除行，与原 `fetchTop` 单查口径一致。
+
 ### 去重计数下推 SQL 消除内存无界聚合（MonitorService / LoginLogService）
 
 - **背景**：审计发现两处以 `selectDistinct(...).fetch().size()` 形态在应用内存计数：

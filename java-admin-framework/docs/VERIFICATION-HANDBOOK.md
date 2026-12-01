@@ -3272,6 +3272,37 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6eb 会话列表 N+1 批量预载回归（ImConversationService.listMyConversations）
+
+**目标**：IM 最热读路径逐会话 4 次子查询（会话、成员、未读、最近消息），N 个会话约
+4N+1 条 SQL 且无分页。改为批量预载固定 5 条 SQL：会话/成员按 `IN` 批量、最近消息
+「分组 max(id) + 按 id 批量取」两查、未读单查询按会话分组（他人发送、未撤回、
+id 大于各自已读游标，与 computeUnread 逐条口径一致）。
+
+**验收标准**：新增 `ImConversationListBatchTest` 2 例全过（双会话装配断言排序/未读/
+成员/预览 + 查询数恒定验证；空成员返回空列表）；IM 既有用例无回归；后端累计
+1203 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 查询数恒定 | 固定 5 条 SQL 与会话数无关（4 次 fetchList 批量 + 2 次 raw 聚合中 recent/unread 合并计入） |
+| 口径一致 | 未读分组计数与 computeUnread 逐条一致；成员仅过滤逻辑删除；最近消息为各会话未删除 max(id) |
+| 装配共享 | 列表消费预载数据、详情路径保持单查，装配逻辑单入口无漂移 |
+| 排序不变 | 最近消息时间倒序（ImRules.compareLastMessageAt） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-im -am test -Dtest='ImConversationListBatchTest,ImMessageServiceTest,ImRulesTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 26, Failures: 0, Errors: 0
+mvn -o test          # 预期 1203 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：未读分组查询按会话构造 OR 谓词，会话数极大时 OR 子句变长，必要时演进为
+游标快照表；mockStatic(SqlWriters) 下 notDeleted 须桩为恒真条件（未打桩返回 null）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
