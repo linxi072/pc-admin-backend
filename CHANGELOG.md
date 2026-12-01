@@ -4,6 +4,27 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 浏览计数自增补租户装饰（CmsArticleService / DashboardTemplateService.incrementViewCount）
+
+- **背景**：全仓裸查询扫描（R65 起系统性复核）收官阶段发现两处同构缺陷——文章浏览
+  计数与看板模板浏览计数的自增均为裸 update 直改租户隔离表（`cms_article` /
+  `sys_dashboard_template`），且 id 来自 `POST /{id}/view` 路径参数、无前置装饰读取：
+  强隔离开启时可直接误增跨租户文章/模板的浏览计数（对照：`FileService.download` 的
+  下载计数已带 `withTenant`，本两处为漏网点）。
+- **实现**：
+  - 两服务各抽出 `viewCountCondition(id)`（id 边界外包 `SqlWriters.withTenant`，
+    测试与查询体共用）；跨租户 id 命中 0 行、静默无副作用，与「失败仅告警不阻塞」
+    的既有语义一致。无前端改动、无 API 变更，计数行为仅收紧租户边界。
+- **测试**：新增 `CmsArticleViewCountTenantScopeTest` 2 例 +
+  `DashboardTemplateViewCountTenantScopeTest` 2 例（mockStatic(TenantEnforcement)
+  模式）：enforce=true 条件含 `tenant_id` 且绑定当前租户 42、id 边界保留；
+  enforce=false 不追加租户条件。后端 1226 → 1230 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：同轮复核并排除收官清单——`IdempotencyService` 全部读/写经 `keyCondition`
+  单点装饰（`purgeExpired` 全局清理为设计语义）、IM 会话批量预载（R61）与安全域
+  （R66 已裁决）以全局唯一 id 为访问边界、`MonitorService`/`LoginLogService` 统计
+  聚合已自带租户口径——全仓裸查询审计至此无已知残留。
+
 ### 审批受让人解析补租户装饰（workflow AssigneeResolver）
 
 - **背景**：全仓裸查询扫描（R65 起的系统性复核）发现 workflow 受让人解析全链路为

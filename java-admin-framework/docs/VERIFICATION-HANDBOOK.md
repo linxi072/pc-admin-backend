@@ -3484,6 +3484,40 @@ security 域裸查询（token 版本/刷新令牌）以全局唯一 id 为访问
 
 ---
 
+### 3.6eh 浏览计数自增租户口径回归（CmsArticleService / DashboardTemplateService）
+
+**目标**：文章与看板模板浏览计数自增均为裸 update 直改租户隔离表（`cms_article` /
+`sys_dashboard_template`），id 来自 `POST /{id}/view` 路径参数、无前置装饰读取——
+强隔离开启时可误增跨租户行计数（`FileService.download` 下载计数已装饰，此两处为
+漏网点）。修复：两服务各抽出 `viewCountCondition(id)`（id 外包 `SqlWriters.withTenant`），
+跨租户 id 命中 0 行静默无副作用。
+
+**验收标准**：新增 `CmsArticleViewCountTenantScopeTest` 2 例 +
+`DashboardTemplateViewCountTenantScopeTest` 2 例全过（enforce=true 条件含 `tenant_id`
+且绑定当前租户、id 边界保留；enforce=false 不追加）；后端累计 1230 例、前端 165 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 计数更新租户化 | 裸 update 条件经 withTenant 注入 `tenant_id = current`（id 来自路径参数） |
+| 静默无副作用 | 跨租户 id 命中 0 行，与「失败仅告警不阻塞」既有语义一致 |
+| 开关语义 | enforce=false 单租户部署不追加租户条件 |
+| 审计收官 | IdempotencyService/IM 预载/安全域/统计聚合复核排除，全仓裸查询无已知残留 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-cms,scaffold-workbench -am test -Dtest='CmsArticleViewCountTenantScopeTest,DashboardTemplateViewCountTenantScopeTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1230 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`IdempotencyService` 读/写经 keyCondition 单点装饰、`purgeExpired` 全局清理
+为设计语义；IM 批量预载（R61）与安全域（R66 裁决）以全局唯一 id 为访问边界维持
+不装饰。裸查询审计先例：R57→R66 各轮 + 本轮收官。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

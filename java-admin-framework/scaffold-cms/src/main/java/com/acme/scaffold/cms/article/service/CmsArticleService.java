@@ -198,6 +198,18 @@ public class CmsArticleService {
         SqlWriters.updateById(dsl, ARTICLE, existing.getId(), existing);
     }
 
+    /**
+     * 浏览计数自增条件（id + 租户装饰）。
+     *
+     * <p>历史缺陷：计数更新为裸 update 直改 cms_article（租户隔离表）且 id 来自
+     * {@code POST /{id}/view} 路径参数、无前置装饰读取——强隔离开启时可直接误增
+     * 跨租户文章的浏览计数。现条件自带租户口径，跨租户 id 命中 0 行、静默无副作用
+     * （与「失败仅告警不阻塞」语义一致）。</p>
+     */
+    static Condition viewCountCondition(Long id) {
+        return SqlWriters.withTenant(ARTICLE, ARTICLE.field("id", Long.class).eq(id));
+    }
+
     /** 浏览计数 +1（乐观自增，失败仅告警不阻塞）。 */
     @Transactional
     public void incrementViewCount(Long id) {
@@ -205,7 +217,7 @@ public class CmsArticleService {
         try {
             dsl.update(ARTICLE.table())
                     .set(vc, vc.plus(1))
-                    .where(ARTICLE.field("id", Long.class).eq(id))
+                    .where(viewCountCondition(id))
                     .execute();
         } catch (RuntimeException e) {
             log.warn("浏览计数更新失败 articleId={}", id, e);
