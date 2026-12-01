@@ -2,8 +2,10 @@ package com.acme.scaffold.workflow.definition.adapter;
 
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
+import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
+import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import com.acme.scaffold.workflow.definition.dto.design.WorkflowNodeView;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -47,6 +49,30 @@ public class AssigneeResolver {
     }
 
     /**
+     * 角色码 → 角色行条件，并经 {@link SqlWriters#withTenant} 租户装饰。
+     *
+     * <p>历史缺陷：受让人解析全链路为裸 select 直查租户隔离表（sys_role/sys_org/sys_user/
+     * sys_user_role/sys_user_org）且无装饰——强隔离开启时租户 A 的流程可按相同 role_code/
+     * org_id/用户 ID 解析到租户 B 的审批人（跨租户受让人泄露）。统一由本方法等「已装饰」
+     * 条件产出点修复，测试与查询体共用。</p>
+     */
+    static Condition roleByCodeCondition(String code) {
+        return SqlWriters.withTenant(ROLE, ROLE.field("role_code", String.class).eq(code));
+    }
+
+    /** 部门存在性条件（id + 租户装饰）。 */
+    static Condition orgExistsCondition(long orgId) {
+        return SqlWriters.withTenant(SYS_ORG, SYS_ORG.field("id", Long.class).eq(orgId));
+    }
+
+    /** 活跃（未删除）用户条件（deleted=0 + 租户装饰），供活跃用户子查询与 USER 直查共用。 */
+    static Condition activeUserCondition() {
+        return SqlWriters.withTenant(USER,
+                com.acme.scaffold.mybatis.dsl.DSL.and(
+                        USER.field("deleted", Integer.class).eq(0)));
+    }
+
+    /**
      * 发布时配置校验：校验节点受让人是否可解析（不依赖具体发起人）。
      * 仅对 ROLE（角色码必须存在）、ORG（部门必须存在）做存在性校验；
      * USER / INITIATOR / INITIATOR_MANAGER 依赖运行时发起人，其最终非空由 {@code buildStartVariables} 在发起时拦截。
@@ -62,7 +88,7 @@ public class AssigneeResolver {
                 }
                 Long roleId = dsl.select(ROLE.field("id", Long.class))
                         .from(ROLE.table())
-                        .where(ROLE.field("role_code", String.class).eq(code))
+                        .where(roleByCodeCondition(code))
                         .fetchOne(0, Long.class);
                 if (roleId == null) {
                     throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
@@ -84,7 +110,7 @@ public class AssigneeResolver {
                 }
                 Long exist = dsl.select(SYS_ORG.field("id", Long.class))
                         .from(SYS_ORG.table())
-                        .where(SYS_ORG.field("id", Long.class).eq(orgId))
+                        .where(orgExistsCondition(orgId))
                         .fetchOne(0, Long.class);
                 if (exist == null) {
                     throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
@@ -137,8 +163,10 @@ public class AssigneeResolver {
         Set<Long> active = new HashSet<>(dsl.select(USER.field("id", Long.class))
                 .from(USER.table())
                 .where(com.acme.scaffold.mybatis.dsl.DSL.and(
-                        USER.field("id", Long.class).in(ids),
-                        USER.field("deleted", Integer.class).eq(0)))
+                        SqlWriters.withTenant(USER,
+                                com.acme.scaffold.mybatis.dsl.DSL.and(
+                                        USER.field("id", Long.class).in(ids),
+                                        USER.field("deleted", Integer.class).eq(0)))))
                 .fetch().map(r -> r.get(0, Long.class)));
         return ids.stream().filter(active::contains).toList();
     }
@@ -149,7 +177,7 @@ public class AssigneeResolver {
         }
         Long roleId = dsl.select(ROLE.field("id", Long.class))
                 .from(ROLE.table())
-                .where(ROLE.field("role_code", String.class).eq(roleCode))
+                .where(roleByCodeCondition(roleCode))
                 .fetchOne(0, Long.class);
         if (roleId == null) {
             throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, "角色不存在: " + roleCode);
@@ -172,7 +200,7 @@ public class AssigneeResolver {
         }
         Long managerRoleId = dsl.select(ROLE.field("id", Long.class))
                 .from(ROLE.table())
-                .where(ROLE.field("role_code", String.class).eq(MANAGER_ROLE_CODE))
+                .where(roleByCodeCondition(MANAGER_ROLE_CODE))
                 .fetchOne(0, Long.class);
         if (managerRoleId == null) {
             throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, "未配置主管角色(" + MANAGER_ROLE_CODE + ")");
@@ -184,8 +212,10 @@ public class AssigneeResolver {
         return dsl.select(USER_ORG.field("org_id", Long.class))
                 .from(USER_ORG.table())
                 .where(com.acme.scaffold.mybatis.dsl.DSL.and(
-                        USER_ORG.field("user_id", Long.class).eq(userId),
-                        USER_ORG.field("is_primary", Integer.class).eq(1)))
+                        SqlWriters.withTenant(USER_ORG,
+                                com.acme.scaffold.mybatis.dsl.DSL.and(
+                                        USER_ORG.field("user_id", Long.class).eq(userId),
+                                        USER_ORG.field("is_primary", Integer.class).eq(1)))))
                 .fetchOne(0, Long.class);
     }
 
@@ -194,7 +224,8 @@ public class AssigneeResolver {
         return dsl.select(USER_ROLE.field("user_id", Long.class))
                 .from(USER_ROLE.table())
                 .where(com.acme.scaffold.mybatis.dsl.DSL.and(
-                        USER_ROLE.field("role_id", Long.class).eq(roleId),
+                        SqlWriters.withTenant(USER_ROLE,
+                                USER_ROLE.field("role_id", Long.class).eq(roleId)),
                         USER_ROLE.field("user_id", Long.class).in(activeUserIds())))
                 .fetch().map(r -> r.get(0, Long.class));
     }
@@ -204,7 +235,8 @@ public class AssigneeResolver {
         return dsl.select(USER_ORG.field("user_id", Long.class))
                 .from(USER_ORG.table())
                 .where(com.acme.scaffold.mybatis.dsl.DSL.and(
-                        USER_ORG.field("org_id", Long.class).eq(orgId),
+                        SqlWriters.withTenant(USER_ORG,
+                                USER_ORG.field("org_id", Long.class).eq(orgId)),
                         USER_ORG.field("user_id", Long.class).in(activeUserIds())))
                 .fetch().map(r -> r.get(0, Long.class));
     }
@@ -214,11 +246,13 @@ public class AssigneeResolver {
         return dsl.select(USER_ROLE.field("user_id", Long.class))
                 .from(USER_ROLE.table())
                 .where(com.acme.scaffold.mybatis.dsl.DSL.and(
-                        USER_ROLE.field("role_id", Long.class).eq(roleId),
+                        SqlWriters.withTenant(USER_ROLE,
+                                USER_ROLE.field("role_id", Long.class).eq(roleId)),
                         USER_ROLE.field("user_id", Long.class).in(
                                 dsl.select(USER_ORG.field("user_id", Long.class))
                                         .from(USER_ORG.table())
-                                        .where(USER_ORG.field("org_id", Long.class).eq(orgId))),
+                                        .where(SqlWriters.withTenant(USER_ORG,
+                                                USER_ORG.field("org_id", Long.class).eq(orgId)))),
                         USER_ROLE.field("user_id", Long.class).in(activeUserIds())))
                 .fetch().map(r -> r.get(0, Long.class));
     }
@@ -227,7 +261,7 @@ public class AssigneeResolver {
     private com.acme.scaffold.mybatis.dsl.Select<com.acme.scaffold.mybatis.dsl.Record1<Long>> activeUserIds() {
         return dsl.select(USER.field("id", Long.class))
                 .from(USER.table())
-                .where(USER.field("deleted", Integer.class).eq(0));
+                .where(activeUserCondition());
     }
 
     private static String orDefault(String value, String def) {

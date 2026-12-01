@@ -4,6 +4,37 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 审批受让人解析补租户装饰（workflow AssigneeResolver）
+
+- **背景**：全仓裸查询扫描（R65 起的系统性复核）发现 workflow 受让人解析全链路为
+  裸 select 直查租户隔离表——`sys_role`（按 role_code 查角色，3 处）、`sys_org`
+  （发布期存在性校验）、`sys_user`（USER 直查 + 活跃用户子查询）、`sys_user_role` /
+  `sys_user_org`（多对多解析，5 处）共 7 类查询点均无租户装饰。强隔离开启时租户 A
+  的流程可按相同 `role_code`/`org_id`/用户 ID 解析到租户 B 的审批人——跨租户受让人
+  泄露（USER/INITIATOR 直传 ID 亦可在其他租户存活）。
+- **实现**：
+  - 抽出 `roleByCodeCondition` / `orgExistsCondition` / `activeUserCondition` 三个
+    「已装饰」条件产出点（`SqlWriters.withTenant` 外包原边界条件，测试与查询体共用）；
+    `resolveByUserIds` 的 USER 直查、`primaryOrgOf`、`userIdsByRole` / `userIdsByOrg` /
+    `userIdsByRoleInOrg`（含内层部门子查询）逐点补装饰；`deleted=0`/`is_primary=1`
+    等原过滤语义不变。
+  - 同轮复核并排除：security 域（`TokenVersionService` / `RefreshTokenService` /
+    `SessionCleanupService`）裸读/写以全局唯一 id/token_hash 为访问边界，且运行在
+    认证链路中租户上下文时序无保证（装饰反而可能破坏鉴权）——`markRead` 先例语义；
+    `OnlineUserService` 心跳/下线写以 user_id+device_id 为边界、空闲回收为全局系统
+    语义；`AuditLogService.purgeBefore` 按时间全局留存清理为设计语义。
+  - 无前端改动、无 API 变更；解析行为除「候选集限定当前租户」外完全一致。
+- **测试**：新增 `AssigneeResolverTenantScopeTest` 4 例（mockStatic(TenantEnforcement)
+  模式）：enforce=true 三个条件产出点均含 `tenant_id` 且绑定当前租户 42、原边界
+  （role_code/部门 id/deleted）保留；enforce=false 不追加租户条件。后端
+  1222 → 1226 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：workflow 引擎若由无租户上下文的线程触发（如未来增加的超时升级作业），
+  装饰读将按 fail-closed 返回空候选（发起被「受让人为空」拦截），与隔离哲学一致；
+  届时应为该作业显式恢复租户作用域（R64 `callWith` 快照模式）。`sys_role` 含
+  `tenant_id` 列但**不在** `platformTables` 默认豁免列表，属租户隔离表——角色解析
+  此前按 role_code 全局匹配正是本次泄露根因。
+
 ### 已读回执关键字子查询补未删除过滤、租户装饰与 LIKE 转义（MessageReadService / AnnouncementReadService）
 
 - **背景**：全仓裸查询扫描发现两处同构缺陷——站内信回执分页与公告已读回执分页的

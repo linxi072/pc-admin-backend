@@ -3448,6 +3448,42 @@ R62 收件箱明细、R63 总开关/地址反查、本轮回执关键字。
 
 ---
 
+### 3.6eg 审批受让人解析租户口径回归（workflow AssigneeResolver）
+
+**目标**：受让人解析全链路为裸 select 直查租户隔离表（sys_role/sys_org/sys_user/
+sys_user_role/sys_user_org，7 类查询点）且无装饰——强隔离开启时租户 A 的流程可按
+相同 role_code/org_id/用户 ID 解析到租户 B 的审批人（跨租户受让人泄露）。修复：
+抽出 `roleByCodeCondition` / `orgExistsCondition` / `activeUserCondition` 三个已装饰
+条件产出点，`resolveByUserIds`、`primaryOrgOf`、`userIdsByRole`/`userIdsByOrg`/
+`userIdsByRoleInOrg`（含内层子查询）逐点补 `SqlWriters.withTenant`，原过滤语义不变。
+
+**验收标准**：新增 `AssigneeResolverTenantScopeTest` 4 例全过（enforce=true 三条件
+产出点含 `tenant_id` 且绑定当前租户、原边界保留；enforce=false 不追加）；workflow
+既有用例无回归；后端累计 1226 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 角色解析租户化 | sys_role 按 role_code 查找注入 `tenant_id = current`（角色属租户隔离表） |
+| 部门存在性租户化 | 发布期 ORG 校验限定当前租户，跨租户 org_id 校验失败 |
+| 用户候选集租户化 | USER 直查与活跃用户子查询（含关联表解析）均限定当前租户 |
+| 开关语义 | enforce=false 单租户部署不追加租户条件，行为与既有完全一致 |
+| 语义不变 | deleted=0 / is_primary=1 等原过滤保留；匹配逻辑仅收紧候选集范围 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='AssigneeResolverTenantScopeTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1226 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：无租户上下文线程触发的流程操作按 fail-closed 返回空候选（被发起入口
+「受让人为空」拦截），如引入超时升级等系统作业应为其实施 R64 `callWith` 快照传播。
+security 域裸查询（token 版本/刷新令牌）以全局唯一 id 为访问边界且在认证链路中
+租户时序无保证，维持不装饰裁决。裸查询审计先例：R57→R65 各轮 + 本轮。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
