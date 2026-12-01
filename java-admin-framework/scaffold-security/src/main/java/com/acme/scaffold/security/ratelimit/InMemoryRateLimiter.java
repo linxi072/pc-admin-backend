@@ -13,12 +13,21 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  *
  * <p>作为分布式限流器的本地兜底：Redis 不可用时 {@link RedisRateLimiter} 回落到本实现，
- * 保证限流本身不成为可用性瓶颈（代价是多实例下计数不共享）。
+ * 保证限流本身不成为可用性瓶颈（代价是多实例下计数不共享）。</p>
+ *
+ * <p><b>有界性</b>：同一限流实例可能承载多种窗口规则（windowSeconds 按次传入），桶按
+ * 「key → (窗口起点, 窗口长度, 计数)」记账；超过 {@link #MAX_BUCKETS} 时惰性清理
+ * <b>窗口已完全流逝</b>的桶——其下次请求本就会自然重置（等价 rollover），移除不影响
+ * 限流正确性，有效期内桶绝不挤出（与 ReplayNonceService / GatewayRateLimiter 同口径）。
+ * 不清理则历史 IP 永久滞留（IP 流失后不再有 rollover 触碰），长运行实例无界增长。</p>
  *
  * <p>本类不标注 {@code @Component}：其 Bean 由 {@link RateLimitConfig#inMemoryRateLimiter()} 显式注册，
- * 避免在组件扫描下与 {@code @Bean} 定义产生重复 Bean 定义。
+ * 避免在组件扫描下与 {@code @Bean} 定义产生重复 Bean 定义。</p>
  */
 public class InMemoryRateLimiter implements RateLimiter {
+
+    /** 桶数量上限：超出触发惰性清理（与 GatewayRateLimiter.MAX_KEYS 同口径）。 */
+    public static final int MAX_BUCKETS = 10_000;
 
     private final ConcurrentHashMap<String, Bucket> buckets = new ConcurrentHashMap<>();
 
@@ -37,11 +46,17 @@ public class InMemoryRateLimiter implements RateLimiter {
     @Override
     public boolean tryAcquire(String key, int max, int windowSeconds, long nowMillis) {
         // 统一走规则类：非正窗口归一为 1s，避免 windowSeconds<=0 时 %0 抛 ArithmeticException。
+        long windowMillis = RateLimitWindowRules.windowMillis(windowSeconds);
         long windowStart = RateLimitWindowRules.windowStart(nowMillis, windowSeconds);
-        Bucket bucket = buckets.computeIfAbsent(key, k -> new Bucket(windowStart, 0));
+        // 惰性清理：达到上限即触发（再入库将越界），且只移除窗口已完全流逝的桶。
+        if (buckets.size() >= MAX_BUCKETS) {
+            purgeExpired(nowMillis);
+        }
+        Bucket bucket = buckets.computeIfAbsent(key,
+                k -> new Bucket(windowStart, windowMillis, 0));
         if (bucket.windowStart != windowStart) {
             // 进入新窗口：重置计数（即便并发也仅首个进入新窗口的线程重置，其余走旧桶的 CAS 重试）
-            Bucket fresh = new Bucket(windowStart, 0);
+            Bucket fresh = new Bucket(windowStart, windowMillis, 0);
             bucket = buckets.compute(key, (k, old) ->
                     (old != null && old.windowStart == windowStart) ? old : fresh);
         }
@@ -50,12 +65,13 @@ public class InMemoryRateLimiter implements RateLimiter {
             Bucket cur = buckets.get(key);
             if (cur == null || cur.windowStart != windowStart) {
                 cur = buckets.compute(key, (k, old) ->
-                        (old != null && old.windowStart == windowStart) ? old : new Bucket(windowStart, 0));
+                        (old != null && old.windowStart == windowStart)
+                                ? old : new Bucket(windowStart, windowMillis, 0));
             }
             if (cur.count >= max) {
                 return false;
             }
-            Bucket updated = new Bucket(windowStart, cur.count + 1);
+            Bucket updated = new Bucket(cur.windowStart, cur.windowMillis, cur.count + 1);
             if (buckets.replace(key, cur, updated)) {
                 return true;
             }
@@ -70,6 +86,25 @@ public class InMemoryRateLimiter implements RateLimiter {
         return b == null ? 0 : b.count;
     }
 
-    private record Bucket(long windowStart, int count) {
+    /** @return 当前跟踪的桶（key）数。 */
+    public int size() {
+        return buckets.size();
+    }
+
+    /**
+     * 惰性清理已过期桶（窗口起点 + 窗口长度 ≤ nowMillis）：其下次请求本就会自然重置，
+     * 移除等价于 rollover，不影响限流正确性；有效期内桶绝不淘汰。
+     *
+     * @param nowMillis 当前时间（毫秒）
+     * @return 实际清理桶数
+     */
+    int purgeExpired(long nowMillis) {
+        int before = buckets.size();
+        buckets.entrySet().removeIf(e ->
+                e.getValue().windowStart + e.getValue().windowMillis <= nowMillis);
+        return before - buckets.size();
+    }
+
+    private record Bucket(long windowStart, long windowMillis, int count) {
     }
 }

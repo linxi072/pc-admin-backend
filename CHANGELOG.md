@@ -4,6 +4,29 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 内存限流器桶表内存有界化（InMemoryRateLimiter）
+
+- **背景**：内存有界性审计在安全域收尾——`InMemoryRateLimiter.buckets`（key → 固定窗口
+  桶）仍无界：key 为客户端 IP 时，流失 IP 的桶不再有窗口 rollover 触碰，永久滞留至
+  长运行实例无界增长（同域的防重放 Nonce、验证码、令牌版本缓存、OAuth2 授权码留痕
+  此前已治理；网关侧 `GatewayRateLimiter` 已有界，本类是其 security 对应实现）。
+- **实现**：
+  - 桶按「key → (窗口起点, 窗口长度, 计数)」记账（窗口长度入桶——同一限流实例承载
+    多种窗口规则，逐桶记录才能判定各自过期）；超过 `MAX_BUCKETS=10_000` 时惰性清理
+    <b>窗口已完全流逝</b>的桶：其下次请求本就会自然重置（等价 rollover），移除不影响
+    限流正确性，有效期内桶绝不挤出（与 ReplayNonceService / GatewayRateLimiter 同口径）。
+  - 新增 `size()`（观测）与包级 `purgeExpired(now)`（测试/监控直调）；窗口换算继续统一
+    走 `RateLimitWindowRules`（多窗口规则互不挤占语义不变）。
+  - 内存上界：单窗口内活跃 key 数（自然有界）+ 有效期内桶自然过期后的惰性回收。
+- **测试**：新增 `InMemoryRateLimiterBoundedTest` 4 例（有效期桶不被清理、过期桶清理
+  归零、满仓后新请求触发惰性清理仅剩活跃桶、多窗口规则与 rollover 语义不受影响）。
+  既有 `RateLimiterTest` 5 例（窗口计数/重置/拒绝/并发）无回归。后端测试 1076 → 1080 例。
+- **验证**：前端 164 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：清理触发条件为「达到上限」（`>=`）——恰满时下一次入库前先清理过期桶，
+  避免越界；若单窗口内活跃 key 超过上限（如超大攻击面），桶数暂超上限但随窗口流逝
+  被回收，限流语义不受影响；Redis 限流器（分布式口径）不受本轮影响。
+
 ### OAuth2 授权码消费留痕内存有界化
 
 - **背景**：内存有界性审计在安全域补漏——`OAuth2AuthorizationCodeService` 两个无界结构：

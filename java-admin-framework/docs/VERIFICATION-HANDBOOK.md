@@ -2663,6 +2663,35 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dh 内存限流器桶表内存有界性回归（InMemoryRateLimiter）
+
+**目标**：限流桶表（buckets，key → 固定窗口桶）的有界化回归——安全域内存有界性审计
+收尾（网关侧 GatewayRateLimiter 已有界，本类是其 security 对应实现；历史 IP 桶流失后
+永久滞留的无界增长被根除）。
+
+**验收标准**：1 个测试类 4 例全过；既有 5 例无回归；后端累计 1080 例、前端 164 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 惰性清理 | 窗口已完全流逝的桶可清理（windowStart + windowMillis ≤ now）；有效期内桶绝不淘汰——移除等价 rollover，不影响限流正确性 |
+| 触发口径 | 达到 MAX_BUCKETS（>=）即在下一次入库前清理，避免恰满越界；满仓洪灌后新请求触发清理仅剩活跃桶 |
+| 多窗口记账 | 窗口长度入桶（同一实例承载多种窗口规则，逐桶判定过期）；rollover 与多窗口规则互不挤占语义不变 |
+| 观测 | size() / purgeExpired(now) 供监控与测试直调 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-security -am test -Dtest='InMemoryRateLimiterBoundedTest,RateLimiterTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 9, Failures: 0, Errors: 0
+mvn -o test          # 预期 1080 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：若单窗口内活跃 key 超过上限（超大攻击面），桶数暂超上限但随窗口流逝被回收，
+限流语义不受影响；Redis 限流器（分布式口径）不受影响。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
