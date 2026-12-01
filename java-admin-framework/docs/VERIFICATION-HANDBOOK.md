@@ -2841,6 +2841,36 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dn 站内消息回复引用与成员有效性一致性回归（ImRules / ImMessageService）
+
+**目标**：IM 消息域审计发现①发送回复不校验 `replyToId`（可伪造跨会话/悬空/已撤回
+引用）；②成员判定不过滤 `status=ACTIVE`，与接收方查询/未读计数/会话列表口径漂移。
+补纯函数校验并统一成员有效性口径。
+
+**验收标准**：`ImRulesTest` 补 5 例 + 新增 `ImMessageServiceTest` 7 例全过；后端累计
+1137 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 回复目标校验 | 存在 + 同会话 + 未撤回三者齐备；缺失/跨会话/已撤回均 400，错误信息可定位 |
+| 成员有效性 | fetchMember 仅 ACTIVE：LEFT/非 ACTIVE 不得收发/阅读/标记已读（与 receivers/unreadCount/会话列表同口径） |
+| 无回复路径 | replyToId 为空跳过回复查询（verify 零调用），正常发送仍发布 ImMessageSentEvent |
+| 撤回幂等 | 已撤回消息二次撤回 400 |
+| 规则纯函数 | validateReplyTarget / isActiveMember 离线单测 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-im -am test -Dtest='ImRulesTest,ImMessageServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 22, Failures: 0, Errors: 0
+mvn -o test          # 预期 1137 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：新增校验仅收紧非法输入，合法请求行为不变、无 API 变更；撤回消息的实时推送
+回收（接收端即时置灰）需新增撤回事件并动 realtime/前端两侧，留作后续功能轮。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

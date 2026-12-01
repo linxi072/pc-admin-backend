@@ -93,4 +93,37 @@ class ImRulesTest {
         assertTrue(ImRules.compareLastMessageAt(t1, null) < 0);
         assertEquals(0, ImRules.compareLastMessageAt(null, null));
     }
+
+    @Test
+    void replyTargetShouldAcceptSameConversationSentMessage() {
+        assertTrue(ImRules.validateReplyTarget(9L, 1L, "SENT", 1L).isEmpty());
+    }
+
+    @Test
+    void replyTargetShouldRejectMissingMessage() {
+        List<String> errors = ImRules.validateReplyTarget(9L, null, null, 1L);
+        assertEquals(1, errors.size());
+        assertTrue(errors.get(0).contains("不存在"));
+    }
+
+    @Test
+    void replyTargetShouldRejectCrossConversationReference() {
+        List<String> errors = ImRules.validateReplyTarget(9L, 2L, "SENT", 1L);
+        assertEquals(1, errors.size());
+        assertTrue(errors.get(0).contains("不属于当前会话"));
+    }
+
+    @Test
+    void replyTargetShouldRejectRecalledMessage() {
+        List<String> errors = ImRules.validateReplyTarget(9L, 1L, "RECALLED", 1L);
+        assertEquals(1, errors.size());
+        assertTrue(errors.get(0).contains("已撤回"));
+    }
+
+    @Test
+    void onlyActiveMemberCounts() {
+        assertTrue(ImRules.isActiveMember("ACTIVE"));
+        assertFalse(ImRules.isActiveMember("LEFT"));
+        assertFalse(ImRules.isActiveMember(null));
+    }
 }

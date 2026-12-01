@@ -288,10 +288,12 @@ public class ImConversationService {
     }
 
     private ImConversationMember fetchMember(Long conversationId, Long userId) {
+        // 仅 ACTIVE 成员视为会话成员（与消息服务同口径；LEFT/已删除行不参与成员判定）
         return SqlWriters.fetchOne(dsl, MEMBER, ImConversationMember.class,
                 MEMBER.field("conversation_id", Long.class).eq(conversationId)
                         .and(MEMBER.field("user_id", Long.class).eq(userId))
-                        .and(SqlWriters.notDeleted(MEMBER)));
+                        .and(SqlWriters.notDeleted(MEMBER))
+                        .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE)));
     }
 
     private Long currentUserId() {

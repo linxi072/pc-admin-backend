@@ -65,6 +65,17 @@ public class ImMessageService {
         if (content == null || content.isBlank()) {
             throw BusinessException.badRequest("消息内容不能为空");
         }
+        // 回复目标校验：须存在、属于同一会话且未撤回——防止伪造跨会话/悬空引用破坏消息域一致性
+        if (req.getReplyToId() != null) {
+            ImMessage reply = SqlWriters.fetchById(dsl, MESSAGE, ImMessage.class, req.getReplyToId());
+            List<String> replyErrs = ImRules.validateReplyTarget(req.getReplyToId(),
+                    reply == null ? null : reply.getConversationId(),
+                    reply == null ? null : reply.getStatus(),
+                    req.getConversationId());
+            if (!replyErrs.isEmpty()) {
+                throw BusinessException.badRequest(String.join("; ", replyErrs));
+            }
+        }
         ImMessage msg = new ImMessage();
         msg.setConversationId(req.getConversationId());
         msg.setSenderId(senderId);
@@ -220,10 +231,13 @@ public class ImMessageService {
     }
 
     private ImConversationMember fetchMember(Long conversationId, Long userId) {
+        // 仅 ACTIVE 成员参与会话活动（与接收方查询/未读计数/会话列表同口径；
+        // LEFT 是退出的状态标记，即使行未逻辑删除也不得收发/阅读/标记已读）
         return SqlWriters.fetchOne(dsl, MEMBER, ImConversationMember.class,
                 MEMBER.field("conversation_id", Long.class).eq(conversationId)
                         .and(MEMBER.field("user_id", Long.class).eq(userId))
-                        .and(SqlWriters.notDeleted(MEMBER)));
+                        .and(SqlWriters.notDeleted(MEMBER))
+                        .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE)));
     }
 
     private Long currentUserId() {

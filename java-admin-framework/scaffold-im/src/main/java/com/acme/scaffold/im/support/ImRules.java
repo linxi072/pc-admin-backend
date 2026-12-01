@@ -2,6 +2,7 @@ package com.acme.scaffold.im.support;
 
 import com.acme.scaffold.common.exception.BusinessException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -68,6 +69,36 @@ public final class ImRules {
             return false;
         }
         return current == null || current < maxId;
+    }
+
+    /**
+     * 回复目标校验：被回复消息须存在、属于同一会话且未撤回。
+     *
+     * <p>此前发送回复消息不校验 {@code replyToId}——可伪造指向其他会话/不存在/已撤回消息的
+     * 引用，破坏消息域引用一致性。校验在发送入口执行，错误以 400 返回。</p>
+     *
+     * @param replyToId          被回复消息 ID（入参非空才进入校验，由调用方判空）
+     * @param replyConversationId 被回复消息所属会话（消息不存在时为 null）
+     * @param replyStatus        被回复消息状态（消息不存在时为 null）
+     * @param conversationId     当前发送目标会话
+     * @return 错误列表（空列表表示通过）
+     */
+    public static List<String> validateReplyTarget(Long replyToId, Long replyConversationId,
+                                                   String replyStatus, Long conversationId) {
+        List<String> errors = new ArrayList<>();
+        if (replyConversationId == null) {
+            errors.add("被回复消息不存在: " + replyToId);
+        } else if (!replyConversationId.equals(conversationId)) {
+            errors.add("被回复消息不属于当前会话");
+        } else if (ImStatus.MSG_STATUS_RECALLED.equals(replyStatus)) {
+            errors.add("被回复消息已撤回，不可回复");
+        }
+        return errors;
+    }
+
+    /** 成员是否有效：与接收方查询、未读计数、会话列表同口径（仅 ACTIVE 参与会话活动）。 */
+    public static boolean isActiveMember(String memberStatus) {
+        return ImStatus.STATUS_ACTIVE.equals(memberStatus);
     }
 
     /** 会话列表排序：最近消息时间倒序，无消息会话排末尾。 */

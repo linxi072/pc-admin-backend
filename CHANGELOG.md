@@ -4,6 +4,26 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 站内消息回复引用与成员有效性一致性补强（ImRules / ImMessageService）
+
+- **背景**：IM 消息域审计发现两处一致性问题：①发送回复消息不校验 `replyToId`——
+  可伪造指向其他会话/不存在/已撤回消息的引用，破坏消息域引用一致性；②成员判定
+  `fetchMember` 不过滤成员状态，与接收方查询、未读计数、会话列表的 `ACTIVE` 过滤
+  口径漂移（`LEFT` 是退出的状态标记，语义上不应参与会话活动）。
+- **实现**：
+  - `ImRules.validateReplyTarget` 纯函数：被回复消息须存在、属于同一会话且未撤回，
+    发送入口校验不通过以 400 返回；`ImRules.isActiveMember` 单点定义成员有效性口径。
+  - `ImMessageService` 与 `ImConversationService` 的 `fetchMember` 补 `status=ACTIVE`
+    过滤（移除/退群走逻辑删除，本就查不到；此处为状态语义双保险并消除口径漂移）。
+  - 无前端改动、无 API 变更（新增校验仅收紧非法输入，合法请求行为不变）。
+- **测试**：`ImRulesTest` 补 5 例（回复目标合法/不存在/跨会话/已撤回、成员有效性）；
+  新增 `ImMessageServiceTest` 7 例（合法回复发布事件、回复不存在/跨会话/已撤回 400、
+  非成员 403、无回复跳过查询、撤回幂等守卫）——持久化经 `SqlWriters` 静态门面，
+  以 `mockStatic` 打桩离线覆盖。后端 1125 → 1137 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：撤回消息的实时推送回收（接收端即时置灰）需要新增撤回事件并在
+  realtime/前端两侧消费，范围较大，留作后续功能轮；本轮仅保证引用与成员判定一致性。
+
 ### 出站 Webhook SSRF 防护下沉共享并覆盖通知渠道（OutboundTargetRules）
 
 - **背景**：R45 为告警出站补了 SSRF 防护，但规则类落在 `scaffold-monitor`，审计随即
