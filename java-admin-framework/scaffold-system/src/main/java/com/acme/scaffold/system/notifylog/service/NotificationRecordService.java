@@ -135,9 +135,9 @@ public class NotificationRecordService {
         return out;
     }
 
-    /** 统一筛选条件构造：时间区间默认收敛到最近 7 天，防止全表扫描。 */
-    private Condition buildCondition(String channel, String status, String keyword,
-                                     LocalDateTime startTime, LocalDateTime endTime) {
+    /** 统一筛选条件构造：时间区间默认收敛到最近 7 天防止全表扫描；租户口径经 withTenant 统一施加。 */
+    static Condition buildCondition(String channel, String status, String keyword,
+                                    LocalDateTime startTime, LocalDateTime endTime) {
         LocalDateTime end = endTime == null ? LocalDateTime.now() : endTime;
         LocalDateTime begin = startTime == null ? end.minusDays(7) : startTime;
         if (begin.isAfter(end)) {
@@ -156,17 +156,21 @@ public class NotificationRecordService {
             conds.add(SqlTables.SYS_NOTIFICATION_RECORD.field("status", String.class).eq(st));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
+            // 通配符转义：避免用户输入的 % / _ 改变匹配语义（与 ReportService.keywordCondition 口径一致）
+            String kw = "%" + keyword.trim().replace("%", "\\%").replace("_", "\\_") + "%";
             conds.add(DSL.or(
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("channel", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("template_code", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("title_summary", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("content_summary", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("receiver_summary", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("error_message", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("trace_id", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("operator_name", String.class).like(kw)));
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("channel", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("template_code", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("title_summary", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("content_summary", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("receiver_summary", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("error_message", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("trace_id", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("operator_name", String.class).like(kw, '\\')));
         }
-        return DSL.and(conds);
+        // 此处不能省租户口径：summary 走裸 DSL 聚合（selectCount / max），不经 SqlWriters 的
+        // withTenant 自动隔离；统一在条件构造处按当前租户作用域施加，page 经 SqlWriters.page
+        // 重复施加同义谓词（幂等、无正确性影响）。
+        return SqlWriters.withTenant(SqlTables.SYS_NOTIFICATION_RECORD, DSL.and(conds));
     }
 }

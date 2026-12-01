@@ -3144,6 +3144,38 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dx 通知/短信记录摘要租户口径与关键字转义回归（NotificationRecordService / SmsRecordService）
+
+**目标**：system 模块审计发现两处裸 DSL 聚合缺租户口径——`summary()` 直接
+`dsl.selectCount` / `max(sent_at)`，条件未套 `SqlWriters.withTenant`：强隔离开启时统计
+摘要跨租户汇总，与分页列表（自动隔离）口径漂移。另 `buildCondition` 关键字 LIKE 未转义
+通配符，与 `ReportService.keywordCondition` 口径不一致。条件构造统一套 withTenant +
+关键字转义对齐。
+
+**验收标准**：新增 2 个测试类共 6 例全过（强隔离绑定当前租户、隔离关闭不追加条件、
+关键字 `%` / `_` 转义且 LIKE 带 ESCAPE）；scaffold-system 270 例无回归；后端累计
+1187 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 聚合口径 | buildCondition 末尾统一套 withTenant，summary 裸聚合自带租户过滤，不再跨租户汇总 |
+| 双路径一致 | page（SqlWriters.page 自动隔离）与 summary（条件自带过滤）口径同源 |
+| 关键字转义 | `%` / `_` → `\%` / `\_`，LIKE 带 `ESCAPE '\'`，与 ReportService 口径一致 |
+| 隔离开关语义 | enforce 开启绑定当前租户；关闭不追加条件，单租户部署行为不变 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='NotificationRecordConditionTest,SmsRecordConditionTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 6, Failures: 0, Errors: 0
+mvn -o test          # 预期 1187 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：page 路径租户谓词会重复出现（条件自带 + withTenant 自动追加，语义幂等）；
+转义后含字面 `%` / `_` 的关键字按字面匹配，属行为修正而非回归。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

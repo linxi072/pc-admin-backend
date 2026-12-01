@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 通知/短信记录摘要租户口径与关键字通配符转义（NotificationRecordService / SmsRecordService）
+
+- **背景**：system 模块审计发现两处裸 DSL 聚合缺租户口径——`summary()` 直接
+  `dsl.selectCount` / `dsl.select(max(sent_at))`，筛选条件未套 `SqlWriters.withTenant`：
+  强隔离开启时统计摘要（总数/成功率/最近发送时间）跨租户汇总，与同页分页列表
+  （经 `SqlWriters.page` 自动隔离）口径漂移，租户管理员看到其他租户的发送量。
+  另两处 `buildCondition` 的关键字模糊匹配未转义 LIKE 通配符（`%` / `_` 原样拼入
+  模式），用户输入可改变匹配语义——与 `ReportService.keywordCondition`（有转义 +
+  ESCAPE 子句）口径不一致。
+- **实现**：
+  - 两服务 `buildCondition` 末尾统一套 `SqlWriters.withTenant(table, cond)`：summary 的
+    裸聚合自带租户过滤；page 经 `SqlWriters.page` 重复施加同义谓词（幂等、无正确性影响）。
+    隔离关闭时不追加条件，单租户部署行为不变。
+  - 关键字改用转义模式 `%kw%`（`%` / `_` → `\%` / `\_`）并带 `ESCAPE '\\'` 子句，
+    两个服务口径对齐。
+  - 方法改静态包级可见以便直接单测。无前端改动、无 API 变更。
+- **测试**：新增 `NotificationRecordConditionTest` / `SmsRecordConditionTest` 各 3 例
+  （强隔离下绑定当前租户且时间窗保留、隔离关闭不追加条件、关键字 `%a%b_c` 转义为
+  `%a\%b\_c%` 且 LIKE 带 ESCAPE）。scaffold-system 270 例、后端 1181 → 1187 例全过，
+  前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：与 R56 报表修复同一模式——租户口径在条件构造处统一施加，`SqlWriters.count/page`
+  调用方会出现重复租户谓词（语义幂等）；通配符转义后含字面 `%` / `_` 的关键字将按字面
+  匹配（此前会充当通配符），属行为修正而非回归。
+
 ### 报表聚合租户口径修复：条件构建统一走 withTenant（ReportService）
 
 - **背景**：workbench 模块审计发现报表聚合与 R55 修复的 `JobService.buildCondition` 同类
