@@ -7,10 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** 租户强制隔离裁决单测：无作用域时按默认租户收紧，不能静默放行全表访问。 */
 class TenantEnforcementTest {
+
+    @BeforeEach
+    void resetWarnState() {
+        TenantEnforcement.resetNoScopeWarnStateForTest();
+    }
 
     @AfterEach
     void tearDown() {
@@ -101,6 +107,42 @@ class TenantEnforcementTest {
 
         // 隔离关闭时豁免列表不生效，配置漂移无实际影响，不做校验
         TenantEnforcement.validateConfiguration();
+    }
+
+    @Test
+    void noScopeWarnShouldThrottleWithinWindowAndCountSuppressions() {
+        long start = 1_000_000L;
+        // 窗口起点放行首次告警
+        assertTrue(TenantEnforcement.shouldWarnNoScope(start));
+        // 窗口内重复命中被抑制并累计计数（含恰好差 1ms 与窗口边界的情形）
+        assertFalse(TenantEnforcement.shouldWarnNoScope(start + 1));
+        assertFalse(TenantEnforcement.shouldWarnNoScope(start + 30_000));
+        assertFalse(TenantEnforcement.shouldWarnNoScope(start + 59_999));
+        assertEquals(3, TenantEnforcement.noScopeWarnSuppressedCount());
+        // 窗口过期后放行新告警，抑制计数保留（供下次告警携带累计值）
+        assertTrue(TenantEnforcement.shouldWarnNoScope(start + 60_000));
+        assertEquals(3, TenantEnforcement.noScopeWarnSuppressedCount());
+    }
+
+    @Test
+    void noScopeWarnShouldStaySuppressedOnConcurrentCasLoss() {
+        long start = 2_000_000L;
+        assertTrue(TenantEnforcement.shouldWarnNoScope(start));
+        // 窗口内并发竞争（CAS 失败）同样计入抑制，告警频率严格受限
+        assertFalse(TenantEnforcement.shouldWarnNoScope(start + 10_000));
+        assertEquals(1, TenantEnforcement.noScopeWarnSuppressedCount());
+    }
+
+    @Test
+    void enforceWithoutScopeShouldWarnThroughThrottledPath() {
+        TenantEnforcement.configure(props(true));
+
+        // 首个无作用域命中放行告警且裁决不受影响
+        assertTrue(TenantEnforcement.shouldEnforce("sys_user"));
+        assertEquals(7L, TenantEnforcement.currentTenantId());
+        // 同进程后续命中进入抑制计数，不再逐条刷日志
+        assertTrue(TenantEnforcement.shouldEnforce("sys_user"));
+        assertTrue(TenantEnforcement.noScopeWarnSuppressedCount() >= 1);
     }
 
     private static TenantProperties props(boolean enforce) {

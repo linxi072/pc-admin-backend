@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 无作用域租户告警由一次性改为时间窗节流（TenantEnforcement.shouldWarnNoScope）
+
+- **背景**：`shouldEnforce` 位于每次数据访问的裁决热路径，其无作用域告警（enforce=true
+  且线程无 TenantContext 时收紧到默认租户）原为全局一次性（AtomicBoolean compareAndSet）：
+  首个瞬态命中（如启动期探测）即永久静音——异步任务真正漏设作用域时运维反而无从感知，
+  告警失去持续守护能力。此为候选池遗留的节流改进项。
+- **实现**：
+  - 改为时间窗节流（`NO_SCOPE_WARN_INTERVAL_MILLIS=60s`）：窗口内重复命中仅累计抑制
+    计数，不再逐条刷日志；告警正文携带「窗口内已抑制 N 次同类告警」，与既有节流先例
+    （`OrderedKafkaConsumer` 提交失败「10s 内仅告警一次，累计 N 次」）同型，按热路径
+    频率放宽到 60s。
+  - 节流裁决抽为包级可见纯函数 `shouldWarnNoScope(nowMillis)`（时刻由调用方传入，
+    离线可测）；并发 CAS 失败视为「他线程刚告警」，同样计入抑制，告警频率严格受限。
+  - 新增公开观测口 `noScopeWarnSuppressedCount()`；窗口过期后告警放行并保留累计抑制数。
+  - 裁决行为零变化：`shouldEnforce`/`currentTenantId` 的收紧语义与既有用例全部兼容。
+- **测试**：`TenantEnforcementTest` 增 3 例：窗口内抑制并累计计数（含窗口边界 59_999/
+  60_000ms）、并发 CAS 失败同计入抑制、enforce 无作用域走节流路径且裁决不变。
+  后端 1244 → 1247 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：60s 窗口为常量（非配置项），节流仅影响日志频率、不影响任何数据访问裁决；
+  抑制计数随进程生命周期累计，重启清零。同时完成候选池遗留的 Kafka `OrderedKafkaConsumer`
+  租户口径查证：框架内置 handler 仅日志无 DB 访问，死信表 `sys_kafka_poison` 无 tenant_id
+  列且 `withTenant` 对无列表原样放行——该线程无租户作用域需求，业务自研 handler 的
+  作用域设置属业务方职责，记录为排除项、无需改动。
+
 ### 审计日志导出脱敏策略按当前发起人解析（AuditLogExportTask）
 
 - **背景**：R69 注意事项中明确的独立事项——`AuditLogExportTask` 以硬编码

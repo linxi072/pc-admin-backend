@@ -3630,6 +3630,44 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6el 无作用域租户告警节流回归（TenantEnforcement.shouldWarnNoScope）
+
+**背景**：`shouldEnforce` 位于每次数据访问的裁决热路径，无作用域告警（enforce=true
+且线程无 TenantContext）原为全局一次性——首个瞬态命中即永久静音，异步任务真正漏设
+作用域时运维无从感知，告警失去持续守护能力。
+
+**修复**：改为 60s 时间窗节流——窗口内重复命中仅累计抑制计数，告警正文携带
+「窗口内已抑制 N 次同类告警」（与 OrderedKafkaConsumer 提交失败节流先例同型）；
+节流裁决抽为包级可见纯函数 `shouldWarnNoScope(nowMillis)`（时刻由调用方传入，离线
+可测），并发 CAS 失败同样计入抑制；新增公开观测口 `noScopeWarnSuppressedCount()`。
+裁决行为零变化。
+
+**验收标准**：`TenantEnforcementTest` 增 3 例全过（窗口内抑制并累计计数含边界
+59_999/60_000ms、并发 CAS 失败计入抑制、enforce 无作用域走节流路径且裁决不变）；
+既有租户域用例无回归；后端累计 1247 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 窗口内节流 | 首次命中放行，窗口内重复命中抑制并累计（边界 59_999/60_000ms 实测） |
+| 并发严格受限 | CAS 失败视为他线程刚告警，同样计入抑制，频率不因并发而放大 |
+| 裁决零变化 | shouldEnforce/currentTenantId 收紧语义不变，既有用例全部兼容 |
+| 持续守护 | 窗口过期后新命中放行告警，不再一次性静音 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common -am test -Dtest='TenantEnforcementTest,TenantIsolationRulesTest,TenantContextTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 28, Failures: 0, Errors: 0（TenantEnforcementTest 12 + TenantContextTest 11 + TenantIsolationRulesTest 5）
+mvn -o test          # 预期 1247 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：60s 窗口为常量（非配置项），节流仅影响日志频率、不影响数据访问裁决；
+抑制计数随进程生命周期累计、重启清零。同轮完成 Kafka OrderedKafkaConsumer 租户
+作用域查证（框架内置 handler 仅日志、死信表无 tenant_id 列且 withTenant 对无列表
+原样放行），记录为排除项、无需改动。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

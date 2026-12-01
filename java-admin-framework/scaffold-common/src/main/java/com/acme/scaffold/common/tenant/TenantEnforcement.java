@@ -6,7 +6,8 @@ import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -33,7 +34,21 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public final class TenantEnforcement {
 
-    private static final AtomicBoolean NO_SCOPE_WARNED = new AtomicBoolean();
+    /**
+     * 无作用域告警节流窗口（毫秒）。历史实现为全局一次性告警（AtomicBoolean）：
+     * {@code shouldEnforce} 位于每次数据访问的裁决热路径，首个瞬态命中（如启动期探测）
+     * 即永久静音后续告警——异步任务真正漏设作用域时运维反而无从感知。改为时间窗节流：
+     * 窗口内重复命中仅累计抑制计数，告警正文携带累计抑制数（与既有节流先例
+     * {@code OrderedKafkaConsumer} 提交失败「10s 内仅告警一次，累计 N 次」同型，
+     * 按热路径频率放宽到 60s）。
+     */
+    static final long NO_SCOPE_WARN_INTERVAL_MILLIS = 60_000L;
+
+    /** 上次无作用域告警的时刻（毫秒），节流基准。 */
+    private static final AtomicLong LAST_NO_SCOPE_WARN_AT = new AtomicLong();
+
+    /** 节流窗口内被抑制的无作用域命中次数（观测用，随下次告警一并输出）。 */
+    private static final LongAdder NO_SCOPE_SUPPRESSED = new LongAdder();
     private static volatile TenantProperties properties;
 
     /**
@@ -145,6 +160,35 @@ public final class TenantEnforcement {
     }
 
     /**
+     * 无作用域告警节流裁决（包级可见供测试）：距上次告警超过 {@link #NO_SCOPE_WARN_INTERVAL_MILLIS}
+     * 则放行本次并记录时刻；否则累计抑制计数并抑制。并发竞态下 CAS 失败视为「他线程刚告警」，
+     * 同样计入抑制，保证告警频率严格受限。
+     *
+     * @param nowMillis 当前时刻（毫秒），由调用方传入以便离线测试
+     * @return true=应输出告警
+     */
+    static boolean shouldWarnNoScope(long nowMillis) {
+        long last = LAST_NO_SCOPE_WARN_AT.get();
+        if (nowMillis - last >= NO_SCOPE_WARN_INTERVAL_MILLIS
+                && LAST_NO_SCOPE_WARN_AT.compareAndSet(last, nowMillis)) {
+            return true;
+        }
+        NO_SCOPE_SUPPRESSED.increment();
+        return false;
+    }
+
+    /** @return 节流窗口内被抑制的无作用域告警累计次数（可观测）。 */
+    public static long noScopeWarnSuppressedCount() {
+        return NO_SCOPE_SUPPRESSED.sum();
+    }
+
+    /** 重置无作用域告警节流状态（仅供测试隔离，生产代码不得调用）。 */
+    static void resetNoScopeWarnStateForTest() {
+        LAST_NO_SCOPE_WARN_AT.set(0L);
+        NO_SCOPE_SUPPRESSED.reset();
+    }
+
+    /**
      * 是否对给定表名施加 tenant_id 隔离。
      *
      * @param tableName 目标表名（小写 snake_case），可为 null（null 视为不隔离）
@@ -155,9 +199,11 @@ public final class TenantEnforcement {
         }
         TenantContext.TenantScope scope = TenantContext.current();
         if (scope == null) {
-            if (NO_SCOPE_WARNED.compareAndSet(false, true)) {
+            if (shouldWarnNoScope(System.currentTimeMillis())) {
                 log.warn("租户隔离已开启(enforce=true)但未设置 TenantContext：数据访问按默认租户 {} 收紧，"
-                        + "异步任务/定时任务应显式设置作用域", defaultTenantId());
+                                + "异步任务/定时任务应显式设置作用域（{}s 内已抑制 {} 次同类告警）",
+                        defaultTenantId(), NO_SCOPE_WARN_INTERVAL_MILLIS / 1000,
+                        NO_SCOPE_SUPPRESSED.sum());
             }
         } else if (scope.bypass()) {
             return false;
