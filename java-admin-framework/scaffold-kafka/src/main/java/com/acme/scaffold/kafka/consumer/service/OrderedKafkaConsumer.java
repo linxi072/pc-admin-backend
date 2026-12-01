@@ -72,6 +72,20 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     /** 被判定为毒消息而跳过的记录数（观测用）。 */
     private final LongAdder poisonCount = new LongAdder();
 
+    /**
+     * 死信存储容量上限：超出后新毒消息仅计数与 ERROR 日志、不再入存——
+     * poisonStore 为进程内存态，无界增长会在高频毒消息场景撑爆堆内存。
+     * 补偿依赖人工经 REST 处理已入存条目，入存失败须依赖日志发现。
+     */
+    public static final int MAX_POISON_ENTRIES = 500;
+
+    /**
+     * 位点失败计数表上限：超出时惰性清理「未达毒阈值」的陈旧计数。
+     * 清理只会放宽毒消息判定（该位点最多再得 3 次机会，仍有限），
+     * 已达毒阈值的位点保留（移除会导致毒消息被重复处理）。
+     */
+    public static final int MAX_TRACKED_SITES = 10_000;
+
     private final LongAdder handledCount = new LongAdder();
     private final LongAdder staleCount = new LongAdder();
     private final LongAdder commitFailureCount = new LongAdder();
@@ -196,10 +210,11 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
 
     /**
      * 单条分发：版本规则判定 -> 业务处理 -> 版本表推进。
+     * （包级可见：无 broker 单测直接驱动单条分发，避开主循环的失败退避延迟。）
      *
      * @param record 待处理记录
      */
-    private void dispatch(OrderedRecord record) {
+    void dispatch(OrderedRecord record) {
         Long processed = record.key() == null ? null : processedVersions.get(record.key());
         if (!OrderingRules.shouldProcess(processed, record.version())) {
             staleCount.increment();
@@ -217,15 +232,23 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
             recordHandler.handle(record);
         } catch (RuntimeException ex) {
             int attempts = deliveryAttempts.merge(site, 1, Integer::sum);
+            maybeTrimAttempts();
             if (attempts >= MAX_DELIVERY_ATTEMPTS) {
                 poisonCount.increment();
-                String pid = UUID.randomUUID().toString();
-                poisonStore.put(pid, new PoisonMessage(pid, record.topic(), record.partition(),
-                        record.offset(), record.key(), preview(record.payload()), attempts,
-                        ex.toString(), System.currentTimeMillis()));
-                log.error("记录处理连续失败 {} 次，判定为毒消息（已收入死信存储，可经 /api/kafka/consumer/poison 补偿）: "
-                                + "topic={} partition={} offset={} key={} 异常={}",
-                        attempts, record.topic(), record.partition(), record.offset(), record.key(), ex.toString());
+                if (poisonStore.size() >= MAX_POISON_ENTRIES) {
+                    log.error("死信存储已满（{} 条），毒消息仅计数不入存，需尽快经 /api/kafka/consumer/poison 补偿: "
+                            + "topic={} partition={} offset={} key={} 异常={}",
+                            MAX_POISON_ENTRIES, record.topic(), record.partition(),
+                            record.offset(), record.key(), ex.toString());
+                } else {
+                    String pid = UUID.randomUUID().toString();
+                    poisonStore.put(pid, new PoisonMessage(pid, record.topic(), record.partition(),
+                            record.offset(), record.key(), preview(record.payload()), attempts,
+                            ex.toString(), System.currentTimeMillis()));
+                    log.error("记录处理连续失败 {} 次，判定为毒消息（已收入死信存储，可经 /api/kafka/consumer/poison 补偿）: "
+                            + "topic={} partition={} offset={} key={} 异常={}",
+                            attempts, record.topic(), record.partition(), record.offset(), record.key(), ex.toString());
+                }
             }
             // 仍抛出：保留「本批放弃提交、交回上游重投」的既有语义
             throw ex;
@@ -279,6 +302,16 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
         }
     }
 
+    /**
+     * 位点计数表惰性清理：超过 {@link #MAX_TRACKED_SITES} 时移除「未达毒阈值」的
+     * 陈旧计数（位点被重投后重新计数即可），已毒位点保留。
+     */
+    private void maybeTrimAttempts() {
+        if (deliveryAttempts.size() > MAX_TRACKED_SITES) {
+            deliveryAttempts.entrySet().removeIf(e -> e.getValue() < MAX_DELIVERY_ATTEMPTS);
+        }
+    }
+
     // ---- 运行指标（可观测） ----
 
     /** @return 已处理记录总数 */
@@ -299,6 +332,11 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     /** @return 版本表当前条目数（按 key 维度） */
     public int processedVersionTableSize() {
         return processedVersions.size();
+    }
+
+    /** @return 位点失败计数表当前条目数（有界，见 {@link #MAX_TRACKED_SITES}） */
+    public int trackedSiteCount() {
+        return deliveryAttempts.size();
     }
 
     /** @return 被判定为毒消息而跳过（累计）的记录总数 */

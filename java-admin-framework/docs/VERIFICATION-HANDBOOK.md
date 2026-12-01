@@ -2493,6 +2493,31 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 `RecordStatus`（通用记录）/`CmsStatusRules`（文章发布态）/`CmsCategoryRules`
 （栏目启用态）/看板模板白名单四套并存，新增实体状态字段时须并入对应口径。
 
+### 3.6db 有序消费内存有界性回归（OrderedKafkaConsumer）
+
+**目标**：`OrderedKafkaConsumer` 死信存储（poisonStore）容量封顶与位点失败计数表
+（deliveryAttempts）惰性清理的直接回归。内存有界性审计至此收官（复制总线 §3.6cx 先行）。
+
+**验收标准**：1 个测试类 4 例全过；后端累计 1040 例、前端 161 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 死信存储封顶 | MAX_POISON_ENTRIES=500：第 501 条毒消息仅计数+ERROR 日志不入存；poisonCount 不受入存上限影响；快照与存储一致 |
+| 补偿/丢弃 | retryPoison 清位点计数使重投可重新处理；discardPoison 仅移除留痕（位点计数保留，毒消息仍按位点跳过） |
+| 位点计数清理 | MAX_TRACKED_SITES=10_000：洪灌失败一次的中继位点触发惰性清理，仅保留已达毒阈值的位点（防重复处理） |
+| 正常路径 | 处理成功清空位点历史失败计数、不计毒、handledCount 正常推进 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-kafka -am test -Dtest='OrderedKafkaConsumerBoundTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1040 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：死信存储为进程内存态（重启清零），满后的毒消息只留在 ERROR 日志中，须依赖
+日志监控发现；`dispatch` 包级可见供单测直接驱动，请勿从包外调用。
+
 ---
 
 ## 3.7 组件库（已移除）
