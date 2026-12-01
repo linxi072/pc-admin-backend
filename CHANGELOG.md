@@ -4,6 +4,34 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：工作流审批动作门面与流程监控链路（TEST-COVERAGE-PLAN 目标线预研 E7）
+
+- **背景**：TEST-COVERAGE-PLAN 第二批（1/2/3 项）已全部收口，按 §3.5「目标线预研」口径
+  继续以「关键业务链路纯逻辑测试覆盖」推进业务模块——本批选中 workflow 模块两个此前
+  无测试的服务层写/读链路：审批中心动作门面（ApprovalActionService）与流程监控
+  （WorkflowMonitorService）；沿用「纯单测 + Mock 端口」口径，零新增依赖。
+- **实现**（纯测试，2 个测试类 / 29 例，无生产代码改动）：
+  - `ApprovalActionServiceTest`（16 例）：发起仅限门户「已发布（PUBLISHED）」流程——
+    参数四项按序前置校验、空数据兜底放行、未知 processKey 与同名草稿设计均由门面自行
+    守门拒绝（不信任上游聚合层过滤）；TRANSFER 不得混入审批动作（直达 complete 会被
+    当作普通通过的静默业务语义错误，须指路转办端点）；APPROVE/REJECT 委托
+    completeTask；转办/委派目标用户前置校验、办结委派与认领委托编排。
+  - `WorkflowMonitorServiceTest`（13 例）：定义挂起/激活守卫（不存在 404、重复操作
+    幂等拒绝 409）；催办守卫链（任务不存在/已完成 404 → 未认领 409 → 距上次催办不足
+    最小间隔 429 且文案透出间隔分钟数）；催办成功 = 实时提醒推送（TYPE_TODO_REMINDER、
+    指向当前办理人）+ 复用审批记录表落 REMIND 记录（opinion 记录最小间隔供审计、
+    operationId 前缀 remind-<taskId>-）；统计摘要五计数器装配（顺序敏感）；超期任务
+    读面（扩展表回填实例标题/业务单号与办理人姓名、扩展缺失降级为 null 不丢行、
+    超期分钟数计算）；定义版本链视图映射。
+- **测试**：后端 1329 → 1358 例全过（新增 29 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6eq。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`WorkflowMonitorService.stats()` 对 `SqlWriters.count` 的四次调用顺序敏感
+  （running → pending → todayStarted → todayFinished），桩须按序返回；
+  `CompleteTaskRequest` 字段顺序为 (taskId, action, opinion, operationId)，action 显式
+  @NotNull 但门面在引擎层之前先行拦截 null 与 TRANSFER。业务模块剩余主链路
+  （cms/im/job/kafka/monitor 等）按 E 口径后续批次继续。
+
 ### 测试覆盖批次：角色/菜单/接口资源服务主链路（TEST-COVERAGE-PLAN system 收口）
 
 - **背景**：TEST-COVERAGE-PLAN 第二批第 3 项（scaffold-system）收口——用户服务主链路已于

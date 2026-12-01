@@ -3846,6 +3846,48 @@ TEST-COVERAGE-PLAN 第二批（1/2/3 项）至此全部收口，余下为环境�
 
 ---
 
+### 3.6eq 工作流审批动作门面与流程监控测试回归（ApprovalActionService / WorkflowMonitorService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E7 批次——workflow 模块两个此前无测试的服务层
+链路：审批中心动作门面（写路径）与流程监控（读面 + 催办写面）。沿用「纯单测 + Mock
+端口」口径，零新增依赖。
+
+**实现**：`ApprovalActionServiceTest`（16 例）锁定发起 PUBLISHED 守门（参数四项按序
+前置校验、空数据兜底放行、未知 processKey 与同名草稿设计均由门面自行守门——不信任
+上游聚合层过滤）、TRANSFER 不得混入审批动作（直达 complete 会被当作普通通过的静默
+业务语义错误）、转办/委派目标用户校验与委托编排。`WorkflowMonitorServiceTest`（13 例）
+锁定定义挂起/激活守卫（404 / 重复操作幂等拒绝 409）、催办守卫链（任务不存在 404 →
+未认领 409 → 最小间隔 429 且文案透出间隔分钟数）、催办成功 = 实时提醒推送 + REMIND
+记录落库同事务（opinion 记录最小间隔供审计）、统计五计数器装配、超期任务视图映射
+（扩展表回填标题/业务单号/办理人姓名、扩展缺失降级为 null 不丢行）。
+
+**验收标准**：两个新测试类 29 例全过；后端累计 1358 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 发起守门 | 仅 PUBLISHED 设计可发起；门面不信任上游过滤，自行校验状态 |
+| TRANSFER 语义拦截 | 转办不得作为审批动作提交，否则会被引擎当作普通通过 |
+| 催办防轰炸 | 最小间隔内 429，文案透出间隔分钟数便于前端提示 |
+| 催办同事务 | 推送与 REMIND 记录落库绑定，回滚不留「已催办」无通知中间态 |
+| 幂等状态机 | 定义重复挂起/激活 409，OK 才委托引擎 |
+| 超期视图降级 | 扩展表缺失的实例标题/业务单号为 null，行不丢失 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='ApprovalActionServiceTest,WorkflowMonitorServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 29, Failures: 0, Errors: 0
+mvn -o test          # 预期 1358 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`WorkflowMonitorService.stats()` 对 `SqlWriters.count` 的四次调用顺序敏感
+（running → pending → todayStarted → todayFinished），桩须按序返回；`CompleteTaskRequest`
+字段顺序为 (taskId, action, opinion, operationId)；催办间隔判定依赖
+`fetchList(WF_APPROVAL_RECORD, ..., any(), any())` 双条件 + 排序参数桩。业务模块剩余
+主链路（cms/im/job/kafka/monitor 等）按 E 口径后续批次继续。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
