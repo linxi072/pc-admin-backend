@@ -1,0 +1,170 @@
+package com.acme.scaffold.monitor.alert.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.acme.scaffold.monitor.alert.AlertInboxEntry;
+import com.acme.scaffold.monitor.alert.AlertReceiverService;
+import com.acme.scaffold.monitor.domain.AlertRuleUpdateRequest;
+import com.acme.scaffold.monitor.entity.AlertRule;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 告警规则评估引擎状态机单测：触发状态（BreachState）的生命周期必须与规则配置一致。
+ *
+ * <p>覆盖口径：
+ * <ul>
+ *   <li>删除规则 → 状态即时清理（既有行为）；</li>
+ *   <li>禁用规则 → 状态即时清理（禁用即失忆，防条目残留 + 防过期 firing 复用）；</li>
+ *   <li>更新评估语义字段（指标/比较符/阈值/持续时长/连续次数）→ 状态重置；</li>
+ *   <li>更新非评估字段（如备注）→ 状态保留，连续计数不中断；</li>
+ *   <li>边沿触发：持续超阈只触发一次，恢复后再次超阈可重新触发。</li>
+ * </ul>
+ */
+class AlertRuleServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+    private static final long RULE_ID = 42L;
+
+    private AlertRuleStore store;
+    private MetricSampler sampler;
+    private AlertReceiverService receiver;
+    private AlertDispatchService dispatcher;
+    private AlertRuleService service;
+
+    @BeforeEach
+    void setUp() {
+        store = mock(AlertRuleStore.class);
+        sampler = mock(MetricSampler.class);
+        receiver = mock(AlertReceiverService.class);
+        dispatcher = mock(AlertDispatchService.class);
+        service = new AlertRuleService(store, sampler, receiver, dispatcher);
+    }
+
+    @Test
+    void deleteShouldClearTrackedState() {
+        rule(2);
+        when(store.findEnabled()).thenReturn(List.of(rule(2)));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+        service.evaluateTick(NOW);
+        assertEquals(1, service.trackedStateCount());
+
+        when(store.findById(RULE_ID)).thenReturn(rule(2));
+        service.delete(RULE_ID);
+
+        assertEquals(0, service.trackedStateCount());
+    }
+
+    @Test
+    void disableShouldClearTrackedStateAndForgetCounter() {
+        when(store.findEnabled()).thenReturn(List.of(rule(2)));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+        // 第一次评估：连续 1/2，未触发，但状态已记账
+        service.evaluateTick(NOW);
+        assertEquals(1, service.trackedStateCount());
+
+        when(store.findById(RULE_ID)).thenReturn(rule(2));
+        service.setEnabled(RULE_ID, false);
+        assertEquals(0, service.trackedStateCount());
+
+        // 重新启用后按全新窗口计数：单次超阈不应立即触发
+        when(store.findEnabled()).thenReturn(List.of(rule(2)));
+        int fired = service.evaluateTick(NOW);
+        assertEquals(0, fired);
+        verify(receiver, never()).ingestSynthetic(any());
+    }
+
+    @Test
+    void updateEvalFieldsShouldResetBreachState() {
+        when(store.findEnabled()).thenReturn(List.of(rule(2)));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+        // 连续 1/2
+        service.evaluateTick(NOW);
+        assertEquals(1, service.trackedStateCount());
+
+        // 修改阈值：旧口径的连续计数对新阈值无意义，必须重置
+        when(store.findById(RULE_ID)).thenReturn(rule(2));
+        service.update(RULE_ID, new AlertRuleUpdateRequest(
+                null, null, null, BigDecimal.valueOf(70), null, null, null,
+                null, null, null, null));
+
+        assertEquals(0, service.trackedStateCount());
+        // 重置后单次超阈不触发
+        when(store.findEnabled()).thenReturn(List.of(rule(2)));
+        int fired = service.evaluateTick(NOW);
+        assertEquals(0, fired);
+        verify(receiver, never()).ingestSynthetic(any());
+    }
+
+    @Test
+    void updateNonEvalFieldsShouldKeepBreachState() {
+        when(store.findEnabled()).thenReturn(List.of(rule(2)));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+        // 连续 1/2
+        service.evaluateTick(NOW);
+
+        // 仅改备注：评估语义未变，连续计数不中断
+        when(store.findById(RULE_ID)).thenReturn(rule(2));
+        service.update(RULE_ID, new AlertRuleUpdateRequest(
+                null, null, null, null, null, null, null,
+                null, null, null, "只改备注"));
+
+        assertEquals(1, service.trackedStateCount());
+        // 第二次超阈：连续 2/2，应触发
+        int fired = service.evaluateTick(NOW);
+        assertEquals(1, fired);
+        verify(receiver).ingestSynthetic(any());
+    }
+
+    @Test
+    void edgeTriggerShouldFireOnceUntilRecovery() {
+        when(store.findEnabled()).thenReturn(List.of(rule(1)));
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+
+        assertEquals(1, service.evaluateTick(NOW));
+        // 持续超阈：不重复触发
+        assertEquals(0, service.evaluateTick(NOW));
+        assertEquals(0, service.evaluateTick(NOW));
+        verify(receiver, never()).clearInbox();
+
+        // 恢复正常：解除 firing
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(10));
+        assertEquals(0, service.evaluateTick(NOW));
+
+        // 再次超阈：重新触发
+        when(sampler.sample(any())).thenReturn(BigDecimal.valueOf(90));
+        assertEquals(1, service.evaluateTick(NOW));
+    }
+
+    @Test
+    void disabledRuleSetShouldNotBeEvaluated() {
+        when(store.findEnabled()).thenReturn(List.of());
+        int fired = service.evaluateTick(NOW);
+        assertEquals(0, fired);
+        assertEquals(0, service.trackedStateCount());
+        verify(receiver, never()).ingestSynthetic(any());
+    }
+
+    private static AlertRule rule(int consecutiveCount) {
+        AlertRule r = new AlertRule();
+        r.setId(RULE_ID);
+        r.setRuleName("cpu-超阈");
+        r.setMetricKey("CPU_USAGE");
+        r.setComparator("GT");
+        r.setThreshold(BigDecimal.valueOf(50));
+        r.setSeverity("WARNING");
+        r.setChannelType("INBOX");
+        r.setForDurationSec(0);
+        r.setConsecutiveCount(consecutiveCount);
+        r.setEnabled(true);
+        return r;
+    }
+}

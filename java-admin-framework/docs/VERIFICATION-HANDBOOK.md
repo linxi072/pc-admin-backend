@@ -2719,6 +2719,36 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dj 告警规则评估状态机一致性回归（AlertRuleService）
+
+**目标**：告警规则引擎的进程内触发状态（`BreachState`：firing / consecutive /
+firstBreachAt）此前只在删除规则时清理——禁用规则的状态条目永久残留，且更新
+阈值/指标等评估语义字段后沿用旧口径累计的连续计数与首超时间，可能误触发或漏报。
+补齐「禁用即失忆 + 配置变更重置」并透出状态条数可观测。
+
+**验收标准**：1 个测试类 6 例全过；后端累计 1086 例、前端 164 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 删除清理 | delete 后 trackedStateCount 归零（既有行为回归） |
+| 禁用即失忆 | setEnabled(false) 即时清理状态条目；重新启用后按全新窗口计数，单次超阈不触发 |
+| 配置变更重置 | 更新 metricKey/comparator/threshold/forDurationSec/consecutiveCount 任一项重置状态；仅改备注保留连续计数（第二次超阈照常触发） |
+| 边沿触发语义 | 持续超阈只触发一次，恢复后再次超阈可重新触发 |
+| 评估范围 | findEnabled 为空时不评估、不记账 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-monitor -am test -Dtest='AlertRuleServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 6, Failures: 0, Errors: 0
+mvn -o test          # 预期 1086 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：BreachState 仍为进程内存态（重启丢失，仅用于边沿触发去重，不影响规则持久化）；
+`trackedStateCount()` 是可观测口径，正常应 ≤ 已启用规则数。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

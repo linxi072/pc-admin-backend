@@ -87,6 +87,12 @@ public class AlertRuleService {
             throw BusinessException.badRequest(String.join("; ", errs));
         }
         store.update(id, existing);
+        // 评估语义相关字段（指标/比较符/阈值/持续时长/连续次数）变更时重置触发状态：
+        // 旧口径下累计的 consecutive / firstBreachAt / firing 对新阈值无意义，沿用会误触发或漏报
+        if (req.metricKey() != null || req.comparator() != null || req.threshold() != null
+                || req.forDurationSec() != null || req.consecutiveCount() != null) {
+            breachState.remove(id);
+        }
         return AlertRuleView.of(existing);
     }
 
@@ -105,7 +111,20 @@ public class AlertRuleService {
         }
         existing.setEnabled(enabled);
         store.update(id, existing);
+        if (!enabled) {
+            // 禁用即失忆：禁用期间不参与评估，残留的 firing / consecutive / firstBreachAt 已过期，
+            // 重新启用后按全新窗口计数；同时防止禁用规则的状态条目在映射中长期残留
+            breachState.remove(id);
+        }
         return AlertRuleView.of(existing);
+    }
+
+    /**
+     * 当前进程内留存触发状态的规则数（可观测口径）。
+     * 正常应 ≤ 已启用规则数；禁用/删除/配置变更都会即时清理对应条目。
+     */
+    public int trackedStateCount() {
+        return breachState.size();
     }
 
     // ---------------- 评估引擎 ----------------

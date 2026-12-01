@@ -4,6 +4,25 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 告警规则评估状态机一致性（禁用/配置变更重置 BreachState）
+
+- **背景**：告警规则引擎按进程内 `BreachState`（firing / consecutive / firstBreachAt）
+  做边沿触发去重，但状态生命周期不完整：仅删除规则时清理——禁用规则的条目永久残留
+  （禁用期间不参与评估，状态已过期）；更新阈值/指标/比较符/持续时长/连续次数后沿用
+  旧口径累计的连续计数与首超时间，可能误触发或漏报。
+- **实现**：
+  - `setEnabled(id, false)` 禁用即失忆：即时移除触发状态条目，重新启用后按全新窗口
+    计数；同时消除禁用规则的状态条目在映射中长期残留。
+  - `update` 变更任一评估语义字段（metricKey / comparator / threshold / forDurationSec /
+    consecutiveCount）时重置触发状态；仅改非评估字段（如备注）保留连续计数不中断。
+  - 新增 `trackedStateCount()` 可观测口径（正常应 ≤ 已启用规则数）。
+- **测试**：新增 `AlertRuleServiceTest` 6 例（删除清理、禁用即失忆、配置变更重置、
+  非评估字段保留、边沿触发语义、禁用集合不评估）。后端测试 1080 → 1086 例。
+- **验证**：前端 164 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：BreachState 仍为进程内存态（重启丢失，仅用于边沿触发去重，不影响规则
+  持久化）；本轮为监控域长生命周期结构一致性治理，无需数据迁移与前端改动。
+
 ### 版本表 LRU 逐出可观测（versionEvictedCount 透出监控面）
 
 - **背景**：R37 版本去重表 LRU 有界化后逐出是静默发生的——被逐出 key 回到「首次见到
