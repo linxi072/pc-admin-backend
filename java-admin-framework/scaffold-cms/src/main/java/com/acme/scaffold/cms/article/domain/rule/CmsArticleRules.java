@@ -42,12 +42,16 @@ public final class CmsArticleRules {
         return !t.isEmpty() && t.length() <= 255;
     }
 
-    /** 关键字规范化：用于 LIKE 查询的 %keyword% 模式；空返回 null（不加条件）。 */
+    /**
+     * 关键字规范化：用于 LIKE 查询的 %keyword% 模式；空返回 null（不加条件）。
+     * 通配符 {@code %} / {@code _} 转义为 {@code \%} / {@code \_}（与
+     * {@code SqlWriters.likePattern} 全仓口径一致），调用方配合 {@code ESCAPE '\\'} 使用。
+     */
     public static String likePattern(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return null;
         }
-        return "%" + keyword.trim() + "%";
+        return "%" + keyword.trim().replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     /** 排序字段是否在白名单内（大小写不敏感）。 */

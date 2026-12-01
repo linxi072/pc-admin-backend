@@ -279,7 +279,8 @@ public class OpenApiClientService {
         List<Condition> conds = new ArrayList<>();
         conds.add(SqlWriters.notDeleted(SqlTables.OPENAPI_CLIENT));
         if (StringUtils.hasText(clientId)) {
-            conds.add(SqlTables.OPENAPI_CLIENT.field("client_id", String.class).like("%" + clientId.trim() + "%"));
+            conds.add(SqlTables.OPENAPI_CLIENT.field("client_id", String.class)
+                    .like("%" + SqlWriters.likePattern(clientId) + "%", '\\'));
         }
         String st = OpenApiClientRules.normalizeStatus(status);
         if (st != null) {

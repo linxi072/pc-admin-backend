@@ -64,7 +64,8 @@ public class LoginRestrictionService {
         conds.add(DataScopeConditions.of(LR, null, "user_id"));
         String kw = username == null ? null : username.trim();
         if (StringUtils.hasText(kw)) {
-            conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("username", String.class).like("%" + kw + "%"));
+            conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("username", String.class)
+                    .like("%" + SqlWriters.likePattern(kw) + "%", '\\'));
         }
         if (StringUtils.hasText(status)) {
             conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("status", String.class).eq(status.trim().toUpperCase(Locale.ROOT)));

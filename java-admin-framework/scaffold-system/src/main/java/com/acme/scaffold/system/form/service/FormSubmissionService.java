@@ -204,10 +204,12 @@ public class FormSubmissionService {
             c = c.and(t.field("form_code", String.class).eq(q.formCode()));
         }
         if (q.submittedBy() != null) {
-            c = c.and(t.field("submitted_by", String.class).like("%" + q.submittedBy() + "%"));
+            c = c.and(t.field("submitted_by", String.class)
+                    .like("%" + SqlWriters.likePattern(q.submittedBy()) + "%", '\\'));
         }
         if (q.keyword() != null) {
-            c = c.and(t.field("data_json", String.class).like("%" + q.keyword() + "%"));
+            c = c.and(t.field("data_json", String.class)
+                    .like("%" + SqlWriters.likePattern(q.keyword()) + "%", '\\'));
         }
         return c;
     }

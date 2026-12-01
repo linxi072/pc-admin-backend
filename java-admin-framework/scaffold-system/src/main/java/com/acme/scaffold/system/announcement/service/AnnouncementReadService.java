@@ -263,7 +263,8 @@ public class AnnouncementReadService {
         List<Condition> conds = new ArrayList<>();
         conds.add(SqlWriters.notDeleted(ann));
         if (StringUtils.hasText(keyword)) {
-            conds.add(ann.field("title", String.class).like("%" + keyword.trim() + "%"));
+            conds.add(ann.field("title", String.class)
+                    .like("%" + SqlWriters.likePattern(keyword) + "%", '\\'));
         }
         var q = PageQuery.of(page, size);
         PageResult<SysAnnouncement> pageResult = SqlWriters.page(dsl, ann, SysAnnouncement.class,

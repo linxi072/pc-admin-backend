@@ -371,9 +371,10 @@ public class UserService {
         List<Condition> conds = new ArrayList<>();
         conds.add(SqlWriters.notDeleted(USER));
         if (StringUtils.hasText(query.username())) {
+            String pattern = "%" + SqlWriters.likePattern(query.username()) + "%";
             conds.add(DSL.or(
-                    USER.field("username", String.class).like("%" + query.username() + "%"),
-                    USER.field("display_name", String.class).like("%" + query.username() + "%")));
+                    USER.field("username", String.class).like(pattern, '\\'),
+                    USER.field("display_name", String.class).like(pattern, '\\')));
         }
         if (StringUtils.hasText(query.status())) {
             conds.add(USER.field("status", String.class).eq(query.status()));

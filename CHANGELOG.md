@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### LIKE 模式全仓统一通配符转义（SqlWriters.likePattern + 12 处调用点收敛）
+
+- **背景**：R57/R58 修复登录/通知/短信日志时确立了「关键字 LIKE 必须转义通配符 +
+  `ESCAPE '\\'`」的口径（与 `ReportService.keywordCondition` 一致），但全仓仍有
+  12 个文件约 16 处筛选条件以 `"%" + 输入 + "%"` 原样拼接模式——用户输入中的
+  `%` / `_` 充当通配符改变匹配语义（如输入 `a%` 意外匹配任意后缀），且与已修复
+  模块口径漂移。
+- **实现**：
+  - `SqlWriters` 新增共享纯函数 `likePattern(raw)`（trim + 通配符转义，null 原样返回），
+    作为全仓统一 LIKE 模式构造入口；`Field` 补 `likeIgnoreCase(value, escape)` 带
+    ESCAPE 子句重载。
+  - 收敛 12 处调用点：看板模板名、审计日志操作人、工作流实例关键字、监控异常日志
+    关键字、定时任务名（likeIgnoreCase）、通知模板关键字、公告标题、用户名/姓名、
+    表单提交人/数据关键字、开放平台 client_id、在线用户名/IP、登录限制用户名、
+    文件上传人/原名（page/listAll/keysetPage 三路径）。
+  - `CmsArticleRules.likePattern`（既有规则函数）就地补转义，CMS 3 处标题筛选调用点
+    补 ESCAPE 子句。无前端改动、无 API 变更。
+- **测试**：新增 `SqlWritersLikePatternTest` 4 例（likePattern 转义 + trim + null、
+  like / likeIgnoreCase 的 ESCAPE 渲染与绑定值、与 Report 口径的端到端组合）；
+  `CmsArticleRulesTest` 期望同步为转义后模式（`%a%b%` → `%a\%b%`，并补 `_` 用例）。
+  后端 1196 → 1200 例全过，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：行为修正——含字面 `%` / `_` 的筛选输入此后按字面匹配（此前充当通配符）；
+  转义字符为反斜杠，MySQL LIKE 默认转义符即反斜杠，显式 ESCAPE 子句保证方言明确性；
+  后续新增筛选条件应一律走 `SqlWriters.likePattern`，不再手拼模式。
+
 ### Keyset 分页读取入口租户隔离与登录日志/在线统计口径补齐（KeysetPager / LoginLogService / MonitorService）
 
 - **背景**：租户口径审计第三轮发现框架级缺口——`KeysetPager`（keyset 游标分页引擎）为

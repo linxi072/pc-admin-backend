@@ -404,7 +404,7 @@ public class JobService {
         Condition cond = SqlWriters.notDeleted(t);
         if (notBlank(query.jobName())) {
             cond = DSL.and(cond, t.field("job_name", String.class)
-                    .likeIgnoreCase("%" + query.jobName().trim() + "%"));
+                    .likeIgnoreCase("%" + SqlWriters.likePattern(query.jobName()) + "%", '\\'));
         }
         if (notBlank(query.jobGroup())) {
             cond = DSL.and(cond, t.field("job_group", String.class).eq(query.jobGroup().trim()));

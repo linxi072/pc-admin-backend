@@ -212,10 +212,11 @@ public class OnlineUserService implements OnlineSessionReleasePort {
         conds.add(DataScopeConditions.of(OS, null, "user_id"));
         if (username != null) {
             conds.add(OS.field("username", String.class)
-                    .like("%" + username + "%"));
+                    .like("%" + SqlWriters.likePattern(username) + "%", '\\'));
         }
         if (ip != null) {
-            conds.add(OS.field("login_ip", String.class).like("%" + ip + "%"));
+            conds.add(OS.field("login_ip", String.class)
+                    .like("%" + SqlWriters.likePattern(ip) + "%", '\\'));
         }
         if ("RESTRICTED".equalsIgnoreCase(status)) {
             if (restrictedUserIds.isEmpty()) {

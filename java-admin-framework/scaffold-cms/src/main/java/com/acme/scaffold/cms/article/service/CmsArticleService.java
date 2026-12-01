@@ -270,7 +270,7 @@ public class CmsArticleService {
         }
         String titlePattern = CmsArticleRules.likePattern(title);
         if (titlePattern != null) {
-            conds.add(ARTICLE.field("title", String.class).like(titlePattern));
+            conds.add(ARTICLE.field("title", String.class).like(titlePattern, '\\'));
         }
         if (status != null && !status.isBlank()) {
             conds.add(ARTICLE.field("status", String.class).eq(status.trim()));
@@ -340,7 +340,7 @@ public class CmsArticleService {
         conds.add(ARTICLE.field("deleted", Integer.class).eq(1));
         String titlePattern = CmsArticleRules.likePattern(title);
         if (titlePattern != null) {
-            conds.add(ARTICLE.field("title", String.class).like(titlePattern));
+            conds.add(ARTICLE.field("title", String.class).like(titlePattern, '\\'));
         }
         Condition cond = DSL.and(conds);
         PageQuery q = PageQuery.of(page, size, sortField, sortDirection);

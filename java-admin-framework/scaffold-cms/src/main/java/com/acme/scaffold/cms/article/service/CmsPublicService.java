@@ -50,7 +50,7 @@ public class CmsPublicService {
         }
         String pattern = CmsArticleRules.likePattern(keyword);
         if (pattern != null) {
-            conds.add(ARTICLE.field("title", String.class).like(pattern));
+            conds.add(ARTICLE.field("title", String.class).like(pattern, '\\'));
         }
         PageQuery q = PageQuery.of(p, s);
         var raw = SqlWriters.page(dsl, ARTICLE, CmsArticle.class, DSL.and(conds), q,

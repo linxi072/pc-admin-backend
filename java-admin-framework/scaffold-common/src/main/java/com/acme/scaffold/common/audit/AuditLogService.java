@@ -386,7 +386,8 @@ public class AuditLogService {
             conds.add(t.field("operator_id", Long.class).eq(query.operatorId()));
         }
         if (StringUtils.hasText(query.operatorName())) {
-            conds.add(t.field("operator_name", String.class).like("%" + query.operatorName() + "%"));
+            conds.add(t.field("operator_name", String.class)
+                    .like("%" + SqlWriters.likePattern(query.operatorName()) + "%", '\\'));
         }
         if (query.success() != null) {
             conds.add(t.field("success", Integer.class).eq(Boolean.TRUE.equals(query.success()) ? 1 : 0));

@@ -270,10 +270,10 @@ public class WorkflowMonitorService {
             conds.add(WF_INSTANCE_EXT.field("status", String.class).eq(status));
         }
         if (StringUtils.hasText(keyword)) {
-            String like = "%" + keyword + "%";
+            String like = "%" + SqlWriters.likePattern(keyword) + "%";
             conds.add(DSL.or(
-                    WF_INSTANCE_EXT.field("title", String.class).like(like),
-                    WF_INSTANCE_EXT.field("business_id", String.class).like(like)));
+                    WF_INSTANCE_EXT.field("title", String.class).like(like, '\\'),
+                    WF_INSTANCE_EXT.field("business_id", String.class).like(like, '\\')));
         }
         return DSL.and(conds);
     }

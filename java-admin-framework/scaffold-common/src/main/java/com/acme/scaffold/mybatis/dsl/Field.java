@@ -157,6 +157,11 @@ public class Field<T> extends SqlFragment implements OrderField<T> {
         return Condition.of("lower(" + sql + ") LIKE lower(?)", value);
     }
 
+    /** {@link #likeIgnoreCase(Object)} 带 ESCAPE 子句版本：模式中的通配符已按 escape 转义。 */
+    public Condition likeIgnoreCase(Object value, char escape) {
+        return Condition.of("lower(" + sql + ") LIKE lower(?) ESCAPE '" + escape + "'", value);
+    }
+
     public Condition likeIgnoreCase(Field<?> other) {
         return new Condition("lower(" + sql + ") LIKE lower(" + other.sql + ")", concat(this, other));
     }

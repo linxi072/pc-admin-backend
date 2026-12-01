@@ -3210,6 +3210,38 @@ keyset 调用方生效。
 
 ---
 
+### 3.6dz LIKE 模式全仓统一通配符转义回归（SqlWriters.likePattern）
+
+**目标**：R57/R58 确立「关键字 LIKE 转义 + ESCAPE」口径后，全仓仍有 12 个文件约 16 处
+以 `"%" + 输入 + "%"` 原样拼接——用户输入中的 `%` / `_` 充当通配符改变匹配语义。新增
+共享纯函数 `SqlWriters.likePattern`（trim + 转义）与 `Field.likeIgnoreCase` ESCAPE 重载，
+收敛全部调用点（看板/审计/工作流/监控/任务/通知模板/公告/用户/表单/开放平台/在线/文件
+/CMS），`CmsArticleRules.likePattern` 就地补转义。
+
+**验收标准**：新增 `SqlWritersLikePatternTest` 4 例全过（转义 + trim + null、ESCAPE
+渲染与绑定值、端到端组合口径）；`CmsArticleRulesTest` 转义期望同步；后端累计 1200 例、
+前端 165 例、门禁 --strict 全绿；主代码 grep 无残留未转义 `"%" + 输入 + "%"` 拼接。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 共享入口 | SqlWriters.likePattern 为全仓统一 LIKE 模式构造（trim + %/_ → \%/\_，null 原样返回） |
+| ESCAPE 渲染 | like(value, '\\') / likeIgnoreCase(value, '\\') 渲染 ESCAPE 子句，绑定值含转义模式 |
+| 全仓收敛 | 12 文件约 16 处调用点全部替换；CmsArticleRules.likePattern 就地补转义并同步测试期望 |
+| 行为语义 | 含字面 % / _ 的输入按字面匹配（此前充当通配符），属行为修正而非回归 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-common -am test -Dtest='SqlWritersLikePatternTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1200 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：转义字符为反斜杠（MySQL LIKE 默认转义符），显式 ESCAPE 子句保证方言明确；
+后续新增筛选条件一律走 SqlWriters.likePattern，不再手拼模式。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

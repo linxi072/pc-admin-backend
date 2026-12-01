@@ -315,12 +315,12 @@ public class MonitorService {
             conds.add(SqlTables.SYS_OPERATION_LOG.field("module_code", String.class).eq(module));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = "%" + SqlWriters.likePattern(keyword) + "%";
             conds.add(DSL.or(
-                    SqlTables.SYS_OPERATION_LOG.field("request_path", String.class).like(kw),
-                    SqlTables.SYS_OPERATION_LOG.field("operation_name", String.class).like(kw),
-                    SqlTables.SYS_OPERATION_LOG.field("operator_name", String.class).like(kw),
-                    SqlTables.SYS_OPERATION_LOG.field("trace_id", String.class).like(kw)));
+                    SqlTables.SYS_OPERATION_LOG.field("request_path", String.class).like(kw, '\\'),
+                    SqlTables.SYS_OPERATION_LOG.field("operation_name", String.class).like(kw, '\\'),
+                    SqlTables.SYS_OPERATION_LOG.field("operator_name", String.class).like(kw, '\\'),
+                    SqlTables.SYS_OPERATION_LOG.field("trace_id", String.class).like(kw, '\\')));
         }
 
         var pageQuery = PageQuery.of(page, size, sortField, sortDirection);

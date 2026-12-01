@@ -270,11 +270,11 @@ public class NotificationTemplateService {
                     .eq(enabled ? 1 : 0));
         }
         if (StringUtils.hasText(keyword)) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = "%" + SqlWriters.likePattern(keyword) + "%";
             conds.add(DSL.or(
-                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_code", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_name", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("content", String.class).like(kw)));
+                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_code", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_name", String.class).like(kw, '\\'),
+                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("content", String.class).like(kw, '\\')));
         }
         return DSL.and(conds);
     }

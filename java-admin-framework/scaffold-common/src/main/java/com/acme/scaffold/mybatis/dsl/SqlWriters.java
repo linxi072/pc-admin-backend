@@ -170,6 +170,17 @@ public final class SqlWriters {
                 : DSL.trueCondition();
     }
 
+    /**
+     * LIKE 模式构造：转义用户输入中的通配符（{@code %} / {@code _} → {@code \%} / {@code \_}），
+     * 配合 {@link Field#like(Object, char)} / {@link Field#likeIgnoreCase(Object, char)} 的
+     * {@code ESCAPE '\\'} 子句使用，避免用户输入改变匹配语义（全仓统一口径）。
+     *
+     * @param raw 用户输入（自动 trim）；null 原样返回（调用方以 null 判空决定是否拼条件）
+     */
+    public static String likePattern(String raw) {
+        return raw == null ? null : raw.trim().replace("%", "\\%").replace("_", "\\_");
+    }
+
     /** 按条件查询单条记录并映射为 POJO；无结果返回 null。 */
     public static <E> E fetchOne(DSLContext dsl, SqlTables.TableRef table, Class<E> type, Condition cond) {
         return scopedSelect(dsl, table, cond).fetchOne(new SnakeRecordMapper<>(type));

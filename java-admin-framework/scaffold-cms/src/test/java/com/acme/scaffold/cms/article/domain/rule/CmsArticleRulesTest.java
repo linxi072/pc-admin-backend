@@ -63,7 +63,9 @@ class CmsArticleRulesTest {
     @Test
     void shouldKeepInnerSpacesInLikePattern() {
         assertEquals("%foo bar%", CmsArticleRules.likePattern(" foo bar "));
-        assertEquals("%a%b%", CmsArticleRules.likePattern("a%b"));
+        // 通配符转义：% / _ 按字面匹配（配合 ESCAPE '\\'），不再充当通配符
+        assertEquals("%a\\%b%", CmsArticleRules.likePattern("a%b"));
+        assertEquals("%a\\_b%", CmsArticleRules.likePattern("a_b"));
     }
 
     @Test
