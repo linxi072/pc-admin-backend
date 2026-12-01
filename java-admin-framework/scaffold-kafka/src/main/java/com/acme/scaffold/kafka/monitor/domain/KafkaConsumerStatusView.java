@@ -14,6 +14,7 @@ package com.acme.scaffold.kafka.monitor.domain;
  * @param poisonPending          当前死信存储中待补偿的毒消息数
  * @param commitFailureCount     位移提交失败次数
  * @param versionTableSize       版本表当前条目数（按 key 维度）
+ * @param versionEvictedCount    版本表 LRU 累计逐出条数（持续高增速 = key 基数逼近容量上限）
  */
 public record KafkaConsumerStatusView(
         boolean enabled,
@@ -23,6 +24,7 @@ public record KafkaConsumerStatusView(
         long poisonCount,
         int poisonPending,
         long commitFailureCount,
-        int versionTableSize
+        int versionTableSize,
+        long versionEvictedCount
 ) {
 }

@@ -4,6 +4,27 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 版本表 LRU 逐出可观测（versionEvictedCount 透出监控面）
+
+- **背景**：R37 版本去重表 LRU 有界化后逐出是静默发生的——被逐出 key 回到「首次见到
+  一律处理」状态，旧版本可能被重复处理；运维无法感知去重能力是否因 key 基数逼近容量
+  上限（50_000）而退化，也就无法判断该不该扩容。逐出率是这个容量唯一的运行期证据。
+- **实现**：
+  - `OrderedKafkaConsumer` 新增 `versionEvictedCount`（LongAdder），在 LRU
+    `removeEldestEntry` 回调中累计，暴露 `versionTableEvictedCount()`；累计口径为
+    「每次插入溢出逐出一条」，逐出增速 = 请求速率超出容量的部分。
+  - `KafkaConsumerStatusView` 新增 `versionEvictedCount` 字段，`KafkaMonitorService`
+    透出（容器未启用降级态为 0）；前端 Kafka 监控页新增「版本表逐出（LRU 累计）」
+    指标卡与说明（持续高增速 → 评估扩容）。
+- **测试**：`OrderedKafkaConsumerVersionTableTest` 满仓用例补断言——洪灌 50_025 个 key
+  后累计逐出数恰为 25（每次插入溢出逐出一条，口径精确）。既有 31 例无回归。
+  后端测试 1080 例、前端 164 例数量不变。
+- **验证**：前端 164 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：逐出计数是进程内存态累计值（重启归零），与版本表同生命周期；判断扩容时
+  应看「逐出增速」而非绝对值——偶发逐出无害（冷 key 本就少有旧版本重投），持续高增速
+  才说明热点与冷 key 之间开始互相挤出。
+
 ### 内存限流器桶表内存有界化（InMemoryRateLimiter）
 
 - **背景**：内存有界性审计在安全域收尾——`InMemoryRateLimiter.buckets`（key → 固定窗口

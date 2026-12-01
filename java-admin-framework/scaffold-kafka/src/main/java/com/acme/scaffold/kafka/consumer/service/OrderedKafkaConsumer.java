@@ -72,16 +72,23 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     /**
      * key -> 已处理的最大业务版本（仅记录有版本号的消息；无版本 key 不占位）。
      * 有界（LRU，容量 {@link #MAX_VERSION_TABLE_ENTRIES}）：读操作刷新访问序，
-     * 插入溢出时逐出最久未访问条目；单方法级同步（synchronizedMap）足够——
-     * 消费主循环单线程写，REST 监控只读 size。
+     * 插入溢出时逐出最久未访问条目（累计逐出数计入 {@link #versionEvictedCount}）；
+     * 单方法级同步（synchronizedMap）足够——消费主循环单线程写，REST 监控只读 size。
      */
     private final Map<String, Long> processedVersions = Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
-                    return size() > MAX_VERSION_TABLE_ENTRIES;
+                    boolean evict = size() > MAX_VERSION_TABLE_ENTRIES;
+                    if (evict) {
+                        versionEvictedCount.increment();
+                    }
+                    return evict;
                 }
             });
+
+    /** 版本表 LRU 累计逐出条数（观测用：持续高增速说明 key 基数逼近容量上限，去重能力开始退化）。 */
+    private final LongAdder versionEvictedCount = new LongAdder();
 
     /**
      * 单条记录的最大投递次数。
@@ -382,6 +389,11 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     /** @return 版本表当前条目数（按 key 维度，有界，见 {@link #MAX_VERSION_TABLE_ENTRIES}） */
     public int processedVersionTableSize() {
         return processedVersions.size();
+    }
+
+    /** @return 版本表 LRU 累计逐出条数（持续高增速 = key 基数逼近容量上限，去重能力开始退化） */
+    public long versionTableEvictedCount() {
+        return versionEvictedCount.sum();
     }
 
     /** @return 位点失败计数表当前条目数（有界，见 {@link #MAX_TRACKED_SITES}） */

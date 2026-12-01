@@ -2692,6 +2692,33 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6di 版本表 LRU 逐出可观测回归（versionEvictedCount）
+
+**目标**：R37 §3.6dd 版本表 LRU 逐出此前静默发生，运维无法感知去重能力退化——补上
+累计逐出计数并透出监控面（status 视图 + 前端指标卡）。
+
+**验收标准**：1 个测试类 4 例全过（满仓用例补逐出计数断言）；后端累计 1080 例、
+前端 164 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 逐出计数 | LRU removeEldestEntry 每次逐出累计 +1：洪灌 50_025 key 后 versionTableEvictedCount 恰为 25（口径精确） |
+| 监控透出 | KafkaConsumerStatusView 新增 versionEvictedCount 字段；容器未启用降级态为 0；前端指标卡展示 |
+| 语义不变 | 逐出回落「首次见到一律处理」、留存 key 去重、热点留存三个既有用例不受影响 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-kafka -am test -Dtest='OrderedKafkaConsumerVersionTableTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 4, Failures: 0, Errors: 0
+mvn -o test          # 预期 1080 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：逐出计数为进程内存态累计（重启归零）；判断扩容看「逐出增速」而非绝对值——
+偶发逐出无害，持续高增速才说明热点与冷 key 开始互相挤出。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

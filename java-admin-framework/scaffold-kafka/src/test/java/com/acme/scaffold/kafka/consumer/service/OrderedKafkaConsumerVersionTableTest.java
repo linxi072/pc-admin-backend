@@ -46,6 +46,8 @@ class OrderedKafkaConsumerVersionTableTest {
                 "版本表必须 LRU 封顶（超出部分逐出最久未访问 key）");
         assertEquals(OrderedKafkaConsumer.MAX_VERSION_TABLE_ENTRIES + 25, consumer.handledCount(),
                 "逐出不影响正常处理计数（首次见到一律处理）");
+        assertEquals(25, consumer.versionTableEvictedCount(),
+                "逐出静默不可接受：累计逐出数必须可观测（每次插入溢出逐出一条）");
     }
 
     @Test

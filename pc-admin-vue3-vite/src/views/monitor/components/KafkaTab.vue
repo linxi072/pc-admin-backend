@@ -49,6 +49,12 @@
             <div class="stat-label">{{ '待补偿（死信存量）' }}</div>
           </div>
         </el-col>
+        <el-col :span="4">
+          <div class="stat-card">
+            <div class="stat-num">{{ status.versionEvictedCount ?? 0 }}</div>
+            <div class="stat-label">{{ '版本表逐出（LRU 累计）' }}</div>
+          </div>
+        </el-col>
       </el-row>
 
       <el-card class="page-card" shadow="never">
@@ -121,6 +127,7 @@
           未启用有序消费容器（acme.kafka.ordered-consumer.enabled=false）时运行态计数为 0——这是降级态而非故障；
           落库死信（sys_kafka_poison）不随重启清零，容器未启用/停止期间仍可查看与补偿（待补偿数照实上报）。
           「重试」清除失败计数与版本表占位，允许上游重投后重新处理；「丢弃」视为已人工确认无需补偿（需 system:kafka:manage）。
+          「版本表逐出」为 LRU 累计逐出条数：持续高增速说明 key 基数逼近容量上限（50_000），被逐出 key 的旧版本可能被重复处理（依赖业务幂等），建议评估扩容。
           批量操作仅对勾选行生效（去重后单次上限 200 条，跨页勾选不保留）。
         </div>
       </el-card>

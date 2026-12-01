@@ -42,7 +42,7 @@ public class KafkaMonitorService {
     public KafkaConsumerStatusView status() {
         OrderedKafkaConsumer consumer = consumerProvider.getIfAvailable();
         if (consumer == null) {
-            return new KafkaConsumerStatusView(false, false, 0L, 0L, 0L, pendingFromStore(), 0L, 0);
+            return new KafkaConsumerStatusView(false, false, 0L, 0L, 0L, pendingFromStore(), 0L, 0, 0L);
         }
         return new KafkaConsumerStatusView(
                 true,
@@ -52,7 +52,8 @@ public class KafkaMonitorService {
                 consumer.poisonCount(),
                 consumer.poisonStoreSize(),
                 consumer.commitFailureCount(),
-                consumer.processedVersionTableSize());
+                consumer.processedVersionTableSize(),
+                consumer.versionTableEvictedCount());
     }
 
     /**
