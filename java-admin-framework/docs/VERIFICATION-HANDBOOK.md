@@ -2961,6 +2961,37 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dr 定时任务调度重启恢复回归（JobScheduleRecovery）
+
+**目标**：workflow/job 模块审计发现调度器用 RAMJobStore，重启后触发器全部丢失；启动时
+只注册 4 个内置周期任务，`sys_job` 中用户自建任务（RUNNING/WAITING）静默停摆——状态
+不变、无异常迹象、永远不再触发。新增启动时恢复注册，与 `JobService.start` /
+`JobDagService.triggerReady` 同口径。
+
+**验收标准**：新增 `JobScheduleRecoveryTest` 9 例全过；后端累计 1163 例、前端 165 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| CRON / SIMPLE 恢复 | 重新注册并回写 scheduler_ref + next_fire_time；注册入口幂等（先删旧引用） |
+| ONE_TIME 未到期 | 按 one_time_at 原时间重新注册一次性触发 |
+| ONE_TIME 过期 | last_status≠FAILED → 启动后立即补跑（at-least-once）；FAILED → 跳过不自动重试（与 R49 终态语义一致） |
+| WAITING 补偿 | 依赖未满足维持 WAITING；停机期间依赖就绪（上游成功事件丢失）→ 恢复注册并翻回 RUNNING |
+| 隔离与降级 | 处理器缺失/间隔不完整/类型非法跳过 WARN；单任务异常隔离不阻断整体；调度器不可用整体跳过 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-job -am test -Dtest=JobScheduleRecoveryTest -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 9, Failures: 0, Errors: 0
+mvn -o test          # 预期 1163 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：错过停机窗口的执行次数不可恢复（周期任务按 cron/间隔自然补位，一次性任务至多
+补跑一次）；多实例部署时各实例各自注册（RAMJobStore 单机架构既有边界）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

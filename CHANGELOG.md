@@ -4,6 +4,35 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 定时任务调度重启恢复：用户任务不再静默停摆（JobScheduleRecovery）
+
+- **背景**：workflow/job 模块审计发现调度器用 RAMJobStore（无 QRTZ_* 表），重启后触发器
+  全部丢失；启动时只重新注册 4 个内置周期任务，`sys_job` 中用户自建任务（CRON/SIMPLE/
+  ONE_TIME，状态 RUNNING/WAITING）静默停摆——状态不变、UI 无异常迹象、永远不再触发，
+  只能靠人工发现。
+- **实现**：
+  - 新增 `JobScheduleRecovery`（ApplicationRunner，随调度器启动执行）：扫描
+    `sys_job` 中 RUNNING / WAITING 任务逐个恢复注册，与 `JobService.start` /
+    `JobDagService.triggerReady` 同口径复用 `JobSchedulerPort` 与 `JobNextFire`；
+  - CRON/SIMPLE 重新注册并回写 `scheduler_ref` + `next_fire_time`；ONE_TIME 未到期按
+    `one_time_at` 重新注册；ONE_TIME 已过期按 `last_status` 区分——非 FAILED 视为停机
+    窗口内错过的触发，启动后立即补跑一次（at-least-once），FAILED 则跳过（失败任务不
+    自动重试，与 R49 终态语义一致，需人工重新触发）；
+  - WAITING：依赖未满足维持 WAITING（事件驱动、无自身触发器）；依赖已满足（停机期间
+    上游成功、事件丢失）则按触发类型恢复注册并翻回 RUNNING；
+  - 处理器缺失、间隔配置不完整、触发类型非法的任务跳过并 WARN（注册只会周期性失败刷
+    日志，跳过后状态可见由人工处理）；单任务恢复异常被捕获隔离，不阻断整体恢复；
+    调度器不可用（`app.quartz.enabled=false`）时整体跳过。
+  - 无前端改动、无 API 变更。
+- **测试**：新增 `JobScheduleRecoveryTest` 9 例（CRON 恢复含 next_fire_time、过期一次性
+  补跑、失败过期一次性不自动重试、WAITING 未就绪维持、WAITING 依赖停机期间就绪翻回
+  RUNNING、处理器缺失/间隔不完整跳过、调度器不可用整体跳过、缺执行时间跳过、未到期
+  一次性保留原触发时间）。后端 1154 → 1163 例，前端 165 例不变。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：恢复注册在启动时执行，任务错过停机窗口的执行次数不可恢复（周期任务按
+  cron/间隔自然补位，一次性任务至多补跑一次）；多实例部署时各实例各自注册（RAMJobStore
+  单机架构的既有边界）；停机期间 WAITING 任务上游成功的下游依赖事件经恢复逻辑补偿。
+
 ### 工作流实例终态判定修复：驳回重审通过不再误标 REJECTED（WorkflowService）
 
 - **背景**：workflow 模块审计发现实例终态误判——`refreshInstanceStatus` 以「存在 REJECT
