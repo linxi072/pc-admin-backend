@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 审计日志导出脱敏策略按当前发起人解析（AuditLogExportTask）
+
+- **背景**：R69 注意事项中明确的独立事项——`AuditLogExportTask` 以硬编码
+  `EXPORT_TENANT=0L` + 空 `roles` 解析 `audit.ip` 脱敏策略：策略中心按租户隔离，
+  租户级 `audit.ip` 策略被忽略、`ROLE_EXEMPT` 角色豁免永不生效，与该类自述的
+  「管理员在脱敏策略中心集中管控 IP 脱敏算法与角色豁免」设计意图矛盾。而导出中心
+  `downloadAsync` 早已向导出线程传播 SecurityContext（R53-54 先例），同步导出本就在
+  请求线程上——主体信息一直可用，只是解析入口未接线。
+- **实现**：
+  - 改用既有但全仓无调用方的 `MaskStrategyResolver.resolveForCurrentUser(facade, ...)`
+    入口：按当前导出发起人主体解析租户与豁免角色——租户级策略生效（平台默认策略仍被
+    继承，租户侧可覆盖）、策略中心配置的角色豁免生效。
+  - 无主体的系统级场景（如测试直调、未来定时归档）回落平台租户(0)且无豁免角色，
+    与旧 `EXPORT_TENANT=0L + Set.of()` 行为完全兼容；删除 `EXPORT_TENANT` 常量。
+  - 数据面不变：仍以 `sensitiveVisible=false` 查询（摘要与 IP 视图级脱敏），
+    放行语义仅指策略中心显式配置的豁免，与「即便持有 system:audit:sensitive 也不放行
+    原文」的查询面收敛互不冲突。
+- **测试**：新增 `AuditLogExportTaskTenantMaskTest` 5 例：租户策略 + 豁免角色生效
+  （旧实现下必失败的有效回归）、非豁免角色仍脱敏、租户无策略继承平台默认、无主体
+  回落平台租户且无豁免（兼容性）、无策略回落默认 IP 掩码。后端 1239 → 1244 例全过，
+  前端 165 例不变。
+- **验证**：Lint（0 errors）、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：豁免放行的是视图级已掩码值（`AuditLogView` 的 IP 一律先经 `maskIp`），
+  不改变「导出文件不出现原始 IP」的兜底边界；租户管理员导出的数据行本身仍按
+  TenantContext 作用域过滤，跨租户行不可见。
+
 ### 审计日志租户归属捕获侧定格（AuditAspect / AuditRecord / AuditLogService）
 
 - **背景**：裸查询审计收官后复核写路径归属发现——`AuditRecord` 不携带租户字段，

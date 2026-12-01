@@ -3593,6 +3593,43 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ek 审计日志导出脱敏策略按当前发起人解析回归（AuditLogExportTask）
+
+**背景**：`AuditLogExportTask` 以硬编码 `EXPORT_TENANT=0L` + 空 `roles` 解析
+`audit.ip` 脱敏策略——策略中心按租户隔离，租户级策略被忽略、`ROLE_EXEMPT` 豁免
+永不生效，与「脱敏策略中心集中管控脱敏算法与角色豁免」的设计意图矛盾；而导出中心
+`downloadAsync` 早已向导出线程传播 SecurityContext（R53-54 先例），主体信息一直可用。
+
+**修复**：改用既有入口 `MaskStrategyResolver.resolveForCurrentUser(facade, ...)`——
+按当前导出发起人主体解析租户与豁免角色：租户级 `audit.ip` 策略生效（平台默认策略仍
+被继承）、策略中心角色豁免生效；无主体系统级场景回落平台租户(0)且无豁免角色，与旧行
+为兼容。删除 `EXPORT_TENANT` 常量；数据面不变（仍 `sensitiveVisible=false` 查询）。
+
+**验收标准**：`AuditLogExportTaskTenantMaskTest` 5 例全过（租户策略 + 豁免角色生效、
+非豁免角色仍脱敏、租户无策略继承平台默认、无主体回落平台租户且无豁免、无策略回落
+默认 IP 掩码）；后端累计 1244 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 租户级策略生效 | 发起人租户注册的 audit.ip 策略参与命中（平台默认仍可继承） |
+| 角色豁免接线 | 策略中心 ROLE_EXEMPT 豁免按发起人角色判定，命中则放行 |
+| 系统级兼容 | 无主体回落平台租户(0) + 无豁免角色，与旧 EXPORT_TENANT 行为一致 |
+| 数据面不变 | 查询仍 sensitiveVisible=false，导出文件不出现原始 IP 的兜底边界不变 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='AuditLogExportTaskTenantMaskTest,ExportContextPropagationTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 8, Failures: 0, Errors: 0（TenantMaskTest 5 + ContextPropagationTest 3）
+mvn -o test          # 预期 1244 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：豁免放行的是视图级已掩码值（`AuditLogView` 的 IP 一律先经 `maskIp`）；
+导出数据行仍按 TenantContext 作用域过滤，租户管理员看不到跨租户行。若未来需要
+「导出文件出现豁免明文」，须另行调整视图层数据源，属独立事项。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

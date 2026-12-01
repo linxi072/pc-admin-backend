@@ -4,6 +4,7 @@ import com.acme.scaffold.common.api.domain.PageResult;
 import com.acme.scaffold.common.audit.AuditLogService;
 import com.acme.scaffold.common.audit.AuditLogView;
 import com.acme.scaffold.common.audit.domain.AuditLogQuery;
+import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.export.ExportTask;
 import com.acme.scaffold.common.sensitive.SensitiveType;
 import com.acme.scaffold.system.maskstrategy.service.MaskStrategyResolver;
@@ -11,7 +12,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import java.util.Map;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,9 +23,12 @@ import org.springframework.stereotype.Component;
  * 与 {@link LoginLogExportTask} 对称。筛选参数（module/type/operatorName/traceId/keyword/时间区间）由导出中心透传。</p>
  *
  * <p><b>脱敏</b>：导出文件会离开系统边界，故一律以 {@code sensitiveVisible=false} 查询（摘要按既有规则脱敏），
- * 且 IP 经 {@link MaskStrategyResolver} 兜底掩码（即便调用者持有 {@code system:audit:sensitive} 也不放行原文）。
- * 未命中任何策略时回落默认掩码（SensitiveType.IP），与 M20 既有口径一致；管理员可在「脱敏策略中心」
- * 注册 field_key={@code audit.ip} 的策略，集中管控 IP 的脱敏算法与角色豁免。</p>
+ * 且 IP 经 {@link MaskStrategyResolver} 兜底掩码。策略按<b>当前导出发起人</b>解析
+ * （{@link MaskStrategyResolver#resolveForCurrentUser}）：租户级 {@code audit.ip} 策略生效、
+ * 策略中心配置的角色豁免生效——导出线程已由导出中心传播 SecurityContext（R53-54 先例），
+ * 同步导出则在请求线程上本就携带主体；无主体的系统级场景回落平台租户(0)且无豁免角色，
+ * 与旧行为兼容。未命中任何策略时回落默认掩码（SensitiveType.IP），与 M20 既有口径一致；
+ * 管理员可在「脱敏策略中心」注册 field_key={@code audit.ip} 的策略，集中管控 IP 的脱敏算法与角色豁免。</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -34,11 +37,9 @@ public class AuditLogExportTask implements ExportTask {
     /** 单次导出取数上限（与查询侧默认口径一致）。 */
     private static final int MAX_ROWS = 10_000;
 
-    /** 导出为系统级行为、跨租户归档，按平台租户(0)解析脱敏策略；导出文件对所有人统一脱敏（无豁免角色）。 */
-    private static final long EXPORT_TENANT = 0L;
-
     private final AuditLogService auditLogService;
     private final MaskStrategyResolver maskStrategyResolver;
+    private final SecurityContextFacade securityContextFacade;
 
     @Override
     public String code() {
@@ -75,8 +76,8 @@ public class AuditLogExportTask implements ExportTask {
                 str(v.operationType()),
                 str(v.operationName()),
                 str(v.operatorName()),
-                maskStrategyResolver.resolve(EXPORT_TENANT, "audit.ip", v.ipAddress(),
-                        SensitiveType.IP, Set.of()),
+                maskStrategyResolver.resolveForCurrentUser(securityContextFacade, "audit.ip", v.ipAddress(),
+                        SensitiveType.IP),
                 str(v.requestMethod()),
                 str(v.requestPath()),
                 str(v.resultCode()),
