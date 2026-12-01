@@ -4,6 +4,33 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### OAuth2 授权码消费留痕内存有界化
+
+- **背景**：内存有界性审计在安全域补漏——`OAuth2AuthorizationCodeService` 两个无界结构：
+  `usedJtis`（每消费一个授权码永久留痕一个 UUID，随时间无界增长）与 `consumeLocks`
+  （每个见过的 jti 一个锁对象且永不移除，连非法/过期请求也会占位）。长运行实例随
+  OAuth2 登录量线性泄漏；相邻的防重放 Nonce、验证码、令牌版本缓存均已按「惰性清理
+  过期项」有界化，本类是安全域最后一个漏网结构。
+- **实现**：
+  - 一次性留痕 `usedJtis` 由 `Set<String>` 改为 `ConcurrentHashMap<String, Long>`
+    （jti → 授权码过期时间毫秒）：超过 `MAX_TRACKED_JTIS=10_000` 时惰性清理<b>已过期</b>
+    条目——过期码在解码阶段即被拒绝（不可能再次兑换），淘汰不影响一次性语义，绝不
+    挤出有效留痕（与 ReplayNonceService 同口径）；条目至多存活 60s TTL，稳态占用为
+    消费速率 × TTL。
+  - 兑换串行化由 per-jti 锁 Map 改为固定 64 条带锁（同一 jti 哈希恒定映射同一锁对象），
+    临界区「检查 → 校验 → 标记」语义不变，锁集合内存恒定；授权码兑换为低频端点，
+    条带争用可忽略。
+  - 新增包级 `purgeExpiredJtis(now)` / `trackedJtiCount()` 供监控与测试直调。
+- **测试**：新增 `OAuth2AuthorizationCodeServiceBoundedTest` 4 例（有效期留痕不被清理、
+  过期留痕可清理归零、超上限触发惰性清理但有效留痕不被挤出且一次性语义不受容量压力
+  影响、条带锁下单条重放与 8 线程并发双花防护不变）。既有
+  `OAuth2AuthorizationCodeServiceTest` 3 例（顺序重放、4 线程并发、非法请求不消耗）
+  无回归。后端测试 1072 → 1076 例。
+- **验证**：前端 164 例、Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、
+  `git diff --check` 干净。
+- **注意**：留痕仍为进程内存态（重启即失效），符合授权码「极短生命周期」语义；生产
+  多实例如需跨实例防双花，可替换为共享缓存（代码注释已注明，非本轮范围）。
+
 ### 死信监控补偿面与消费容器解耦（容器关闭时存储直连）
 
 - **背景**：R36 死信落库后遗留一个缺口——REST 查看/补偿仍绑死在消费容器 Bean 上：

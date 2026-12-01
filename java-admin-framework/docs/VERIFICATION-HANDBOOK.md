@@ -2635,6 +2635,34 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6dg OAuth2 授权码消费留痕内存有界性回归（OAuth2AuthorizationCodeService）
+
+**目标**：授权码一次性留痕（usedJtis）与兑换串行化（consumeLocks）两个无界结构的
+有界化回归——安全域内存有界性审计补漏（防重放/验证码/令牌版本缓存此前已治理）。
+
+**验收标准**：1 个测试类 4 例全过；既有 3 例无回归；后端累计 1076 例、前端 164 例、
+门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 留痕记账 | 消费留痕按 jti → 授权码过期时间记账（原 Set 无限期驻留）；trackedJtiCount 可观测 |
+| 惰性清理 | 有效期内留痕绝不淘汰（purgeExpiredJtis(now) 移除 0 条）；过期留痕可清理归零——过期码解码即被拒绝，淘汰不影响一次性语义 |
+| 容量兜底 | 超过 MAX_TRACKED_JTIS（测试注入 2）触发惰性清理但有效留痕一个不挤出；一次性语义不受容量压力影响 |
+| 条带锁 | per-jti 锁 Map 改固定 64 条带：单条重放仍被挡下、8 线程并发兑换仅 1 次成功（既有 4 线程用例无回归） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-security -am test -Dtest='OAuth2AuthorizationCodeServiceBoundedTest,OAuth2AuthorizationCodeServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 7, Failures: 0, Errors: 0
+mvn -o test          # 预期 1076 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：留痕仍为进程内存态（重启即失效，符合授权码极短生命周期语义）；多实例跨实例
+防双花需替换共享缓存（非本轮范围）。条目至多存活 60s TTL，稳态占用为消费速率 × TTL。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

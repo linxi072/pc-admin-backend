@@ -8,7 +8,6 @@ import java.security.interfaces.RSAPrivateKey;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.Date;
-
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -23,12 +22,16 @@ import org.springframework.stereotype.Component;
  *
  * <p>授权码为 RS256 签名的 JWT（承载 client_id / redirect_uri / scope / 资源拥有者身份、租户与权限），
  * 由 {@link RsaKeyProvider} 私钥签发、公钥解码（复用同一密钥对，与访问令牌同源）。
- * 兑换时校验签名/过期后，以内存 {@code usedJtis} 保证一次性使用（防重放），并比对
- * client_id 与 redirect_uri 与授权时一致；同一 jti 的「检查 → 校验 → 标记」按独占锁串行化，
+ * 兑换时校验签名/过期后，以内存 {@code usedJtis} 留痕保证一次性使用（防重放），并比对
+ * client_id 与 redirect_uri 与授权时一致；同一 jti 的「检查 → 校验 → 标记」按条带锁串行化，
  * 避免并发兑换双花。</p>
  *
- * <p>内存态一次性集合：重启即失效，符合授权码「极短生命周期」语义；生产多实例可替换为共享缓存，
- * 当前离线优先、零新依赖。</p>
+ * <p>内存态与有界性（与 ReplayNonceService/CaptchaService 同口径）：留痕按
+ * {@code jti -> 授权码过期时间} 记账，超过 {@link #MAX_TRACKED_JTIS} 时惰性清理<b>已过期</b>条目——
+ * 过期码在解码阶段即被拒绝（不可能再次兑换），淘汰不影响一次性语义，绝不挤出有效留痕；
+ * 条目至多存活 {@link #CODE_TTL}，稳态占用为消费速率 × TTL。兑换串行化用固定条带锁
+ * （同一 jti 哈希恒定映射同一锁对象），避免 per-jti 锁对象随历史请求无界增长。
+ * 重启即失效，符合授权码「极短生命周期」语义；生产多实例可替换为共享缓存，当前离线优先、零新依赖。</p>
  */
 @Component
 public class OAuth2AuthorizationCodeService {
@@ -36,15 +39,40 @@ public class OAuth2AuthorizationCodeService {
     /** 授权码有效期。RFC 建议尽量短，默认 60 秒。 */
     private static final Duration CODE_TTL = Duration.ofSeconds(60);
 
+    /**
+     * 已消费授权码留痕上限：超出时惰性清理已过期条目。条目至多存活 {@link #CODE_TTL}，
+     * 稳态占用为消费速率 × TTL + 本阈值兜底；只淘汰过期条目，绝不挤出有效留痕。
+     */
+    public static final int MAX_TRACKED_JTIS = 10_000;
+
+    /** 兑换串行化条带锁数量：授权码兑换为低频端点，64 条带的争用可忽略。 */
+    private static final int LOCK_STRIPES = 64;
+
     private final RsaKeyProvider keys;
     private final NimbusJwtDecoder rs256Decoder;
-    private final Set<String> usedJtis = ConcurrentHashMap.newKeySet();
-    /** 每个 jti 独占锁：把「检查未使用 → 全部校验 → 标记已使用」串成原子临界区。 */
-    private final ConcurrentHashMap<String, Object> consumeLocks = new ConcurrentHashMap<>();
+
+    /** jti -> 授权码过期时间（epoch millis）：一次性使用留痕，过期即可安全淘汰。 */
+    private final ConcurrentHashMap<String, Long> usedJtis = new ConcurrentHashMap<>();
+
+    /** 固定条带锁：同一 jti 哈希恒定映射同一锁对象，临界区语义与 per-jti 锁一致且内存恒定。 */
+    private final Object[] lockStripes;
+
+    private final int maxTrackedJtis;
 
     public OAuth2AuthorizationCodeService(RsaKeyProvider keys) {
+        this(keys, MAX_TRACKED_JTIS);
+    }
+
+    /** 测试装配：留痕上限可注入，便于验证惰性清理触发路径。 */
+    OAuth2AuthorizationCodeService(RsaKeyProvider keys, int maxTrackedJtis) {
         this.keys = keys;
         this.rs256Decoder = NimbusJwtDecoder.withPublicKey(keys.getPublicKey()).build();
+        this.maxTrackedJtis = Math.max(maxTrackedJtis, 1);
+        Object[] stripes = new Object[LOCK_STRIPES];
+        for (int i = 0; i < LOCK_STRIPES; i++) {
+            stripes[i] = new Object();
+        }
+        this.lockStripes = stripes;
     }
 
     public record CodeContext(Long userId, String username, int tokenVersion,
@@ -104,11 +132,16 @@ public class OAuth2AuthorizationCodeService {
         if (jti == null) {
             throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码已被使用");
         }
-        // contains → 校验 → add 非原子会让并发兑换双花；按 jti 串行化整个临界区。
-        // 锁随 usedJtis 同生命周期（进程重启即失效），不提前移除以免等待线程与新线程拿到不同锁。
-        Object lock = consumeLocks.computeIfAbsent(jti, key -> new Object());
+        // 留痕惰性清理：仅在超过上限时触发，且只淘汰已过期条目（过期码在解码阶段即被拒绝，
+        // 不可能再次兑换），绝不挤出有效留痕——与 ReplayNonceService 同口径。
+        if (usedJtis.size() > maxTrackedJtis) {
+            purgeExpiredJtis(System.currentTimeMillis());
+        }
+        // contains → 校验 → add 非原子会让并发兑换双花；同一 jti 恒定映射同一锁对象（固定条带），
+        // 把整个临界区串行化且锁集合内存恒定。
+        Object lock = lockStripes[(jti.hashCode() & 0x7fffffff) % LOCK_STRIPES];
         synchronized (lock) {
-            if (usedJtis.contains(jti)) {
+            if (usedJtis.containsKey(jti)) {
                 throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码已被使用");
             }
             String jwtClientId = jwt.getClaimAsString("client_id");
@@ -145,7 +178,10 @@ public class OAuth2AuthorizationCodeService {
             }
 
             // 全部校验通过后才标记已消费，保证非法请求不消耗授权码（仍可重试至过期）
-            usedJtis.add(jti);
+            long expMillis = jwt.getExpiresAt() == null
+                    ? System.currentTimeMillis() + CODE_TTL.toMillis()
+                    : jwt.getExpiresAt().toEpochMilli();
+            usedJtis.put(jti, expMillis);
 
             Long userId = Long.valueOf(jwt.getSubject());
             int tokenVersion = jwt.getClaim("tokenVersion") instanceof Number n ? n.intValue() : 1;
@@ -173,5 +209,23 @@ public class OAuth2AuthorizationCodeService {
             }
         }
         return set;
+    }
+
+    /**
+     * 惰性清理已过期留痕条目（超过 {@code maxTrackedJtis} 时由消费路径触发，也可监控/测试直调）。
+     * 过期码在解码阶段即被拒绝，其留痕可安全移除；有效留痕绝不淘汰。
+     *
+     * @param nowMillis 当前时间（毫秒）
+     * @return 实际清理条数
+     */
+    int purgeExpiredJtis(long nowMillis) {
+        int before = usedJtis.size();
+        usedJtis.values().removeIf(exp -> exp <= nowMillis);
+        return before - usedJtis.size();
+    }
+
+    /** @return 当前一次性留痕条目数（监控/测试用）。 */
+    int trackedJtiCount() {
+        return usedJtis.size();
     }
 }
