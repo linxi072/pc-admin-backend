@@ -64,11 +64,28 @@
             <div class="action-buttons">
               <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
               <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
+              <el-button
+                type="success"
+                :disabled="selection.length === 0"
+                @click="onBatchRetry"
+              >{{ `批量重试${selection.length ? `（${selection.length}）` : ''}` }}</el-button>
+              <el-button
+                type="danger"
+                :disabled="selection.length === 0"
+                @click="onBatchDiscard"
+              >{{ `批量丢弃${selection.length ? `（${selection.length}）` : ''}` }}</el-button>
             </div>
           </div>
         </div>
 
-        <el-table :data="poison.records" v-loading="loading" border stripe>
+        <el-table
+          :data="poison.records"
+          v-loading="loading"
+          border
+          stripe
+          @selection-change="onSelectionChange"
+        >
+          <el-table-column type="selection" width="42" fixed="left" />
           <el-table-column prop="topic" label="Topic" min-width="160" show-overflow-tooltip />
           <el-table-column prop="partition" :label="'分区'" width="70" />
           <el-table-column prop="offset" :label="'位次'" width="90" />
@@ -103,6 +120,7 @@
         <div class="hint">
           未启用有序消费容器（acme.kafka.ordered-consumer.enabled=false）时全部计数为 0、死信为空——这是降级态而非故障。
           「重试」清除失败计数与版本表占位，允许上游重投后重新处理；「丢弃」视为已人工确认无需补偿（需 system:kafka:manage）。
+          批量操作仅对勾选行生效（去重后单次上限 200 条，跨页勾选不保留）。
         </div>
       </el-card>
     </template>
@@ -114,7 +132,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshLeft } from '@element-plus/icons-vue'
-import { getConsumerStatus, pagePoison, retryPoison, discardPoison } from '@/api/kafkaMonitor'
+import { getConsumerStatus, pagePoison, retryPoison, discardPoison, batchRetryPoison, batchDiscardPoison } from '@/api/kafkaMonitor'
 import { fmtEpoch, isForbidden } from './format'
 
 const status = ref({})
@@ -124,6 +142,11 @@ const denied = ref(false)
 const keyFilter = ref('')
 const page = ref(1)
 const size = ref(10)
+const selection = ref([])
+
+function onSelectionChange(rows) {
+  selection.value = rows || []
+}
 
 async function load() {
   loading.value = true
@@ -198,6 +221,46 @@ async function onDiscard(row) {
   try {
     await discardPoison(row.id)
     ElMessage.success('已丢弃')
+    load()
+  } catch (e) {
+    // 拦截器已提示
+  }
+}
+
+async function onBatchRetry() {
+  const ids = selection.value.map((row) => row.id)
+  try {
+    await ElMessageBox.confirm(
+      `确认批量重试勾选的 ${ids.length} 条毒消息？将逐条清除失败计数与版本表占位。`,
+      '批量重试确认',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const result = await batchRetryPoison(ids)
+    ElMessage.success(`批量重试完成：成功 ${result?.succeeded ?? 0} / 请求 ${result?.requested ?? ids.length} 条`)
+    load()
+  } catch (e) {
+    // 拦截器已提示（含超过单次上限的 400 文案）
+  }
+}
+
+async function onBatchDiscard() {
+  const ids = selection.value.map((row) => row.id)
+  try {
+    await ElMessageBox.confirm(
+      `确认批量丢弃勾选的 ${ids.length} 条毒消息？丢弃后这些消息不再参与补偿。`,
+      '批量丢弃确认',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const result = await batchDiscardPoison(ids)
+    ElMessage.success(`批量丢弃完成：成功 ${result?.succeeded ?? 0} / 请求 ${result?.requested ?? ids.length} 条`)
     load()
   } catch (e) {
     // 拦截器已提示

@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### Kafka 死信批量补偿与批量丢弃
+
+- **背景**：R36 死信落库后补全面仍为单条操作——死信存储封顶 500 条，存量库升级或业务
+  修复后的批量清场场景下，运维需逐条点按「重试/丢弃」，操作成本与误操作风险都不成比例。
+- **实现**：
+  - 后端新增显式勾选批量端点 `POST /api/kafka/consumer/poison/batch-retry` 与
+    `/batch-discard`（权限 `system:kafka:manage`）：`KafkaMonitorService` 逐条复用既有
+    单条补偿语义（重试清位点计数与版本表占位、丢弃仅移除留痕），消费容器实现零改动。
+  - 批量口径：ID 列表去重保序（同一 ID 重复勾选只补偿一次）；不存在的 ID 静默跳过
+    （批量幂等，不做「部分失败即整批回滚」）；单次上限 `MAX_BATCH_IDS=200`（约束请求体
+    规模与补偿循环工作量，更大批量由前端分次提交）；空/空白 ID 400 拒绝且不触碰消费者；
+    未启用消费容器时 requested 照实、succeeded=0（与单条降级口径一致）。
+  - 返回 `KafkaPoisonBatchResultView(requested, succeeded)` 供前端反馈「成功 X / 请求 Y」。
+  - 前端 `KafkaTab.vue`：死信表格新增勾选列与「批量重试/批量丢弃」按钮（勾选为空禁用），
+    二次确认后批量提交，结果按成功/请求数反馈；`kafkaMonitor.js` 补契约函数。
+  - 特意不做「一键全部补偿/丢弃」：批量丢弃误操作面大，必须由用户显式勾选明确意图。
+- **测试**：后端新增 `KafkaMonitorServiceBatchTest` 6 例（去重计数、逐条丢弃、空白 ID
+  400 且不触碰消费者、空/null 列表 400、超上限 400 含提示、容器未启用降级口径）；
+  前端新增 `kafkaMonitor.test.js` 3 例（GET 契约、单条补偿路径编码、批量 body 契约）。
+  后端测试 1060 → 1066 例、前端 161 → 164 例。
+- **验证**：Lint（0 errors）、Vite 生产构建、门禁 `--strict` 全绿、`git diff --check` 干净。
+- **注意**：批量重试仅清除本地失败计数与版本表占位，实际重新处理仍依赖上游（Kafka）
+  重投——批量重试后死信条目即时移除，若上游不再重发则该消息不再留痕（与单条重试语义
+  一致）；跨页勾选不保留（切页/查询后勾选清空）。
+
 ### 有序消费版本去重表补齐 LRU 有界性
 
 - **背景**：内存有界性审计复查发现 R35 漏项——`OrderedKafkaConsumer` 的版本去重表

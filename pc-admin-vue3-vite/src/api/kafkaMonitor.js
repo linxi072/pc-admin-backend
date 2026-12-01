@@ -20,3 +20,11 @@ export const retryPoison = (id) =>
 // POST /api/kafka/consumer/poison/{id}/discard -> Boolean（从死信存储移除，视为已人工确认）
 export const discardPoison = (id) =>
   request({ method: 'POST', url: `/api/kafka/consumer/poison/${encodeURIComponent(id)}/discard` })
+
+// POST /api/kafka/consumer/poison/batch-retry -> { requested, succeeded }（显式 ID 列表，去重后单次上限 200）
+export const batchRetryPoison = (ids) =>
+  request({ method: 'POST', url: '/api/kafka/consumer/poison/batch-retry', data: { ids } })
+
+// POST /api/kafka/consumer/poison/batch-discard -> { requested, succeeded }（显式 ID 列表，去重后单次上限 200）
+export const batchDiscardPoison = (ids) =>
+  request({ method: 'POST', url: '/api/kafka/consumer/poison/batch-discard', data: { ids } })

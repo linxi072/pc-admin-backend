@@ -2581,6 +2581,33 @@ key。容量上限内存占用约数 MB 量级（50_000 条 key->Long）。
 
 ---
 
+### 3.6de 死信批量补偿回归（KafkaMonitorService）
+
+**目标**：显式勾选的批量重试/丢弃端点（`/api/kafka/consumer/poison/batch-retry|batch-discard`）
+的去重计数、参数校验与降级口径回归。单条补偿语义（§3.6db/§3.6dc）不受影响。
+
+**验收标准**：1 个测试类 6 例全过；后端累计 1066 例、前端 164 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 去重与计数 | ID 列表去重保序（重复勾选只补偿一次）；requested 按去重后计数；不存在的 ID 静默跳过，succeeded 仅计成功 |
+| 参数校验 | 空列表/null 400；空白 ID 400 且不触碰消费者；超过 MAX_BATCH_IDS=200 400 且提示上限 |
+| 逐条复用 | 批量重试逐条走 retryPoison（清位点计数与版本表占位）、批量丢弃逐条走 discardPoison——消费容器零改动 |
+| 降级口径 | 消费容器未启用：requested 照实、succeeded=0（与单条补偿返回 false 一致） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-kafka -am test -Dtest='KafkaMonitorServiceBatchTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 6, Failures: 0, Errors: 0
+mvn -o test          # 预期 1066 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：特意不做「一键全部补偿/丢弃」——批量丢弃误操作面大，须由用户显式勾选；
+批量重试后死信条目即时移除，实际重新处理仍依赖上游（Kafka）重投（与单条重试语义一致）。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
