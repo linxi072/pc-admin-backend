@@ -3888,6 +3888,48 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6er 工作台统计聚合与报表导出规则测试回归（ReportStats / ReportCsvWriter / ReportSheets / WorkbenchService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E8 批次——workbench 模块的报表规则三件套
+（纯函数，零依赖）与工作台统计聚合服务此前均无测试；沿用「纯单测 + Mock」口径，
+零新增依赖。
+
+**实现**：`ReportStatsTest`（6 例）锁定耗时分布分桶标签与 SQL 聚合顺序严格一致
+（NULL 桶「无耗时记录」优先——历史缺陷锁定，曾按「<100ms」打头导致标签整体错位）、
+占比 1 位小数与零总量全 0.0、P95 最近秩估算（null 忽略 / 空 0）、小时与日期连续补零
+序列（失败数取第三元素缺省 0）。`ReportCsvWriterSheetsTest`（10 例）锁定 CSV 多段结构
+与标题段关键字仅在有值时透出、统计视角主/次指标按类型切换、明细行缺失 key 归一空串、
+文件名约定、BOM+CRLF 字节、isStatView 分类口径；多 Sheet 模型与 CSV 同源同口径
+（使用视角 4 页、统计视角无「涉及模块数」行、明细页仅在有列时存在、趋势表头按类型
+切换）。`WorkbenchServiceTest`（2 例）锁定周期型卡片真实环比（含 previous=0 记 100%）
+与快照型趋势恒持平不伪造涨跌、未登录「我的待办」恒为 0 且不触发任务表计数查询。
+
+**验收标准**：三个新测试类 18 例全过；后端累计 1376 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 分桶标签对齐 | NULL 桶优先与 SQL 聚合顺序严格一致（历史缺陷回归锁定） |
+| 双格式同源 | CSV 多段与多 Sheet 页由同一标签函数派生，字段口径永不漂移 |
+| 明细归一 | 行数据缺 key/null → 空串（List.of 不接受 null） |
+| 趋势真实性 | 周期型真实环比、快照型恒持平，不伪造涨跌 |
+| 导出字节 | UTF-8 BOM + CRLF，Excel 直接打开中文不乱码 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workbench -am test -Dtest='ReportStatsTest,ReportCsvWriterSheetsTest,WorkbenchServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 18, Failures: 0, Errors: 0
+mvn -o test          # 预期 1376 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`WorkbenchService.stats()` 对 `SqlWriters.count` 的调用按表分组顺序敏感
+（USER×2 → WF_INSTANCE_EXT×3 → WF_TASK_EXT → SYS_API_RESOURCE），桩须按各表调用序
+依次返回（Mockito 顺序桩按「方法+匹配器」分组计数）；`ReportQuery` 构造器对
+rangeType 强校验（null 即 VALIDATION_ERROR）。业务模块剩余主链路（monitor 告警收件箱、
+im 会话、job 调度编排等）按 E 口径后续批次继续。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

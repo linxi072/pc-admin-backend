@@ -89,6 +89,13 @@ JaCoCo 插件在离线仓库中不可用（`-Pcoverage` 因 `jacoco-maven-plugin
 404/409/429 与推送+落库同事务、统计五计数器装配、超期任务视图映射含扩展缺失降级）。
 后端累计 1358 例全绿。
 
+**E8 批次（2026-12-01，workbench 业务链路）**：`ReportStatsTest`（6 例——分布分桶
+NULL 桶优先的历史缺陷锁定、P95 最近秩、小时/日期连续补零序列）、
+`ReportCsvWriterSheetsTest`（10 例——CSV 多段结构与统计/使用视角标签口径、明细缺失
+key 归一空串、BOM+CRLF 字节、多 Sheet 模型与 CSV 同源同口径）、`WorkbenchServiceTest`
+（2 例——周期型真实环比 vs 快照型恒持平、未登录待办为零且不查任务表）。
+后端累计 1376 例全绿。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |

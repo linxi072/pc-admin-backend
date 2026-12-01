@@ -4,6 +4,34 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：工作台统计聚合与报表导出规则链路（E8 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
+  workbench 模块的报表规则三件套（ReportStats / ReportCsvWriter / ReportSheets，纯函数）
+  与工作台统计聚合（WorkbenchService），此前均无测试；沿用「纯单测 + Mock」口径，零新增依赖。
+- **实现**（纯测试，3 个测试类 / 18 例，无生产代码改动）：
+  - `ReportStatsTest`（6 例）：耗时分布分桶标签与 SQL 聚合顺序严格一致（NULL 桶「无耗时
+    记录」优先——历史缺陷锁定，曾按「<100ms」打头导致标签整体错位一位）、占比保留
+    1 位小数且总量为 0 时全记 0.0、P95 最近秩估算（null 样本忽略、空/全 null 返回 0）、
+    小时 0–23 整点补零连续序列（失败数取第三元素缺省 0）、日期 [from, to] 含首尾跨月
+    连续补零。
+  - `ReportCsvWriterSheetsTest`（10 例）：CSV 多段结构（标题段 / 关键字仅在有值时透出 /
+    汇总 / 类别+状态分布 / 明细 / 趋势）、统计视角主/次指标按类型切换（执行次数·涉及
+    任务数 / 登录次数·活跃登录用户 / 调用量·涉及端点数）、明细行缺失 key 归一空串
+    （与迁移前 escapeCsv(null)→"" 一致）、文件名约定、CSV 字节 BOM+CRLF、isStatView
+    分类口径；多 Sheet 模型与 CSV 同源同口径（使用视角 4 页含类别/状态分布、统计视角
+    汇总无「涉及模块数」行、明细页仅在有列时存在、趋势页表头按类型切换）。
+  - `WorkbenchServiceTest`（2 例）：周期型卡片真实环比（3 vs 5 → -40.0% DOWN；previous
+    为 0 时记 100% UP）、快照型卡片趋势恒持平不伪造涨跌、卡片五件套装配顺序与单位、
+    未登录视角「我的待办」恒为 0 且不触发任务表计数查询。
+- **测试**：后端 1358 → 1376 例全过（新增 18 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6er。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`WorkbenchService.stats()` 对 `SqlWriters.count` 的调用按表分组顺序敏感
+  （USER×2 → WF_INSTANCE_EXT×3 → WF_TASK_EXT → SYS_API_RESOURCE），桩须按各表调用序
+  依次返回；`ReportQuery` 构造器对 rangeType 强校验（null 即 VALIDATION_ERROR）。
+  业务模块剩余主链路（monitor 告警收件箱、im 会话、job 调度编排等）按 E 口径后续批次继续。
+
 ### 测试覆盖批次：工作流审批动作门面与流程监控链路（TEST-COVERAGE-PLAN 目标线预研 E7）
 
 - **背景**：TEST-COVERAGE-PLAN 第二批（1/2/3 项）已全部收口，按 §3.5「目标线预研」口径
