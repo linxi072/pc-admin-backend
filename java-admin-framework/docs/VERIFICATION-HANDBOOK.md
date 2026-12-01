@@ -3930,6 +3930,47 @@ im 会话、job 调度编排等）按 E 口径后续批次继续。
 
 ---
 
+### 3.6es 告警接收环形收件箱与运维查询测试回归（AlertReceiverService / AlertInboxService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E9 批次——monitor 告警链路两个此前无测试的
+服务：Alertmanager webhook 接收入箱与收件箱运维查询；沿用「纯单测 + Mock」口径，
+零新增依赖。
+
+**实现**：`AlertReceiverServiceTest`（8 例）锁定 webhook 入箱字段映射与事件发布、
+null/空 payload 返回 0、null 元素防御跳过、环形裁剪（挤出最旧）、容量下限钳 1
+（配置误填 0 时裁剪循环会 CPU 空转——历史注释锁定的语义）、合成告警
+`ingestSynthetic` 与 webhook 共用收件箱/事件流、清空窗口不影响后续接收、
+`inbox()` 快照副本不暴露内部队列。`AlertInboxServiceTest`（5 例）锁定条件筛选
+（状态白名单、severity 大小写不敏感）、limit 按容量自适应钳制、空收件箱返回空列表
+而非 null、汇总口径（总数 = firing + resolved = severity 各桶之和，缺 severity 归入
+unknown 桶）、清空委托。
+
+**验收标准**：两个新测试类 13 例全过；后端累计 1389 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 有界窗口 | 环形裁剪挤出最旧；容量下限钳 1 防 CPU 空转 |
+| 防御性接收 | null payload / null 元素跳过，伪造请求不致 500 |
+| 来源无关收件箱 | 规则引擎合成告警与 webhook 共用同一收件箱与事件流 |
+| 汇总守恒 | 总数 = 状态两桶之和 = severity 各桶之和（含 unknown） |
+| 窗口语义取舍 | 只提供整体清空，不提供单条删除（窗口型存储） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-monitor -am test -Dtest='AlertReceiverServiceTest,AlertInboxServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 13, Failures: 0, Errors: 0
+mvn -o test          # 预期 1389 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`AlertProperties.setInboxCapacity` 语义为「容量下限钳 1」，测试须显式 set
+以覆盖默认 200；收件箱为进程本地有界窗口（多实例部署跨实例汇总走指标/日志侧）；
+`AlertInboxService.list` 的 limit 钳制经 `AlertInboxRules.normalizeLimit(null, capacity)`
+默认 100 再与容量取小。业务模块剩余主链路（im 会话、job 调度编排、NPlusOne/
+Readiness 等）按 E 口径后续批次继续。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

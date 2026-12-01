@@ -4,6 +4,32 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：告警接收环形收件箱与运维查询链路（E9 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
+  monitor 模块告警链路的两个此前无测试的服务：Alertmanager webhook 接收入箱
+  （AlertReceiverService）与收件箱运维查询（AlertInboxService）；沿用「纯单测 + Mock」
+  口径，零新增依赖。
+- **实现**（纯测试，2 个测试类 / 13 例，无生产代码改动）：
+  - `AlertReceiverServiceTest`（8 例）：webhook 入箱字段映射（labels.alertname/
+    severity/instance、annotations.summary，最新在前）与事件发布（AlertReceivedEvent
+    携带本次入箱条目）；null/空 payload 返回 0 不发事件；null 元素防御跳过（伪造请求
+    不致 500）；环形裁剪（容量 2 收 3 条挤出最旧）；容量下限钳 1（配置误填 0 时裁剪
+    循环会 CPU 空转——历史注释锁定的语义）；合成告警 ingestSynthetic 与 webhook 共用
+    收件箱与事件流（null 不入箱不发事件）；一键清空返回条数且不影响后续接收；
+    inbox() 快照副本不暴露内部队列。
+  - `AlertInboxServiceTest`（5 例）：条件筛选（状态白名单 firing、severity 大小写不
+    敏感）与 limit 按容量自适应钳制（null 默认 100 → min(100, capacity)）；空收件箱
+    返回空列表而非 null；汇总口径（总数 = firing + resolved = severity 各桶之和，缺
+    severity 归入 unknown 桶；最新/最旧留存时间）；清空委托返回条数。
+- **测试**：后端 1376 → 1389 例全过（新增 13 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6es。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`AlertProperties.setInboxCapacity` 语义为「容量下限钳 1」，测试构造时
+  显式 set 以覆盖默认 200；收件箱为进程本地有界窗口（多实例部署跨实例汇总走指标/
+  日志侧），查询服务只提供整体清空不提供单条删除——窗口语义取舍已锁定。业务模块
+  剩余主链路（im 会话、job 调度编排、NPlusOne/Readiness 等）按 E 口径后续批次继续。
+
 ### 测试覆盖批次：工作台统计聚合与报表导出规则链路（E8 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
