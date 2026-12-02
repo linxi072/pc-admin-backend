@@ -4,6 +4,39 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：公告服务主链路回归（E19 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 system
+  模块公告服务 AnnouncementService（发布/编辑/定时生效/下线/置顶/检索的状态机编排），
+  此前该模块仅已读规则与回执关键词条件有测试，服务级状态机无覆盖。
+- **实现**（纯测试，1 个测试类 / 16 例，无生产代码改动）：`AnnouncementServiceTest`
+  （mockStatic(SqlWriters) + DSLContext 深桩，零新增依赖）：
+  - 状态机守卫：已发布编辑 409「请先下线后再编辑」、重复发布 409、非已发布下线 409。
+  - 创建语义：初始一律 DRAFT、标题 trim、isTop 归一 0/1、发布人取自安全上下文
+    （`SecurityContextFacade.getCurrentPrincipal`）、insert 返回生成 id。
+  - 有效期校验：create/update/publish 三入口统一拒绝「截止不晚于生效」400 且零写库。
+  - 编辑覆盖语义：title/content/isTop 请求为 null 时不进入更新对象（配合 updateById
+    NOT_NULL 策略 = 不清空），publishAt/expireAt 无条件覆盖（编辑是调整生效期的入口）。
+  - 发布编排：publishAt/expireAt 未提供时经 `MergeFields.orKeep` 保留原值、publishedAt
+    落当前时间、offlineAt 显式置空（走 `updateByIdWithNulls` 并断言置空列集合
+    `Set.of("offline_at")`）、受众快照 audienceCount = 活跃用户数（V40 已读率分母，
+    count 桩 25）、发布人刷新。
+  - 下线/置顶/删除：下线落 offlineAt、置顶双向翻转（1→0 / 0→1）、删除不存在 404
+    「公告不存在」、存在时逻辑删除（logical=true）。
+  - 查询：get 浏览计数 +1 且不影响 effective 判定、list 分页参数透传与 effective
+    可见性映射（已发布在有效期内 true / 已过期 false / 草稿 false）、排序白名单
+    解析（isTop → is_top）、onlyValid 分支可解析执行。
+  - 定时任务：offlineExpired DSL 链（update→set→set→where→and→execute）深桩执行无异常。
+- **测试**：后端 1497 → 1513 例全过（新增 16 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6fc。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`SysAnnouncement.isTop/viewCount` 等字段有 DO 默认值（0），更新对象的
+  「null = 未设置」断言须以 DO 默认值为基线而非字面 null；`SqlWriters.page` 的排序
+  参数为 `OrderField<?>...` varargs，静态桩须用 `any(OrderField[].class)` 通配；
+  `Condition` 渲染仅含 `?` 占位符，onlyValid 窗口条件无法按值断言，以分支可执行性
+  覆盖；公告浏览计数 `get()` 的 `dsl.update` 链走 DSLContext 深桩（RETURNS_DEEP_STUBS）
+  无需显式 stub。
+
 ### 测试覆盖批次：导入中心运行时回归（E18 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 system

@@ -4329,6 +4329,47 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6fc 公告服务主链路测试回归（AnnouncementService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E19 批次——system 模块公告服务
+AnnouncementService（DRAFT → PUBLISHED → OFFLINE 状态机：发布/编辑/定时生效/下线/
+置顶/关键词检索/到期自动下线）此前无服务级测试；沿用「mockStatic(SqlWriters) +
+DSLContext 深桩」既有口径，零新增依赖。
+
+**实现**：`AnnouncementServiceTest`（16 例）锁定状态机守卫（已发布编辑/重复发布/
+非已发布下线 409）、创建语义（初始 DRAFT、标题 trim、isTop 归一、发布人来自安全
+上下文）、三入口统一的有效期校验（截止必须晚于生效，400 且零写库）、编辑覆盖语义
+（null 字段不进入更新对象、publishAt/expireAt 无条件覆盖）、发布编排（orKeep 保留
+原值、offlineAt 显式置空走 updateByIdWithNulls、受众快照 audienceCount=活跃用户数、
+发布人刷新）、下线/置顶/逻辑删除、浏览计数 +1 与 effective 可见性映射（已发布且在
+有效期内/已过期/草稿）、分页与排序白名单透传、offlineExpired 自动下线链路。
+
+**验收标准**：新测试类 16 例全过；后端累计 1513 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 状态机守卫 | PUBLISHED 编辑 409 / 重复发布 409 / 非 PUBLISHED 下线 409 |
+| 有效期校验 | create/update/publish 三入口统一 400「截止必须晚于生效」且零写库 |
+| 编辑覆盖语义 | null 字段不进入更新对象（NOT_NULL 策略不清空）；publishAt/expireAt 无条件覆盖 |
+| 发布编排 | orKeep 保留原值、offlineAt 显式置空（updateByIdWithNulls + Set.of("offline_at")）、受众快照=活跃用户数 |
+| 可见性口径 | effective = PUBLISHED 且 publish_at 到点且 expire_at 未过；get 浏览计数 +1 不阻断 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='AnnouncementServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 16, Failures: 0, Errors: 0
+mvn -o test          # 预期 1513 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`SysAnnouncement` 多字段带 DO 默认值（isTop/viewCount 等 = 0），更新对象
+「null = 未设置」断言以 DO 默认值为基线；`SqlWriters.page` 排序参数为
+`OrderField<?>...` varargs，静态桩用 `any(OrderField[].class)`；`Condition` 渲染仅含
+`?` 占位符，onlyValid 窗口条件无法按值断言（以分支可执行性覆盖）；浏览计数走
+DSLContext 深桩链（update→set→where→execute）无需显式 stub。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

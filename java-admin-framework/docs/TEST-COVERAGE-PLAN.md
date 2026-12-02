@@ -170,6 +170,13 @@ RuntimeException 前缀/BusinessException 原文/FailedRow 原始值）、dryRun
 契约矛盾；修复为先预检全部段再统一落库，新增 2 例锁定拒绝后零落库。后端累计
 1497 例全绿。
 
+**E19 批次（2026-12-02，system 公告服务状态机）**：`AnnouncementServiceTest`
+（16 例——状态机三类 409 守卫、创建 DRAFT 初始语义与发布人上下文、三入口有效期
+校验 400 且零写库、编辑覆盖语义（null 不清空/生效期无条件覆盖）、发布编排
+（orKeep 保留原值/offlineAt 显式置空/受众快照=活跃用户数）、下线/置顶/逻辑删除/
+404、浏览计数 +1、list effective 可见性映射与排序白名单、offlineExpired 自动下线）。
+后端累计 1513 例全绿。announcement 模块服务级覆盖至此收口。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |
