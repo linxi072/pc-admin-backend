@@ -4014,6 +4014,45 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6eu 任务 DAG 调度编排测试回归（JobDagService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E11 批次——job 模块 DAG 编排服务主链路
+（上游成功事件驱动下游即时触发），此前仅规则层 / 执行器 / 调度恢复有测试；沿用
+「纯单测 + 端口 Mock」口径（零静态桩、零 Spring、零新增依赖）。
+
+**实现**：`JobDagServiceChainTest`（13 例）锁定成功事件驱动幂等语义（仅 WAITING 且
+依赖全部满足的下游触发，RUNNING/PAUSED 跳过）、悬空上游视为已满足、手动触发返回
+实际触发数、调度不可用降级、三种触发类型注册分支（CRON / SIMPLE / ONE_TIME 固定
+now+2s）、SIMPLE 间隔非法与未知触发类型拒绝、删除守卫文案、WAITING 精确写、下游
+查询委托、就绪判定（任务缺失 / 无依赖 / COMPLETED 或 success_runs>0）、依赖编辑
+校验（自依赖 / 不存在 / 环）与无环、空依赖放行。
+
+**验收标准**：新测试类 13 例全过；后端累计 1405 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 幂等即时触发 | 仅 WAITING 且就绪者触发；RUNNING/PAUSED/未就绪不重复调度 |
+| 悬空边不阻塞 | 上游已删除（findById 空）视为已满足，下游可继续编排 |
+| 降级语义 | 调度引擎不可用 → 不注册、不改状态、返回 0 |
+| 就绪判定 | COMPLETED 或 success_runs>0 均算「至少成功一次」；无依赖恒就绪 |
+| 依赖编辑守卫 | 自依赖 / 依赖不存在 / 环三类拒绝；清空依赖放行 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-job -am test -Dtest='JobDagServiceChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 13, Failures: 0, Errors: 0
+mvn -o test          # 预期 1405 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：就绪判定将「上游不存在」视为已满足（防悬空边永久阻塞），测试编排「未就绪
+下游」须让其依赖真实存在且未成功的任务而非省略打桩；WAITING 任务触发配置由
+JobValidator 创建/编辑时守门，即时触发复用同一解析链（triggerTypeOrNull /
+JobNextFire.compute）。业务模块剩余主链路（NPlusOne/Readiness 等）按 E 口径后续
+批次继续。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

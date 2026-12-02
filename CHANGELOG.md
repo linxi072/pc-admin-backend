@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：任务 DAG 调度编排主链路回归（E11 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
+  job 模块的 DAG 编排服务（JobDagService），此前该模块仅规则层（JobDagRules/JobValidator）、
+  执行器（JobExecutor）、调度恢复（JobScheduleRecovery）等有测试，编排服务主链路无覆盖；
+  沿用「纯单测 + 端口 Mock」口径（零静态桩、零 Spring、零新增依赖）。
+- **实现**（纯测试，1 个测试类 / 13 例，无生产代码改动）：
+  - `JobDagServiceChainTest`（13 例）：上游成功事件驱动——仅对 WAITING 且依赖全部满足的
+    下游即时触发（RUNNING/PAUSED 幂等跳过、未就绪不触发），悬空上游（已删除）视为已满足
+    不永久阻塞；手动触发返回实际触发数；调度引擎不可用降级为不注册不改状态；三种触发
+    类型注册分支（CRON→scheduleCron+setRunning、SIMPLE→scheduleInterval、ONE_TIME→
+    固定 now+2s 一次性，落窗断言）；SIMPLE 间隔非法（0/null/未知单位）与未知触发类型
+    拒绝触发；删除守卫「该任务被其他任务依赖」文案与空下游放行；WAITING 精确写委托；
+    下游查询委托（dependentsOf/dependentsMap）；就绪判定（任务缺失 false / 无依赖 true /
+    COMPLETED 或 success_runs>0 均「至少成功一次」）；依赖编辑校验（自依赖、依赖不存在、
+    环「依赖配置存在环，无法保存」）与无环/空依赖放行。
+- **测试**：后端 1392 → 1405 例全过（新增 13 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6eu。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：就绪判定中 `dagPort.findById` 未命中（悬空边）按「视为已满足」处理，测试
+  编排「未就绪下游」须让其依赖一个真实存在且未成功的任务，而非省略打桩（否则悬空语义
+  反而使其就绪）；WAITING 任务的触发配置由 JobValidator 在创建/编辑时守门，DAG 即时
+  触发复用同一套解析（JobService.triggerTypeOrNull / JobNextFire.compute），非法配置
+  在入口即被拦截。业务模块剩余主链路（NPlusOne/Readiness 等）按 E 口径后续批次继续。
+
 ### 测试覆盖批次：IM 会话主链路回归（E10 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
