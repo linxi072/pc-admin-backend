@@ -185,6 +185,13 @@ RuntimeException 前缀/BusinessException 原文/FailedRow 原始值）、dryRun
 空受让人 400）。后端累计 1528 例全绿。workflow 设计服务覆盖至此收口（KeyConflict
 并发路径与主链路互补）。
 
+**E21 批次（2026-12-02，system 通知聚合摘要）**：`NotificationDigestServiceTest`
+（16 例——shouldDigest 预检矩阵（开关/类型白名单/广播/WEBHOOK/EMAIL·SMS 目标形态）、
+enqueue 合并写入（新行默认值/现存行计数与条目合并/达阈值刷新/maxItems 保留最近/
+空条目只计数/接收人去重）、EMAIL·SMS 全映射才聚合（外部地址整体放弃零写库）、
+findDue 透传、buildDigestMessage 渠道差异化构造（IN_APP 模板渲染/EMAIL·SMS 地址现查/
+缺失与防御 null/损坏 items_json 容错）、delete 物理删除）。后端累计 1544 例全绿。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |

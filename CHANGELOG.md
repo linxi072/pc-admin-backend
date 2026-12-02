@@ -4,6 +4,38 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：通知聚合摘要服务回归（E21 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 system
+  模块 V45 聚合中心 NotificationDigestService（低价值高频通知先聚合、按阈值或最大等待
+  时长合并为一条摘要再投递；发送挂点预检 + 合并写入 + 定时兜底刷新 + 摘要消息构造），
+  此前该服务仅规则层（NotificationDigestRules）有测试。
+- **实现**（纯测试，1 个测试类 / 16 例，无生产代码改动）：`NotificationDigestServiceTest`：
+  - shouldDigest 纯预检：开关关闭/消息为 null 不聚合；类型白名单（默认 NOTICE）未命中
+    不聚合；IN_APP/WEBSOCKET 广播（无 receiverIds）不聚合；WEBHOOK 外部地址不聚合；
+    EMAIL 有收件地址 / SMS 有手机号可聚合。
+  - enqueue 合并写入：新行插入（userId/channel/msgType/itemCount=1/itemsJson 含条目、
+    firstAt/lastAt 落值）；命中现存行走更新（item_count 全量累加、items_json 追加、
+    last_at 前推），达阈值（threshold=2）的聚合行随结果返回待刷新且含更新后计数；
+    maxItems 上限保留最近条目（丢弃最旧，计数仍全量）；空条目（标题/正文均空）不计入
+    items_json 但计数仍累加；接收人保序去重（[5,5,7] → 2 行）。
+  - 全映射才聚合：EMAIL 收件地址经偏好服务反查 sys_user，任一地址无法归属注册用户
+    （外部收件人）即整体放弃聚合、零写库（防「部分进摘要、部分直发」丢消息）；全部
+    映射成功时逐用户插入（地址大小写归一匹配）。
+  - findDue：fetchTop 透传（oldest-first，limit 单批上限）。
+  - buildDigestMessage：IN_APP 行渲染 count/items/date 模板变量（items 含「…共N条」
+    全量补偿）；EMAIL/SMS 地址投递时现查 sys_user（不沿用入队快照），用户已删/地址
+    缺失返回 null（调用方删行）；null 行/null userId/未知渠道/机器人渠道防御性 null；
+    损坏 items_json 按空列表处理、仍按 item_count 刷新不阻断投递。
+  - delete：null id no-op；物理删除（logical=false，一次性投递语义）。
+- **测试**：后端 1528 → 1544 例全过（新增 16 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6fe。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：聚合写入「查现存 → 更新」非原子（并发同用户可能丢一次计数），唯一键
+  `uk_user_channel_type` 仅兜底插入并发——文档化已接受的范式，测试不覆盖竞态；
+  EMAIL 地址匹配键为 `trim().toLowerCase()`（mock 偏好服务返回映射时须用小写键）；
+  `SqlWriters.fetchTop` 的排序参数为 varargs，静态桩以 any() 通配尾参。
+
 ### 测试覆盖批次：工作流设计主链路回归（E20 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中

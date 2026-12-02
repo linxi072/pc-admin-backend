@@ -4409,6 +4409,46 @@ START→APPROVAL→END 连通最小图，否则编译预检拒绝。
 
 ---
 
+### 3.6fe 通知聚合摘要服务测试回归（NotificationDigestService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E21 批次——system 模块 V45 聚合中心
+NotificationDigestService（发送挂点预检 shouldDigest、合并写入 enqueue、定时兜底
+findDue、摘要消息构造 buildDigestMessage、一次性投递 delete）此前仅规则层有测试；
+沿用「mockStatic(SqlWriters) + 端口 mock + 真实 ObjectMapper」口径，零新增依赖。
+
+**实现**：`NotificationDigestServiceTest`（16 例）锁定预检矩阵（开关/类型白名单/
+IN_APP·WEBSOCKET 广播不聚合/WEBHOOK 不聚合/EMAIL·SMS 有目标可聚合）、合并写入
+（新行插入默认值、现存行 item_count 全量累加 + items_json 追加 + last_at 前推、
+达阈值随结果刷新、maxItems 保留最近条目、空条目只计数、接收人保序去重）、EMAIL/SMS
+「全映射才聚合」（外部地址整体放弃且零写库、地址大小写归一）、findDue 透传、
+buildDigestMessage 渠道差异化构造（IN_APP receiverIds、EMAIL/SMS 地址现查 sys_user、
+缺失防御 null、损坏 items_json 容错）、delete 物理删除。
+
+**验收标准**：新测试类 16 例全过；后端累计 1544 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 预检矩阵 | 开关/白名单/广播/WEBHOOK 不聚合；IN_APP 定向、EMAIL·SMS 有目标可聚合 |
+| 合并写入 | item_count 全量累加；items_json 保留最近 maxItems 条；达 threshold 随结果刷新 |
+| 全映射才聚合 | 任一地址无对应用户即整体放弃、零写库（防部分投递丢消息） |
+| 摘要构造 | 模板渲染 count/items（…共N条 补偿）；EMAIL/SMS 地址投递时现查；缺失/防御 null |
+| 一次性投递 | delete 物理删除；聚合行是待投递缓冲而非档案 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='NotificationDigestServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 16, Failures: 0, Errors: 0
+mvn -o test          # 预期 1544 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：「查现存 → 更新」非原子（并发同用户可能丢一次计数），唯一键
+`uk_user_channel_type` 仅兜底插入并发——文档化已接受范式，测试不覆盖竞态；EMAIL
+地址匹配键为 `trim().toLowerCase()`（mock 偏好服务映射须用小写键）；摘要行无论投递
+成功/跳过/失败均由调用方删除，审计走 M12 发送记录。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
