@@ -154,6 +154,13 @@ codegen 服务层至此收口。
 三类守卫与回写/MIGRATE 审计）与 `ApprovalPortalServiceTest`（3 例——PUBLISHED 过滤、
 四口径统计聚合、直通委托）。后端累计 1473 例全绿。workflow 模块服务级覆盖至此收口。
 
+**E17 批次（2026-12-02，realtime 实时推送主链路）**：`RealtimePushServiceChainTest`
+（9 例——网关未启用降级 0、序列化失败放弃且不触达网关查找（verify getIfAvailable
+never）、定向推送 DELIVERED 计 1 与 Envelope 契约断言（key=String.valueOf(userId)/
+DATA/SEQ_UNASSIGNED/traceId 空串/payload JSON）、非 DELIVERED（NOT_LOCAL/
+SESSION_CLOSED）不计、批量混合结果仅计 DELIVERED 且逐用户 key 顺序断言、空集合 0、
+广播单次 broadcast 调用 + key="broadcast" + 逐连接计数）。后端累计 1482 例全绿。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |

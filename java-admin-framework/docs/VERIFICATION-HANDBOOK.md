@@ -4242,6 +4242,48 @@ workflow 模块服务级覆盖至此收口。
 
 ---
 
+### 3.6fa 实时推送主链路测试回归（RealtimePushService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E17 批次——scaffold-realtime 的
+RealtimePushService（业务事件 → RealtimeMessage JSON → Envelope 信封 →
+GatewayNode.deliver/broadcast 下行编排）此前无测试；沿用「纯单测 + Mockito 端口 mock」
+口径，零新增依赖。
+
+**实现**：`RealtimePushServiceChainTest`（9 例）锁定降级与计数契约：网关未启用
+（`ObjectProvider.getIfAvailable` 返回 null）时定向/广播一律返回 0 且不触达投递；
+序列化失败（ObjectMapper 抛 JsonProcessingException）放弃推送且连网关查找都不发起；
+定向推送命中 DELIVERED 计 1 并断言 Envelope 构造（key=String.valueOf(userId)、
+type=DATA、seq=SEQ_UNASSIGNED、traceId 空串、payload JSON 含消息类型与负载）；非
+DELIVERED（NOT_LOCAL / SESSION_CLOSED）不计；批量混合结果仅统计 DELIVERED 且逐用户
+key 顺序正确，空集合计 0；广播仅单次调用 GatewayNode.broadcast、key="broadcast"、
+按连接计数。
+
+**验收标准**：新测试类 9 例全过；后端累计 1482 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 网关未启用降级 | sendToUser / broadcast 返回 0，不触达 deliver/broadcast |
+| 序列化失败放弃 | 返回 0 且 getIfAvailable 不被调用（先序列化后寻路，失败不虚增计数） |
+| 定向信封契约 | key=String.valueOf(userId)、DATA、SEQ_UNASSIGNED、traceId 空串、payload 含 "type" |
+| 触达计数口径 | 仅 DeliverStatus.DELIVERED 计入；NOT_LOCAL/SESSION_CLOSED/DROPPED_OLDEST 均不计 |
+| 批量/广播扇出 | 批量逐用户 deliver 且 key 顺序正确；广播单次 broadcast、key="broadcast"、按连接计数 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-realtime -am test -Dtest='RealtimePushServiceChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 9, Failures: 0, Errors: 0
+mvn -o test          # 预期 1482 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`GatewayNode` 为 final 类，Mockito 5（inline mock maker 默认）可直接 mock，
+无需 mockito-inline；`ObjectMapper.writeValueAsBytes` 声明受检异常
+`JsonProcessingException`，对应 mock 桩所在测试方法须声明 throws；该异常构造器为
+protected，用匿名子类实例化。序列化先行于网关查找是本服务的核心顺序契约——测试以
+`verify(provider, never()).getIfAvailable()` 锁定。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

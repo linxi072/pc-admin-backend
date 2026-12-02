@@ -4,6 +4,33 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：实时推送主链路回归（E17 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中
+  scaffold-realtime 模块的 RealtimePushService 下行推送编排（业务事件 → RealtimeMessage
+  JSON → Envelope → GatewayNode.deliver/broadcast），此前该服务无任何测试。
+- **实现**（纯测试，1 个测试类 / 9 例，无生产代码改动）：`RealtimePushServiceChainTest`：
+  - 网关未启用降级：`GatewayNode` 不装配（`getIfAvailable` 返回 null）时 sendToUser /
+    broadcast 一律返回 0，且不触达投递调用（与离线用户语义一致，前端进页面经 REST 拉全量）。
+  - 序列化失败放弃：ObjectMapper 抛 `JsonProcessingException` 时 sendToUser / sendToUsers
+    返回 0，且不进行网关查找（`getIfAvailable` 不被调用）、不触达 deliver——锁定
+    「先序列化 → 失败即放弃 → 不虚增触达计数」契约。
+  - 定向推送：命中 DELIVERED 计 1，ArgumentCaptor 断言 Envelope 构造契约——
+    key=`String.valueOf(userId)`、type=DATA、seq=`SEQ_UNASSIGNED`、traceId 空串、
+    payload JSON 含 `"type":"UNREAD_MESSAGE"` 与业务负载（真实 ObjectMapper 序列化）。
+  - 非 DELIVERED 不计：NOT_LOCAL / SESSION_CLOSED 均返回 0。
+  - 批量推送：四用户混合结果（DELIVERED/NOT_LOCAL/DELIVERED/DROPPED_OLDEST）仅计 2，
+    逐用户路由 key 顺序断言（"1","2","3","4"）；空集合计 0 且不触达 deliver。
+  - 广播：仅调用一次 `GatewayNode.broadcast`（扇出由节点逐连接下发，服务层不重复构造
+    信封），2 DELIVERED + 1 DROPPED_OLDEST + 1 SESSION_CLOSED 计 2，key=`"broadcast"` 断言。
+- **测试**：后端 1473 → 1482 例全过（新增 9 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6fa。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`GatewayNode` 为 final 类，Mockito 5 inline mock maker 默认支持直接 mock；
+  `ObjectMapper.writeValueAsBytes` 声明受检异常 `JsonProcessingException`，其 mock 桩的
+  `when(...)` 所在测试方法须声明 throws；`JsonProcessingException` 构造器为 protected，
+  以匿名子类 `new JsonProcessingException("boom") {}` 实例化。
+
 ### 测试覆盖批次：流程实例治理与审批门户回归（E16 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 workflow
