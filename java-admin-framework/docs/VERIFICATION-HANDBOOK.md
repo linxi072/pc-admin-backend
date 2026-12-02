@@ -4205,6 +4205,43 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ez 流程实例治理与审批门户测试回归（WorkflowInstanceAdminService / ApprovalPortalService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E16 批次——workflow 模块此前无服务级测试的
+管理员实例治理面与审批门户编排层；沿用「纯单测 + mockStatic(SqlWriters) + 端口 mock」
+口径，零新增依赖。
+
+**实现**：`WorkflowInstanceAdminServiceChainTest`（7 例）锁定治理写操作守卫链（404/
+409/400 分层）、重新指派逐任务改派 + 扩展表回写 + REASSIGN 审计、事务提交后推送
+（事务内不推送、afterCommit 后推送——回滚不误推）、挂起/恢复幂等拒绝与审计、跨版本
+迁移守卫与回写/审计。`ApprovalPortalServiceTest`（3 例）锁定 PUBLISHED 过滤、四口径
+统计聚合、直通委托。
+
+**验收标准**：两个新测试类 10 例全过；后端累计 1473 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 管理员面守卫 | 404（不存在）/ 409（已结束、状态冲突）/ 400（目标非法）分层拒绝 |
+| 审计留痕 | REASSIGN/SUSPEND/RESUME/MIGRATE 统一落 wf_approval_record，零新表 |
+| 推送事务性 | 待办提醒在事务提交后触发（无事务即时推送），回滚不误推 |
+| 幂等治理 | 已挂起拒绝再挂起、未挂起拒绝恢复（显式 409 而非静默成功） |
+| 门户口径 | 可发起仅 PUBLISHED；统计四计数器与列表同源 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='WorkflowInstanceAdminServiceChainTest,ApprovalPortalServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 10, Failures: 0, Errors: 0
+mvn -o test          # 预期 1473 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`SqlStatement.set/where` 存在重载歧义，泛型 matcher 须显式类型化；事务推送
+测试用 `TransactionSynchronizationManager` 真实状态切换（init/clear）而非 mock static；
+审计唯一后缀 = 毫秒时间戳 + 进程内序号 + 短随机段（同实例同毫秒多任务不撞唯一键）。
+workflow 模块服务级覆盖至此收口。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

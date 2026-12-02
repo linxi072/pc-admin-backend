@@ -148,6 +148,12 @@ SCHEDULED、栏目两类拒绝、更新前版本快照（C4）与置空列显式
 entry 与预览一一对应且内容一致、zip 文件名含裁剪表名）。后端累计 1463 例全绿。
 codegen 服务层至此收口。
 
+**E16 批次（2026-12-02，workflow 实例治理与审批门户）**：
+`WorkflowInstanceAdminServiceChainTest`（7 例——重新指派四类守卫与逐任务改派/扩展表
+回写/REASSIGN 审计、事务提交后推送（回滚不误推）、挂起/恢复幂等拒绝与审计、迁移
+三类守卫与回写/MIGRATE 审计）与 `ApprovalPortalServiceTest`（3 例——PUBLISHED 过滤、
+四口径统计聚合、直通委托）。后端累计 1473 例全绿。workflow 模块服务级覆盖至此收口。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |

@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：流程实例治理与审批门户回归（E16 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 workflow
+  模块此前无服务级测试的两个面：管理员实例治理（WorkflowInstanceAdminService，
+  此前仅规则层有测试）与审批门户薄编排层（ApprovalPortalService）。
+- **实现**（纯测试，2 个测试类 / 10 例，无生产代码改动）：
+  - `WorkflowInstanceAdminServiceChainTest`（7 例）：重新指派四类守卫（目标为空 400 /
+    实例不存在 404 / 已结束 409 / 无活跃任务 409）、逐任务改派 + 回写任务扩展表 +
+    REASSIGN 审计（operationId 可读前缀、操作人/from/to 字段）、事务提交后推送新办理人
+    （无事务上下文即时推送；有事务经 TransactionSynchronizationManager 真实状态验证
+    「事务内不推送、afterCommit 后推送」——回滚不误推）、挂起/恢复幂等拒绝（已挂起 /
+    未挂起 409）与 SUSPEND/RESUME 审计、跨版本迁移三类守卫（目标为空 400 / 与当前
+    一致 400 / 目标定义不存在 404）与迁移成功回写实例扩展表 + MIGRATE 审计（opinion
+    含 to=目标定义）。
+  - `ApprovalPortalServiceTest`（3 例）：可发起列表仅含 PUBLISHED 定义、首页统计四口径
+    聚合（待办/已办/我发起/可发起）、详情与列表查询直通委托。
+- **测试**：后端 1463 → 1473 例全过（新增 10 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6ez。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`SqlStatement.set(Field,T)/set(Field,Field)` 与 `where(Condition...)/
+  where(Collection)` 存在重载歧义，泛型 matcher 须显式类型化；事务推送语义依赖
+  `TransactionSynchronizationManager.isSynchronizationActive()`，测试用真实状态切换
+  （initSynchronization / clearSynchronization）而非 mock static。workflow 模块服务级
+  覆盖至此收口（WorkflowService / 设计 / 监控 / 审批动作 / 实例治理 / 门户）。
+
 ### 测试覆盖批次：代码生成主链路回归（E15 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 codegen
