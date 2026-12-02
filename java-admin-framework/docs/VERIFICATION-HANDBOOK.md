@@ -4053,6 +4053,44 @@ JobNextFire.compute）。业务模块剩余主链路（NPlusOne/Readiness 等）
 
 ---
 
+### 3.6ev N+1 检测链路与就绪探针测试回归（NPlusOneProbe / Listener / Registry / NPlusOneService / ReadinessService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E12 批次——framework 检测层 N+1 探测链路
+（此前零测试）与 monitor 运维侧（聚合查询、就绪探针）；沿用「纯单测 + 真实组件 /
+端口桩」口径，零 Spring 上下文、零新增依赖。
+
+**实现**：`NPlusOneDetectionChainTest`（11 例）锁定同构指纹归一化（字面量/数字折叠、
+空白/等号紧缩）、跨阈值仅越限一次上报、阈值下限钳 2、请求级 reset、监听器仅越限点
+登记留存与 fail 模式抛阻断异常（登记失败静默吞掉）、过滤器先清理再放行、留存环形
+淘汰与倒序检索、防御性登记（空指纹/计数下限/超长截断）与清空保累计。
+`NPlusOneServiceTest`（4 例）锁定 limit 校验（1~200）、倒序视图映射、状态装配、
+清空留列表保累计。`ReadinessServiceTest`（2 例）锁定 UP/DOWN 判定与 details 口径。
+
+**验收标准**：三个新测试类 17 例全过；后端累计 1422 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 同构聚合 | 仅参数不同的 SQL 折叠为同一指纹计数（N+1 判定基础） |
+| 防刷屏 | 仅恰好跨越阈值的一次上报 / 登记；fail 模式仅在该点抛阻断异常 |
+| 只增旁路 | 登记失败静默吞掉；空指纹忽略；计数下限 1；超长 SQL 截断 |
+| 有界留存 | 环形淘汰最旧；倒序检索；不可变列表；清空仅清列表、累计单调 |
+| 就绪口径 | 只看数据库；缓存等可降级依赖故障不摘实例（《方案》§10.3） |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-framework,scaffold-monitor -am test -Dtest='NPlusOneDetectionChainTest,NPlusOneServiceTest,ReadinessServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 17, Failures: 0, Errors: 0
+mvn -o test          # 预期 1422 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：探测状态为线程局部（ThreadLocal），跨请求隔离由 `NPlusOneResetFilter` 在
+请求入口 reset（先清理再放行，过滤器顺序保证计数不串台）；fail 模式默认关闭、仅在
+测试/IT profile 开启。至此 E 口径候选业务主链路全部收口，后续批次转向环境受限项
+（JaCoCo 阈值、@vue/test-utils、网关、外部 SDK）或按需补强。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

@@ -4,6 +4,37 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：N+1 检测链路与就绪探针回归（E12 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 E 口径
+  最后两个候选：framework 检测层 N+1 探测链路（NPlusOneProbe / NPlusOneListener /
+  NPlusOneSuspectRegistry / NPlusOneResetFilter，此前零测试）与 monitor 运维侧
+  （NPlusOneService 聚合查询、ReadinessService 就绪探针）；沿用「纯单测 + 真实组件/
+  端口桩」口径，零 Spring 上下文、零新增依赖。
+- **实现**（纯测试，3 个测试类 / 17 例，无生产代码改动）：
+  - `NPlusOneDetectionChainTest`（11 例，scaffold-framework）：同构指纹归一化
+    （字面量/数字折叠占位符、空白折叠、小写、`=` 两侧紧缩——仅参数不同的 SQL 聚合
+    计数）；跨阈值仅越限一次上报（防刷屏）与阈值下限钳 2；请求级 reset 清理线程
+    局部计数（线程池复用不串台）；监听器仅越限点登记留存（fingerprint/count/线程名/
+    时间戳）与 fail 模式抛 NPlusOneThresholdExceededException（CI/IT 门禁阻断）、
+    登记失败静默吞掉不中断执行链；请求过滤器先清理再放行；留存环形淘汰（容量 2 存
+    3 条挤出最旧）与倒序检索（limit<=0 空、超量全量、不可变列表）；防御性登记
+    （空指纹忽略、计数下限 1、超长 SQL 截断 `...[truncated]`）与清空仅清列表而
+    累计口径单调（total/lastBreachAt 不清零）。
+  - `NPlusOneServiceTest`（4 例，scaffold-monitor）：limit 校验（1~200 之外 400
+    文案）、留存事件倒序映射视图（字段逐一断言）、状态视图装配（阈值/容量/条数/
+    累计/最近登记时间）、清空留列表保累计。
+  - `ReadinessServiceTest`（2 例，scaffold-monitor）：数据库可用 → UP（ok/up）；
+    不可用 → DOWN（database unavailable/down）；可降级依赖不参与就绪判定。
+- **测试**：后端 1405 → 1422 例全过（新增 17 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6ev。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：N+1 检测为常驻只读观测（零成本同构计数 + 有界留存），fail 模式默认关闭
+  仅在测试/IT profile 开启；就绪探针只看数据库（缓存故障不摘实例，《方案》§10.3
+  口径）。至此 E 口径候选业务主链路（告警收件箱、工作台报表、工作流门面、角色/菜单/
+  接口资源、OAuth2 回调、用户创建、IM 会话、job DAG 编排、N+1 检测/就绪探针）全部
+  收口，后续批次转向环境受限项或按需补强。
+
 ### 测试覆盖批次：任务 DAG 调度编排主链路回归（E11 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
