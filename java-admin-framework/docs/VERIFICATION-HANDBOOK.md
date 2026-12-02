@@ -4370,6 +4370,45 @@ DSLContext 深桩链（update→set→where→execute）无需显式 stub。
 
 ---
 
+### 3.6fd 工作流设计主链路测试回归（WorkflowDesignService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E20 批次——workflow 模块自定义工作流设计
+服务 WorkflowDesignService（草稿 → 发布 → 取消发布 → 再编辑全生命周期、BPMN 编译
+部署、发起变量构建）此前仅并发同 key 冲突路径有测试（KeyConflictTest，本批不重复）；
+沿用「mockStatic(SqlWriters) + 端口 mock」口径，发布用例走真实 BPMN 编译，零新增依赖。
+
+**实现**：`WorkflowDesignServiceChainTest`（15 例）锁定草稿骨架默认值与幂等创建、
+状态机守卫（仅草稿可编辑/仅已发布可取消/不存在 404）、删除墓碑 key 改名（含 128
+列宽截断）、发布链路（validateConfig 逐审批节点预检 → 真实 BPMN 编译 → 引擎部署 →
+版本递增与部署元数据/发布人回写；损坏节点 JSON 400 且不触达部署）、发起变量构建
+（表单合并、APPROVAL 注入 assignees/threshold/rejected、CC 仅 assignees、其余类型
+跳过、空受让人 400、ANY/ALL/RATIO 三种阈值口径）。
+
+**验收标准**：新测试类 15 例全过；后端累计 1528 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 幂等创建 | 查重命中未删除行返回既有设计；骨架 DRAFT/version 0/空节点边 JSON |
+| 状态机守卫 | 已发布保存 400 / 草稿取消发布 400 / 不存在 404 |
+| 墓碑删除 | key 加 `_del_<id>` 后缀释放唯一键；超长截断 ≤128；改名后逻辑删除 |
+| 发布链路 | validateConfig 预检 → 真实 BPMN 编译 → deploy 回写 deploymentId/defId；version null→1 |
+| 发起变量 | APPROVAL: assignees(字符串化)/threshold(ANY=1, ALL=n, RATIO=ceil(n×比例))/rejected=false；CC 仅 assignees；空受让人 400 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-workflow -am test -Dtest='WorkflowDesignServiceChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 15, Failures: 0, Errors: 0
+mvn -o test          # 预期 1528 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`argThat` 匹配器匹配其它调用时会收到 null 入参，lambda 须 null 安全；静态
+mock `SqlWriters.updateById` 的泛型 T 无法推断，捕获须用类型化 ArgumentCaptor；发布
+用例经真实 `BpmnWorkflowBuilder`（含 `WorkflowDesignValidator.validate`），节点图须为
+START→APPROVAL→END 连通最小图，否则编译预检拒绝。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

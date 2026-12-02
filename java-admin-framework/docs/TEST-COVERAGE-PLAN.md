@@ -177,6 +177,14 @@ RuntimeException 前缀/BusinessException 原文/FailedRow 原始值）、dryRun
 404、浏览计数 +1、list effective 可见性映射与排序白名单、offlineExpired 自动下线）。
 后端累计 1513 例全绿。announcement 模块服务级覆盖至此收口。
 
+**E20 批次（2026-12-02，workflow 设计主链路）**：`WorkflowDesignServiceChainTest`
+（15 例——草稿骨架默认值与幂等创建、状态机守卫（已发布保存 400/草稿取消发布 400/
+404）、删除墓碑 key 改名含 128 列宽截断、发布链路（validateConfig 预检 → 真实 BPMN
+编译 → 引擎部署 → 版本递增与部署元数据回写、损坏 JSON 400 不触达部署）、发起变量
+构建（表单合并/APPROVAL assignees+threshold(ANY/ALL/RATIO)+rejected/CC 仅 assignees/
+空受让人 400）。后端累计 1528 例全绿。workflow 设计服务覆盖至此收口（KeyConflict
+并发路径与主链路互补）。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |

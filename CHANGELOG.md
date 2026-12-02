@@ -4,6 +4,38 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：工作流设计主链路回归（E20 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中
+  workflow 模块自定义工作流设计服务 WorkflowDesignService（草稿 → 发布 → 取消发布 →
+  再编辑全生命周期、BPMN 编译部署、发起变量构建），此前该服务仅并发同 key 冲突
+  路径有测试（WorkflowDesignServiceKeyConflictTest，本批不重复覆盖）。
+- **实现**（纯测试，1 个测试类 / 15 例，无生产代码改动）：`WorkflowDesignServiceChainTest`：
+  - 草稿骨架与幂等创建：insert 捕获断言初始 DRAFT / version 0 / 空节点边 JSON；
+    查重命中未删除行时直接返回既有设计且不触达 insert。
+  - 状态机守卫：已发布保存 400「仅草稿态可编辑」、草稿取消发布 400「该设计未发布」、
+    不存在 404。
+  - 删除墓碑语义：key 加 `_del_<id>` 后缀释放唯一键后逻辑删除；超长 key（130 字符）
+    截断拼接，总长不超过 128（uk_tenant_key 列宽）。
+  - 发布链路（真实 BPMN 编译）：节点/边 JSON 经真实 ObjectMapper 序列化与解析；
+    发布前逐审批节点 `AssigneeResolver.validateConfig` 预检；`BpmnWorkflowBuilder.build`
+    真实编译 BPMN XML（断言含 processKey / userTask / 节点 id）；引擎 deploy 与
+    latestProcessDefinitionId 回写 deploymentId / processDefinitionId；version 递增
+    （null 起始 → 1）、status=PUBLISHED、publishedBy 取自安全上下文、publishedAt 落值；
+    损坏节点 JSON 400「节点 JSON 解析失败」且不触达引擎部署。
+  - 发起变量构建：表单字段合并；APPROVAL 节点注入 `node_<id>_assignees`（字符串化）、
+    `node_<id>_threshold`（ANY 默认 1 / ALL=人数 / RATIO=ceil(人数×比例)，如
+    ceil(3×0.5)=2）、`rejected_<id>=false`；CC 节点仅注入受让人；START/GATEWAY/END
+    不解析受让人；审批节点空受让人 400 拦截（提示节点名与配置指引）。
+- **测试**：后端 1513 → 1528 例全过（新增 15 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6fd。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`argThat` 匹配器在匹配其它调用时会收到 null 入参，lambda 必须 null 安全
+  （`n != null && ...`）否则 NPE；静态 mock 的 `SqlWriters.updateById` 泛型 T 无法推断，
+  捕获断言须用类型化 ArgumentCaptor 而非 `argThat(d -> d.getStatus())`；发布用例走真实
+  `BpmnWorkflowBuilder`（含 `WorkflowDesignValidator.validate` 预检），节点图须为
+  START→APPROVAL→END 连通最小图。
+
 ### 测试覆盖批次：公告服务主链路回归（E19 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 system
