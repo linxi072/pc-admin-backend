@@ -141,6 +141,13 @@ SCHEDULED、栏目两类拒绝、更新前版本快照（C4）与置空列显式
 `int → Integer`（控制器省略 ttlHours 时拆箱 NPE → 500，null 回落默认 24h）。
 后端累计 1455 例全绿。cms 模块主链路至此收口。
 
+**E15 批次（2026-12-02，codegen 生成主链路）**：`TableSchemaServiceTest`（4 例——
+空白表名不触库、表缺失返回 null、字段元信息映射（tinyint(1)→Boolean/主键/自增/
+驼峰字段/表名推导类名）、业务表清单）与 `CodeGenServiceTest`（4 例——404/400 守卫、
+预览清单后端六层恒定 + 前端两文件受 withFrontend 控制、功能名/作者缺省回落、zip
+entry 与预览一一对应且内容一致、zip 文件名含裁剪表名）。后端累计 1463 例全绿。
+codegen 服务层至此收口。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |

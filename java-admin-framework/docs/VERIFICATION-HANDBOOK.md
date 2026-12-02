@@ -4169,6 +4169,42 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ey 代码生成主链路测试回归（TableSchemaService / CodeGenService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E15 批次——codegen 服务层此前无测试
+（模板注入防护/类型映射已有专项）；沿用「纯单测 + mock(DSLContext)/mock(表结构服务)」
+口径，模板渲染走真实实现（纯字符串拼装），零新增依赖。
+
+**实现**：`TableSchemaServiceTest`（4 例）锁定 information_schema 原生查询——空白表名
+不触库、表缺失返回 null、字段映射（tinyint(1)→Boolean、主键/可空/自增标志、驼峰字段、
+表名推导类名）、业务表清单。`CodeGenServiceTest`（4 例）锁定守卫（404 表不存在 /
+400 无字段）、预览清单（后端六层恒定 + 前端两文件受 withFrontend 控制、路径含模块
+包段、功能名/作者缺省回落）、zip entry 与预览一一对应且内容一致、zip 文件名含裁剪表名。
+
+**验收标准**：两个新测试类 8 例全过；后端累计 1463 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 生成清单契约 | 后端六层恒定；前端 `XxxView.vue` + `api/<module>.js` 由 withFrontend 控制 |
+| 缺省回落 | 功能名→表注释→类名；作者→配置默认值 |
+| 打包一致性 | zip entry 路径与预览文件一一对应、内容字节一致（Zip Slip 由 GenOption 构造期拦截） |
+| 元信息映射 | tinyint(1)→Boolean；主键/可空/自增标志；驼峰字段；表名推导类名 |
+| 查询守卫 | 空白表名不触库；表缺失（注释查询空）返回 null 交上层转 404 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-codegen -am test -Dtest='TableSchemaServiceTest,CodeGenServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 8, Failures: 0, Errors: 0
+mvn -o test          # 预期 1463 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：原生查询桩按 SQL 特征路由、varargs binds 用 `any(Object[].class)` 通配；
+字段元信息经 `forEach(Consumer)` 逐行消费（非 `fetch(mapper)`），桩须对应方法；
+行数据用真实 `Record`（Map 构造）而非 mock。codegen 服务层至此收口。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

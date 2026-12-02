@@ -4,6 +4,31 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：代码生成主链路回归（E15 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 codegen
+  模块此前无测试的服务层：表结构读取（TableSchemaService，information_schema 原生查询）
+  与代码生成编排（CodeGenService，预览/打包下载，模板渲染此前仅注入防护有测试）。
+- **实现**（纯测试，2 个测试类 / 8 例，无生产代码改动）：
+  - `TableSchemaServiceTest`（4 例）：空白表名不触库直接返回 null（上层转 404）、
+    表不存在（注释查询空）返回 null、字段元信息映射（bigint→Long 主键/自增标志、
+    varchar→String 驼峰字段名、tinyint(1)→Boolean 布尔语义列、可空标志）、表名推导
+    类名（sys_user→User）、业务表清单（排除视图按表名排序）。行数据用真实 Record
+    （Map 构造），原生查询按 SQL 特征路由桩（varargs binds 用 any(Object[].class) 通配）。
+  - `CodeGenServiceTest`（4 例）：表不存在 404「表不存在」与空字段 400「表无字段」
+    守卫；预览清单——后端六层恒定（DO/VO/Query/Controller/Service/ServiceImpl）、
+    前端两文件由 withFrontend 控制（UserView.vue + api/user.js）、路径含模块包段、
+    内容含基包与类名、功能名缺省回落表注释、作者缺省回落配置默认值；zip 打包
+    entry 与预览路径一一对应且内容字节一致（ZipInputStream 逐条断言）；zip 文件名
+    含裁剪后的表名。
+- **测试**：后端 1455 → 1463 例全过（新增 8 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6ey。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：模板文件名契约由测试锁定（DO/VO/Query/Controller/Service/ServiceImpl、
+  `XxxView.vue`、`api/<module>.js`）；生成结果为文本预览不落盘（zip 仅内存流）；
+  TableSchemaService 的字段消费用 `forEach(Consumer)` 而非 `fetch(mapper)`，桩须
+  对应方法。codegen 服务层至此收口（模板注入防护/类型映射此前已覆盖）。
+
 ### 测试覆盖批次：CMS 栏目守卫与版本/预览令牌回归（E14 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批收口 cms
