@@ -34,9 +34,14 @@ public final class CmsPreviewTokenRules {
         return true;
     }
 
-    /** 计算过期时间：now + TTL 小时。 */
-    public static LocalDateTime expiryAfter(LocalDateTime now, int ttlHours) {
-        int hours = ttlHours <= 0 ? DEFAULT_TTL_HOURS : ttlHours;
+    /**
+     * 计算过期时间：now + TTL 小时。
+     *
+     * <p>TTL 为 null / 非正数时回落默认 24h（控制器 {@code @RequestParam(required = false)}
+     * 允许省略 ttlHours，历史实现按 {@code int} 拆箱在省略参数时抛 NPE——测试驱动修复）。</p>
+     */
+    public static LocalDateTime expiryAfter(LocalDateTime now, Integer ttlHours) {
+        int hours = ttlHours == null || ttlHours <= 0 ? DEFAULT_TTL_HOURS : ttlHours;
         return now.plusHours(hours);
     }
 

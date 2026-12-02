@@ -4093,8 +4093,9 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ### 3.6ew CMS 文章服务主链路测试回归（CmsArticleService）
 
-**背景**：TEST-COVERAGE-PLAN 目标线预研 E13 批次——cms 模块此前零测试，本批覆盖
-核心服务 CmsArticleService（创建/更新/发布态流转/定时发布/批量操作/回收站）；沿用
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E13 批次——cms 模块此前仅规则层与树构建/
+状态校验/浏览计数口径有局部测试，本批覆盖核心服务 CmsArticleService 的文章管理主链路
+（E13 条目初稿「模块零测试」表述失实，E14 批次核实修正）；沿用
 「纯单测 + mockStatic(SqlWriters)」口径，零新增依赖。
 
 **实现**：`CmsArticleServiceChainTest`（15 例）锁定创建默认 DRAFT 与作者回落、直接
@@ -4125,6 +4126,46 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 **注意**：`SqlWriters` 条件的 `toString` 仅渲染占位符 `?`，静态桩无法按参数值路由——
 批量恢复用例按「归一保序 + 调用次序」桩定。cms 剩余服务（栏目树、版本、公共查询、
 预览令牌）与 system 模块大服务（通知/租户/导入导出）按 E 口径后续批次继续。
+
+---
+
+### 3.6ex CMS 栏目守卫与版本/预览令牌测试回归（CmsCategoryService / CmsArticleVersionService / CmsPreviewTokenService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E14 批次——收口 cms 剩余未测服务（栏目
+CRUD 守卫、文章版本历史 C4、草稿预览令牌 C6）；沿用「纯单测 +
+mockStatic(SqlWriters)」口径，零新增依赖。
+
+**实现**：`CmsCategoryServiceChainTest`（5 例）锁定编码唯一（更新排除自身）、父栏目
+存在性、缺省归一、删除守卫文案与放行。`CmsArticleVersionServiceChainTest`（7 例）
+锁定快照去重（内容未变跳过）、版本号 max+1、回滚三类拒绝、写回显式清排期
+（OFFLINE 目标保留 offline_at）、回滚动作固化新版本（v3/回滚自 v1）。
+`CmsPreviewTokenServiceChainTest`（6 例）锁定令牌生成（32 位十六进制、TTL 缺省 24h）
+与统一 404 校验语义（不泄露令牌有效性）。**测试驱动修复**：
+`CmsPreviewTokenRules.expiryAfter` 参数 `int → Integer` 并对 null 回落默认 24h——
+控制器省略 ttlHours 参数时历史实现拆箱 NPE（500）。
+
+**验收标准**：三个新测试类 18 例全过（含既有规则测试回归）；后端累计 1455 例、
+前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 栏目不变式 | 编码租户内唯一（更新排除自身）；删除前无子栏目且无关联文章 |
+| 快照去重 | 内容未变跳过重复快照；版本号单调 max+1 |
+| 回滚语义 | 写回显式清排期（快照不含排期字段）；OFFLINE 目标保留 offline_at；回滚动作固化新版本 |
+| 令牌安全 | 无连字符 32 位十六进制；格式/不存在/过期/文章删除统一 404 不泄露有效性 |
+| fail-fast 修复 | 省略 TTL 参数不再 NPE，回落默认 24h |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-cms -am test -Dtest='CmsCategoryServiceChainTest,CmsArticleVersionServiceChainTest,CmsPreviewTokenServiceChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 18, Failures: 0, Errors: 0
+mvn -o test          # 预期 1455 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`SqlWriters` 条件 `toString` 仅渲染占位符 `?`，静态桩无法按参数值路由；
+回滚固化新版本依赖内容差异（与最新版本同内容时被 sameContent 去重跳过）。cms 模块
+主链路至此收口（规则层/树/状态校验/浏览计数口径/文章 CRUD/版本/预览令牌/删除守卫）。
 
 ---
 

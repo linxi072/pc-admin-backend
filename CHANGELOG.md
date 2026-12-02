@@ -4,12 +4,44 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：CMS 栏目守卫与版本/预览令牌回归（E14 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批收口 cms
+  剩余未测服务：栏目 CRUD 守卫（编码冲突/父栏目存在性/删除守卫，树构建与状态校验
+  已有专项不重复覆盖）、文章版本历史（C4 快照/回滚）、草稿预览令牌（C6 生成/校验）；
+  沿用「纯单测 + mockStatic(SqlWriters)」口径，零新增依赖。
+- **实现**（纯测试，3 个测试类 / 18 例 + 1 处生产缺陷修复）：
+  - `CmsCategoryServiceChainTest`（5 例）：编码租户内唯一（更新排除自身不误报冲突）、
+    父栏目存在性 404、缺省归一（parentId 0 → null、sortNo 0、状态缺省 ACTIVE、操作人
+    回落）、删除守卫（子栏目/关联文章存在时拒绝，文案与计数对齐前端）、清零后放行
+    逻辑删除、404 查询。
+  - `CmsArticleVersionServiceChainTest`（7 例）：内容未变跳过重复快照、版本号取
+    max+1 分配（含 null 元素容错）、版本列表升序映射、回滚三类拒绝（文章不存在 /
+    目标版本不存在 / 回滚到当前版本）、回滚写回主表显式清排期（快照不含排期字段）、
+    目标非 OFFLINE 时同时清下线时间（OFFLINE 目标保留）、回滚动作固化新版本
+    （versionNo=3、remark「回滚自 v1」，内容与最新版本不同不被去重跳过）。
+  - `CmsPreviewTokenServiceChainTest`（6 例）：生成令牌（文章须存在、无连字符 32 位
+    十六进制、TTL 缺省 24h、非法 TTL 钳默认）、校验统一 404 语义（格式非法 / 令牌
+    不存在 / 已过期 / 文章已删除均同一文案，不泄露令牌有效性）、有效令牌返回文章视图。
+  - **测试驱动修复**：`CmsPreviewTokenRules.expiryAfter` 参数由 `int` 改为 `Integer` 并
+    对 null 回落默认 24h——控制器 `@RequestParam(required = false) Integer ttlHours`
+    允许省略，历史实现拆箱 NPE 导致「生成预览令牌不传 TTL 即 500」（既有规则测试
+    的 int 字面量调用向后兼容，全部通过）。
+- **测试**：后端 1437 → 1455 例全过（新增 18 例）；前端 165 例不变。定向命令见验收
+  手册 §3.6ex。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：`SqlWriters` 条件 `toString` 仅渲染占位符 `?`，静态桩无法按参数值路由；
+  版本回滚的「回滚动作固化新版本」依赖内容差异（与最新版本同内容时被 sameContent
+  去重跳过——如回滚后内容恰好与当前一致），该边界语义由测试锁定。cms 模块至此
+  主链路收口（规则层/树/状态校验/浏览计数口径/文章 CRUD/版本/预览令牌/删除守卫）。
+
 ### 测试覆盖批次：CMS 文章服务主链路回归（E13 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进——本批选中 cms
-  模块（该模块此前**零测试**）的核心服务 CmsArticleService（创建/更新/发布态流转/
-  定时发布/浏览计数/批量移动与排序/回收站恢复与彻底删除）；沿用「纯单测 +
-  mockStatic(SqlWriters)」口径，零新增依赖。
+  模块的核心服务 CmsArticleService（创建/更新/发布态流转/定时发布/浏览计数/批量移动
+  与排序/回收站恢复与彻底删除；该模块此前仅规则层与树构建/状态校验/浏览计数口径有
+  局部测试，文章管理主链路无覆盖——E13 条目初稿「零测试」表述失实，E14 批次核实
+  修正）；沿用「纯单测 + mockStatic(SqlWriters)」口径，零新增依赖。
 - **实现**（纯测试，1 个测试类 / 15 例，无生产代码改动）：
   - `CmsArticleServiceChainTest`（15 例）：创建默认 DRAFT、作者缺省回落当前操作人
     displayName、浏览计数清零起步；直接以 PUBLISHED 创建补登发布时间并广播一次
