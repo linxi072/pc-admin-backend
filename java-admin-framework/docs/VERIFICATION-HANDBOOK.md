@@ -4284,6 +4284,51 @@ protected，用匿名子类实例化。序列化先行于网关查找是本服�
 
 ---
 
+### 3.6fb 导入中心运行时测试回归（ImportCenterService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E18 批次——system 模块导入中心运行时
+ImportCenterService（模板注册/查找、格式识别 → 解析 → 表头校验 → 逐行校验/导入，
+单段/多段双模式）此前无任何测试。测试用真实格式编解码（CSV 字节 + `XlsxDataExporter`
+构造的工作簿）而非 mock 解析器，锁定「导出 → 编辑 → 回导」闭环。
+
+**实现**：`ImportCenterServiceTest`（15 例）锁定模板契约与守卫（tasks() 透出、未知
+编码 404、非法后缀/空内容/表头列数/表头列名/超行数 400 且零落库）、逐行独立语义
+（校验失败不触达 importRow、多字段错误「；」连接、RuntimeException 转「导入失败：」
+前缀不中断、BusinessException 原文透传、FailedRow 保留原始值与来源段名）、dryRun
+只校验不落库、全空行跳过不计入、错误明细上限与真实失败计数分离、多段 CSV 拒收、
+工作表名忽略大小写匹配与逐段统计。
+
+**测试驱动的缺陷修复**：`importMultiSegment` 原按段顺序「落库一段再检查下一段」，
+后续段缺失工作表/表头不符时前段已落库（半截导入），与 Javadoc「缺失工作表或表头不符
+即整体拒绝」矛盾。修复为先预检全部段（`resolved` 映射：存在性 + 表头校验）再统一
+逐段落库；新增 2 例锁定拒绝后零落库。
+
+**验收标准**：新测试类 15 例全过；后端累计 1497 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 上传守卫 | 后缀/空内容/表头（列数+列名，定位到第 N 列）/行数上限 400，守卫期零落库 |
+| 逐行独立 | 校验失败不落库；落库异常转行错误（BusinessException 原文、RuntimeException 加前缀）不中断 |
+| dryRun 语义 | 只调 validate 不调 importRow；successCount = 校验通过行数 |
+| 统计口径 | 全空行不计入；failureCount 真实值与 errors/failedRows 上限（maxErrors）分离 |
+| 多段整体拒绝 | 缺失工作表/表头不符在**任何落库前**拒绝（预检全部段）；段统计与段定义同序 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-system -am test -Dtest='ImportCenterServiceTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 15, Failures: 0, Errors: 0
+mvn -o test          # 预期 1497 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：多段导入逐行独立落库（无整体事务），「整体拒绝」仅覆盖守卫类异常
+（缺段/表头不符/超行数）；逐行业务异常仍按逐行独立语义计入失败明细。多段用例以
+`XlsxDataExporter.exportWorkbook` 构造真实工作簿（工作表名可用大小写变体验证
+`TreeMap(String.CASE_INSENSITIVE_ORDER)` 匹配），失败报告行（FailedRow.segment）
+记录的是**段定义名**而非上传文件中的大小写变体。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

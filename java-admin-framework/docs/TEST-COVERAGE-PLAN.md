@@ -161,6 +161,15 @@ DATA/SEQ_UNASSIGNED/traceId 空串/payload JSON）、非 DELIVERED（NOT_LOCAL/
 SESSION_CLOSED）不计、批量混合结果仅计 DELIVERED 且逐用户 key 顺序断言、空集合 0、
 广播单次 broadcast 调用 + key="broadcast" + 逐连接计数）。后端累计 1482 例全绿。
 
+**E18 批次（2026-12-02，system 导入中心运行时）**：`ImportCenterServiceTest`
+（15 例——模板查找 404、上传守卫五类 400 且零落库、逐行独立语义（校验失败不落库/
+RuntimeException 前缀/BusinessException 原文/FailedRow 原始值）、dryRun 只校验、
+全空行跳过、错误明细上限与真实失败计数分离、多段 CSV 拒收、工作表名大小写无关匹配
+与逐段统计）。**测试驱动修复**：`importMultiSegment` 半截导入缺陷——原实现按段顺序
+落库，后续段缺失工作表/表头不符时前段已落库，与「缺失工作表或表头不符即整体拒绝」
+契约矛盾；修复为先预检全部段再统一落库，新增 2 例锁定拒绝后零落库。后端累计
+1497 例全绿。
+
 本批新增 5 测试类 / 29 例（后端累计 253 例全绿）：
 
 | 测试类 | 覆盖链路 | 用例数 |

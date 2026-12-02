@@ -197,6 +197,18 @@ public class ImportCenterService {
             byName.put(s.name().trim(), s);
         }
 
+        // 预检全部段：缺失工作表 / 表头不符在落库前整体拒绝，
+        // 避免按段顺序落库后才发现后续段异常造成「半截导入」（契约见方法 Javadoc）
+        Map<SegmentSpec, TabularData> resolved = new LinkedHashMap<>();
+        for (SegmentSpec spec : task.segments()) {
+            Segment seg = byName.get(spec.name().trim());
+            if (seg == null) {
+                throw BusinessException.badRequest("缺少工作表「" + spec.name() + "」：文件中未找到该工作表");
+            }
+            validateHeaders(spec.name(), spec.headers(), seg.data().headers());
+            resolved.put(spec, seg.data());
+        }
+
         int totalRows = segments.stream().mapToInt(Segment::rowCount).sum();
         int maxRows = importProperties.getMaxRows();
         if (totalRows > maxRows) {
@@ -209,13 +221,9 @@ public class ImportCenterService {
         int processed = 0;
         List<SegmentResult> segResults = new ArrayList<>();
 
-        for (SegmentSpec spec : task.segments()) {
-            Segment seg = byName.get(spec.name().trim());
-            if (seg == null) {
-                throw BusinessException.badRequest("缺少工作表「" + spec.name() + "」：文件中未找到该工作表");
-            }
-            TabularData data = seg.data();
-            validateHeaders(spec.name(), spec.headers(), data.headers());
+        for (Map.Entry<SegmentSpec, TabularData> entry : resolved.entrySet()) {
+            SegmentSpec spec = entry.getKey();
+            TabularData data = entry.getValue();
 
             int segTotal = 0;
             int segOk = 0;
