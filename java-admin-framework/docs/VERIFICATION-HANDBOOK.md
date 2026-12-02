@@ -3971,6 +3971,49 @@ Readiness 等）按 E 口径后续批次继续。
 
 ---
 
+### 3.6et IM 会话主链路测试回归（ImConversationService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E10 批次——im 模块会话服务主链路
+（创建校验、成员增删、退出与删除），此前仅规则层（ImRules）与消息服务有测试；
+沿用「纯单测 + Mock（mockStatic(SqlWriters)）」口径，零新增依赖。
+
+**实现**：`ImConversationServiceChainTest`（12 例）锁定创建校验四类拒绝（类型
+白名单 / 成员为空 / P2P 成员数 / 成员含本人）；P2P 不落标题、GROUP 保留标题、
+创建者去重并入（LinkedHashSet 语义）且自动 OWNER 入会、对方 MEMBER；群成员增删
+——P2P 拒绝、唯一键「复活已删除行」（deleted=1 行 updateById 复活而非 insert）、
+无历史行才新建、群主不可被移除、成员不存在、群主移除他人走逻辑删除；退出链路
+——非成员拒绝、最后一名成员退群整体逻辑删除（会话 + 成员 + 消息）、群主退出且仍有
+成员时按成员行 id 升序交接最早成员（memberRole 置 OWNER + 会话 ownerId 同步 +
+自身逻辑删除）；删除会话仅群主且级联逻辑删除全部成员与消息。
+
+**验收标准**：新测试类 12 例全过；后端累计 1392 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 创建者并入去重 | LinkedHashSet 去重 + 创建者并入，重复成员不重复入会 |
+| 唯一键复活语义 | deleted=1 历史行 updateById 复活（deleted=0 + status=ACTIVE），不 insert |
+| 群主不变式 | 群主不可被移除；退出且仍有成员时交接最早成员（行 id 升序） |
+| 交接一致性 | 新 OWNER memberRole 与会话 ownerId 同步更新，退出者自身逻辑删除 |
+| 级联删除 | 仅群主可删；会话 + 全部成员 + 全部消息统一逻辑删除 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-im -am test -Dtest='ImConversationServiceChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 12, Failures: 0, Errors: 0
+mvn -o test          # 预期 1392 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：群主交接路径调用 `fetchList` 的 5 参重载（Condition + OrderField 变长参数），
+测试桩须按 5 个 matcher 编写——4 参重载桩不会命中带排序的调用（Mockito 单 `any()`
+只匹配恰好一个 vararg 元素）；级联删除桩返回的实体须带 id，否则 `delete(..., null, true)`
+与 verify 侧 `any(Long.class)` 不匹配（null 不命中类型匹配器）导致静态桩 verify 报错。
+「后端累计」口径自本轮起按 surefire 模块汇总实测（HEAD 基线复跑为 1380 例，此前条目
+所记 1389 系统计口径偏差）。业务模块剩余主链路（job 调度编排、NPlusOne/Readiness 等）
+按 E 口径后续批次继续。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用

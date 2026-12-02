@@ -4,6 +4,29 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+### 测试覆盖批次：IM 会话主链路回归（E10 目标线预研）
+
+- **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
+  im 模块会话服务主链路（ImConversationService），此前仅规则层（ImRules）与消息服务
+  有测试；沿用「纯单测 + Mock（mockStatic(SqlWriters)）」口径，零新增依赖。
+- **实现**（纯测试，1 个测试类 / 12 例，无生产代码改动）：
+  - `ImConversationServiceChainTest`（12 例）：创建校验四类拒绝（类型白名单 / 成员为空 /
+    P2P 成员数 / 成员含本人）与拒绝顺序；P2P 不落标题、GROUP 保留标题；创建者去重并入
+    （LinkedHashSet 语义）且自动 OWNER 入会、对方 MEMBER；群成员增删——P2P 拒绝、
+    唯一键「复活已删除行」（deleted=1 行 updateById 复活而非 insert）、无历史行才新建、
+    群主不可被移除、成员不存在 404、群主移除他人走逻辑删除；退出链路——非成员拒绝、
+    最后一名成员退群整体逻辑删除（会话 + 成员 + 消息）、群主退出且仍有成员时按成员行
+    id 升序交接最早成员（memberRole 置 OWNER + 会话 ownerId 同步 + 自身逻辑删除）；
+    删除会话仅群主且级联逻辑删除全部成员与消息。
+- **测试**：后端 1380 → 1392 例全过（新增 12 例；「累计口径」自本轮起按 surefire
+  模块汇总实测——复跑 HEAD 基线为 1380 例，此前条目所记 1389 系统计口径偏差，予以
+  修正）；前端 165 例不变。定向命令见验收手册 §3.6et。
+- **验证**：Lint、前端 Vitest、Vite 生产构建、门禁 `--strict` 全绿。
+- **注意**：群主交接桩须匹配 `fetchList` 的 5 参重载（Condition + OrderField 变长参数），
+  4 参重载桩不会命中带排序的调用——Mockito 单 `any()` 只匹配恰好一个 vararg 元素；
+  级联删除桩返回的实体须带 id，否则 `any(Long.class)` 不匹配 null 导致 verify 报错。
+  业务模块剩余主链路（job 调度编排、NPlusOne/Readiness 等）按 E 口径后续批次继续。
+
 ### 测试覆盖批次：告警接收环形收件箱与运维查询链路（E9 目标线预研）
 
 - **背景**：按 TEST-COVERAGE-PLAN §3.5「目标线预研」E 口径继续推进业务模块——本批选中
