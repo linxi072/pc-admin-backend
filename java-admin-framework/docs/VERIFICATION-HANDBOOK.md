@@ -4091,6 +4091,43 @@ python3 scripts/check-all.py --strict   # 预期 EXIT=0
 
 ---
 
+### 3.6ew CMS 文章服务主链路测试回归（CmsArticleService）
+
+**背景**：TEST-COVERAGE-PLAN 目标线预研 E13 批次——cms 模块此前零测试，本批覆盖
+核心服务 CmsArticleService（创建/更新/发布态流转/定时发布/批量操作/回收站）；沿用
+「纯单测 + mockStatic(SqlWriters)」口径，零新增依赖。
+
+**实现**：`CmsArticleServiceChainTest`（15 例）锁定创建默认 DRAFT 与作者回落、直接
+PUBLISHED 创建补登发布时间并广播事件、未来排期归 SCHEDULED、栏目两类拒绝；更新前
+版本快照（C4）与置空列显式声明（取消排期 / 清下线时间）；发布/下线幂等（不刷时间戳、
+不重复广播、不触碰存储）；重新发布清下线时间与排期；浏览计数失败仅告警不阻塞；定时
+发布逐条容错；批量移动/排序/恢复归一去重与缺失跳过；悬挂栏目守卫；彻底删除级联
+物理清理版本与预览令牌。
+
+**验收标准**：新测试类 15 例全过；后端累计 1437 例、前端 165 例、门禁 --strict 全绿。
+
+| 契约 | 覆盖点 |
+|---|---|
+| 发布一致性 | 转入 PUBLISHED 的所有路径（创建 / 更新 / 发布 / 定时）共用「补登 publishedAt + 广播一次」 |
+| 幂等流转 | 已 PUBLISHED/OFFLINE 重复调用不刷时间戳、不重复广播、不触碰存储 |
+| 置空列契约 | updateById 跳过 null，取消排期 / 清下线时间须显式声明 nullColumns |
+| 批量原子性 | 归一去重（重复 id 保留首现）、缺失/悬挂 id 跳过回报、不抛错中断 |
+| 回收站守卫 | 仅回收站文章可恢复/彻底删除；栏目已删除拒绝恢复；purge 级联物理清理 |
+
+```bash
+cd java-admin-framework
+mvn -o -pl scaffold-cms -am test -Dtest='CmsArticleServiceChainTest' -Dsurefire.failIfNoSpecifiedTests=false
+# 预期 Tests run: 15, Failures: 0, Errors: 0
+mvn -o test          # 预期 1437 例全过，BUILD SUCCESS
+python3 scripts/check-all.py --strict   # 预期 EXIT=0
+```
+
+**注意**：`SqlWriters` 条件的 `toString` 仅渲染占位符 `?`，静态桩无法按参数值路由——
+批量恢复用例按「归一保序 + 调用次序」桩定。cms 剩余服务（栏目树、版本、公共查询、
+预览令牌）与 system 模块大服务（通知/租户/导入导出）按 E 口径后续批次继续。
+
+---
+
 ## 3.7 组件库（已移除）
 
 `@acme/admin-ui` 组件库（`pc-admin-ui/` 独立包）与 i18n 引擎已移除。所有视图组件由主应用
