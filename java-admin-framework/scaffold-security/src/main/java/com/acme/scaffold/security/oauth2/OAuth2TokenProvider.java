@@ -64,7 +64,7 @@ public class OAuth2TokenProvider {
      * </ul>
      */
     public String issueUserToken(String clientId, Long userId, String username, int tokenVersion,
-                                 Set<String> scopes, Set<String> authorities) {
+                                 Set<String> scopes, Set<String> authorities, Set<String> roles) {
         RSAPrivateKey key = keys.getPrivateKey();
         Date now = new Date();
         long ttlMillis = properties.getOauth2TokenTtl().toMillis();
@@ -83,6 +83,8 @@ public class OAuth2TokenProvider {
                 .claim("client_id", clientId)
                 .claim("scope", scope)
                 .claim("authorities", auth)
+                .claim("roles", roles == null || roles.isEmpty()
+                        ? "" : roles.stream().sorted().collect(Collectors.joining(",")))
                 .claim("username", username)
                 .claim("tokenVersion", tokenVersion)
                 .id(UUID.randomUUID().toString())
@@ -118,10 +120,10 @@ public class OAuth2TokenProvider {
 
     /**
      * 签发代表资源拥有者的 OAuth2 令牌（jti 由调用方透传，便于 {@code OAuth2TokenEndpoint} 落库注册表）。
-     * 其余语义与 {@link #issueUserToken(String, Long, String, int, Set, Set)} 一致。
+     * 其余语义与 {@link #issueUserToken(String, Long, String, int, Set, Set, Set)} 一致。
      */
     public String issueUserToken(String clientId, Long userId, String username, int tokenVersion,
-                                 Set<String> scopes, Set<String> authorities, String jti) {
+                                 Set<String> scopes, Set<String> authorities, Set<String> roles, String jti) {
         RSAPrivateKey key = keys.getPrivateKey();
         Date now = new Date();
         long ttlMillis = properties.getOauth2TokenTtl().toMillis();
@@ -140,6 +142,8 @@ public class OAuth2TokenProvider {
                 .claim("client_id", clientId)
                 .claim("scope", scope)
                 .claim("authorities", auth)
+                .claim("roles", roles == null || roles.isEmpty()
+                        ? "" : roles.stream().sorted().collect(Collectors.joining(",")))
                 .claim("username", username)
                 .claim("tokenVersion", tokenVersion)
                 .id(jti)

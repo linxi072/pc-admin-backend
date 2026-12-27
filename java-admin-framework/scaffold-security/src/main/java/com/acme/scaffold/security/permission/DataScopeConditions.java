@@ -11,16 +11,14 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 把 {@link DataScopeContext} 里的范围结果翻译成 jOOQ 查询条件，供 Service 直接拼进 WHERE。
  *
- * <p>规则（与 {@link DefaultDataScopeProvider} 的解析语义一一对应）：
+ * <p>规则（fail-closed，配置缺失/异常一律不放行任何数据行）：
  * <ul>
- *   <li>无上下文 / {@code ALL} → 不加条件；</li>
+ *   <li>无上下文 / {@code ALL} → 无上下文返回恒假，仅显式 {@code ALL} 不加条件；</li>
  *   <li>{@code SELF} → 有「本人」列时按 {@code userColumn = 当前用户}；没有时退化为
  *       「本人所属部门」子查询（如部门树），用户未挂部门则查不到任何行；</li>
  *   <li>{@code DEPT / DEPT_AND_CHILD / CUSTOM} → {@code orgColumn IN (机构集合)}；</li>
- *   <li>机构集合为空 → 不加条件（与 Provider 的「配了空集合降级为不限」保持一致）。</li>
+ *   <li>机构集合为空或目标列缺失 → 恒假并记录 WARN。</li>
  * </ul>
- *
- * <p>表上不存在目标列时记 WARN 并不加条件：配置错误应当可观测，但不应让列表接口 500。
  */
 @Slf4j
 public final class DataScopeConditions {
@@ -45,7 +43,8 @@ public final class DataScopeConditions {
     public static Condition of(SqlTables.TableRef table, String orgColumn, String userColumn) {
         DataScopeContext.Scope scope = DataScopeContext.current();
         if (scope == null || scope.result() == null) {
-            return DSL.trueCondition();
+            log.warn("数据权限上下文缺失，按 fail-closed 拒绝查询: table={}", table.name());
+            return DSL.falseCondition();
         }
         DataScopeResult result = scope.result();
         if (result.unrestricted()) {
@@ -53,7 +52,8 @@ public final class DataScopeConditions {
         }
         if (result.selfOnly()) {
             if (scope.userId() == null) {
-                return DSL.trueCondition();
+                log.warn("数据权限为 SELF 但无登录用户，按 fail-closed 拒绝查询: table={}", table.name());
+                return DSL.falseCondition();
             }
             if (userColumn != null && table.has(userColumn)) {
                 return table.field(userColumn, Long.class).eq(scope.userId());
@@ -62,23 +62,25 @@ public final class DataScopeConditions {
                 // 没有「本人」列的资源（如部门树）：退化为「本人所属部门」
                 return table.field(orgColumn, Long.class).in(orgOfUser(scope.userId()));
             }
-            return DSL.trueCondition();
+            log.warn("数据权限为 SELF 但目标列缺失，按 fail-closed 拒绝查询: table={}", table.name());
+            return DSL.falseCondition();
         }
         if (orgColumn == null || !table.has(orgColumn)) {
             // sys_user 已无 org_id 单列，机构过滤改走 sys_user_org 关联表
             if (table.name().equals(USER.name()) && "org_id".equals(orgColumn)) {
                 Set<Long> orgIds = result.orgIds();
                 if (orgIds == null || orgIds.isEmpty()) {
-                    return DSL.trueCondition();
+                    return DSL.falseCondition();
                 }
                 return USER.field("id", Long.class).in(userIdsInOrgs(orgIds));
             }
-            log.warn("数据权限列缺失，本次查询不加过滤: table={}, orgColumn={}", table.name(), orgColumn);
-            return DSL.trueCondition();
+            log.warn("数据权限列缺失，按 fail-closed 拒绝查询: table={}, orgColumn={}", table.name(), orgColumn);
+            return DSL.falseCondition();
         }
         Set<Long> orgIds = result.orgIds();
         if (orgIds == null || orgIds.isEmpty()) {
-            return DSL.trueCondition();
+            log.warn("数据权限机构集合为空，按 fail-closed 拒绝查询: table={}", table.name());
+            return DSL.falseCondition();
         }
         return table.field(orgColumn, Long.class).in(orgIds);
     }

@@ -17,4 +17,15 @@ public interface UserAccountDataPort {
 
     /** 按主键部分更新账号；仅 {@link UserAccountPatch} 中的非空字段参与写入。 */
     void updateById(Long id, UserAccountPatch patch);
+
+    /**
+     * 原子递增连续登录失败计数，并返回递增后的最新值。
+     *
+     * <p>必须使用数据库自增而非「读旧值 + 覆盖写」：并发爆破时多个失败请求若基于同一旧值
+     * 覆盖写回，失败次数会互相覆盖丢失，账号长期无法触发渐进式锁定。</p>
+     *
+     * @param id 账号主键
+     * @return 递增后的失败次数；账号不存在时返回 {@code 0}
+     */
+    int incrementFailedLoginCount(Long id);
 }

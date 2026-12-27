@@ -43,17 +43,24 @@ public class ReplayNonceService {
         if (nonce == null || nonce.isBlank()) {
             return false;
         }
-        Long existing = seen.get(nonce);
-        if (existing != null) {
-            if (existing > now) {
+        long expireAt = now + (long) ttlSeconds * 1000L;
+        // 原子占位：并发提交同一 nonce 时，只有一个线程能成功写入，其余视为重放。
+        Long previous = seen.putIfAbsent(nonce, expireAt);
+        if (previous != null) {
+            if (previous > now) {
+                // 仍在 TTL 内，判定为重放
                 return true;
             }
-            seen.remove(nonce);
+            // 已过期：原子替换并放行（replace 仅在旧值未变时生效，避免覆盖并发写入的新鲜记录）
+            if (seen.replace(nonce, previous, expireAt)) {
+                return false;
+            }
+            // 替换失败说明并发方已刷新为新鲜记录，按重放处理
+            return true;
         }
         if (seen.size() >= maxSize) {
             seen.entrySet().removeIf(e -> e.getValue() < now);
         }
-        seen.put(nonce, now + (long) ttlSeconds * 1000L);
         return false;
     }
 }

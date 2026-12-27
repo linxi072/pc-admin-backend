@@ -82,12 +82,16 @@ public class OAuth2TokenEndpoint {
 
         // Basic 认证头优先（RFC 6749 §2.3.1）
         if (authorization != null && authorization.startsWith("Basic ")) {
-            String decoded = new String(Base64.getDecoder().decode(authorization.substring(6)),
-                    StandardCharsets.UTF_8);
-            int idx = decoded.indexOf(':');
-            if (idx >= 0) {
-                clientId = decoded.substring(0, idx);
-                clientSecret = decoded.substring(idx + 1);
+            try {
+                String decoded = new String(Base64.getDecoder().decode(authorization.substring(6)),
+                        StandardCharsets.UTF_8);
+                int idx = decoded.indexOf(':');
+                if (idx >= 0) {
+                    clientId = decoded.substring(0, idx);
+                    clientSecret = decoded.substring(idx + 1);
+                }
+            } catch (IllegalArgumentException e) {
+                return error(HttpStatus.UNAUTHORIZED, "invalid_client", "Basic 认证头格式非法");
             }
         }
 
@@ -141,7 +145,7 @@ public class OAuth2TokenEndpoint {
         Set<String> granted = resolveScopes(client.scopes(), scope);
         String jti = UUID.randomUUID().toString();
         String accessToken = tokenProvider.issueUserToken(client.clientId(), user.userId(), user.username(),
-                user.tokenVersion(), granted, user.authorities(), jti);
+                user.tokenVersion(), granted, user.authorities(), user.roles(), jti);
         String scopeStr = granted.isEmpty() ? "" : granted.stream().sorted().collect(Collectors.joining(" "));
         recordIssuance(jti, client.clientId(), user.userId(), user.username(), granted, "USER", ttlSeconds);
         return ok(accessToken, scopeStr, ttlSeconds);
@@ -151,12 +155,10 @@ public class OAuth2TokenEndpoint {
                                                                      String redirectUri, String codeVerifier,
                                                                      long ttlSeconds) {
         OAuth2AuthorizationCodeService.CodeContext ctx = codeService.consume(code, client.clientId(), redirectUri, codeVerifier);
-        Set<String> granted = (ctx.scope() == null || ctx.scope().isBlank())
-                ? client.scopes()
-                : OpenApiClientRules.parseScopes(ctx.scope());
+        Set<String> granted = resolveScopes(client.scopes(), ctx.scope());
         String jti = UUID.randomUUID().toString();
         String accessToken = tokenProvider.issueUserToken(client.clientId(), ctx.userId(), ctx.username(),
-                ctx.tokenVersion(), granted, ctx.authorities(), jti);
+                ctx.tokenVersion(), granted, ctx.authorities(), ctx.roles(), jti);
         String scopeStr = granted.isEmpty() ? "" : granted.stream().sorted().collect(Collectors.joining(" "));
         recordIssuance(jti, client.clientId(), ctx.userId(), ctx.username(), granted, "USER", ttlSeconds);
         return ok(accessToken, scopeStr, ttlSeconds);

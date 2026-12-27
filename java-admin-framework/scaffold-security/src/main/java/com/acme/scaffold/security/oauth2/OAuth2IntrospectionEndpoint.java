@@ -35,10 +35,13 @@ public class OAuth2IntrospectionEndpoint {
 
     private final JwtDecoder decoder;
     private final OAuth2ClientDataPort clientPort;
+    private final OAuth2TokenRegistry tokenRegistry;
 
-    public OAuth2IntrospectionEndpoint(JwtDecoder decoder, OAuth2ClientDataPort clientPort) {
+    public OAuth2IntrospectionEndpoint(JwtDecoder decoder, OAuth2ClientDataPort clientPort,
+                                       OAuth2TokenRegistry tokenRegistry) {
         this.decoder = decoder;
         this.clientPort = clientPort;
+        this.tokenRegistry = tokenRegistry;
     }
 
     @PostMapping(value = "/introspect", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -59,6 +62,11 @@ public class OAuth2IntrospectionEndpoint {
 
         try {
             Jwt jwt = decoder.decode(token);
+            String jti = jwt.getClaimAsString("jti");
+            if (jti != null && tokenRegistry.isRevoked(jti)) {
+                return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                        .body(OAuth2IntrospectRules.inactive());
+            }
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
                     .body(OAuth2IntrospectRules.buildResponse(jwt));
         } catch (JwtException e) {
@@ -67,22 +75,40 @@ public class OAuth2IntrospectionEndpoint {
         }
     }
 
-    /** 调用方鉴权：Bearer 自身令牌（解码成功）或 Basic 客户端凭证（认证通过）。 */
+    /** 调用方鉴权：Basic 客户端凭证，或具备客户端身份/SCOPE_introspect 的 Bearer 令牌。 */
     private boolean callerAuthorized(String authorization) {
         if (authorization == null || authorization.isBlank()) {
             return false;
         }
         if (authorization.startsWith("Bearer ")) {
             try {
-                decoder.decode(authorization.substring(7).trim());
-                return true;
+                Jwt caller = decoder.decode(authorization.substring(7).trim());
+                String scope = caller.getClaimAsString("scope");
+                // scope 声明为原始 scope 列表（如 "read introspect"），SCOPE_ 前缀只在鉴权转换后出现。
+                boolean hasIntrospectScope = false;
+                if (scope != null) {
+                    for (String item : scope.split("[,;\\s]+")) {
+                        if ("introspect".equals(item) || "SCOPE_introspect".equals(item)) {
+                            hasIntrospectScope = true;
+                            break;
+                        }
+                    }
+                }
+                String clientId = caller.getClaimAsString("client_id");
+                boolean clientCredentials = clientId != null && clientId.equals(caller.getSubject());
+                return hasIntrospectScope || clientCredentials;
             } catch (JwtException e) {
                 return false;
             }
         }
         if (authorization.startsWith("Basic ")) {
-            String decoded = new String(Base64.getDecoder().decode(authorization.substring(6)),
-                    StandardCharsets.UTF_8);
+            String decoded;
+            try {
+                decoded = new String(Base64.getDecoder().decode(authorization.substring(6)),
+                        StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
             int idx = decoded.indexOf(':');
             if (idx < 0) {
                 return false;

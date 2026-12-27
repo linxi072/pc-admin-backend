@@ -29,6 +29,10 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
+        String clientId = jwt.getClaimAsString("clientId");
+        if (clientId == null || clientId.isBlank()) {
+            clientId = jwt.getClaimAsString("client_id");
+        }
         String subject = jwt.getSubject();
         Long userId;
         String username;
@@ -40,10 +44,7 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
             }
         } else {
             // 非数字 subject：OAuth2 客户端令牌（sub=client_id），无用户身份
-            username = jwt.getClaimAsString("clientId");
-            if (username == null || username.isBlank()) {
-                username = subject != null ? subject : "";
-            }
+            username = clientId != null && !clientId.isBlank() ? clientId : (subject != null ? subject : "");
             userId = null;
         }
 
@@ -69,7 +70,6 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
         // 统一按 Number 取值再 intValue()，缺失或非数值回落为 1（兼容历史 token）。
         Object tokenVersionClaim = jwt.getClaim("tokenVersion");
         Integer tokenVersion = tokenVersionClaim instanceof Number n ? n.intValue() : 1;
-        String clientId = jwt.getClaimAsString("clientId");
 
         CurrentPrincipal principal = new CurrentPrincipal(
                 userId, username, username, 0L, clientId, tokenVersion, roles, authorities);

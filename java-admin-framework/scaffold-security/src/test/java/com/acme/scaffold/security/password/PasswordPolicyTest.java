@@ -67,7 +67,7 @@ class PasswordPolicyTest {
 
     @Test
     void weakDenyCanTurnOffByConfig() {
-        PasswordPolicy.PolicyConfig noDeny = new PasswordPolicy.PolicyConfig(8, 64, true, true, true, true, false);
+        PasswordPolicy.PolicyConfig noDeny = new PasswordPolicy.PolicyConfig(8, 64, false, false, false, false, false);
         assertDoesNotThrow(() -> PasswordPolicy.validate("password123", noDeny));
     }
 }

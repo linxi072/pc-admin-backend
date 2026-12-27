@@ -23,6 +23,7 @@ import com.acme.scaffold.security.password.PasswordPolicy;
 import com.acme.scaffold.security.permission.PermissionService;
 import com.acme.scaffold.security.token.rules.SessionLimitRules;
 import com.acme.scaffold.security.token.service.RefreshTokenService;
+import com.acme.scaffold.security.token.service.TokenVersionService;
 import com.acme.scaffold.security.user.UserAccount;
 import com.acme.scaffold.security.user.UserAccountDataPort;
 import com.acme.scaffold.security.user.UserAccountPatch;
@@ -67,6 +68,7 @@ public class AuthService {
     private final LoginLogRecorder loginLogRecorder;
     private final LoginRestrictionDataPort restrictionPort;
     private final OnlineSessionDataPort onlineSessionPort;
+    private final TokenVersionService tokenVersionService;
 
     /**
      * 自注入代理：用于在本 Bean 内部以 {@code self.xxx()} 方式调用带 {@link Transactional} 的内部方法，
@@ -241,6 +243,10 @@ public class AuthService {
     public void logout() {
         Long userId = securityContextFacade.requireCurrentPrincipal().userId();
         refreshTokenService.revokeByUser(userId);
+        // 递增 tokenVersion：登出后已签发的 access token 立即失效。
+        // 此前登出仅吊销刷新令牌，客户端未携带 X-Device-Id 时（会话校验被跳过），
+        // 旧 access token 在剩余有效期内仍可继续访问受保护接口。
+        tokenVersionService.bumpUser(userId);
         // V27：在线会话同步置离线，管理端「在线用户」列表即时反映
         onlineSessionPort.markOfflineByUser(userId, OnlineSessionDataPort.REASON_LOGOUT);
     }
@@ -262,8 +268,12 @@ public class AuthService {
         if (user == null || !passwordEncoder.matches(oldPassword, user.passwordHash())) {
             throw new BusinessException(SecurityErrorCode.BAD_CREDENTIALS, "用户名或密码错误");
         }
-        if ("LOCKED".equals(user.status())) {
+        if (isLocked(user)) {
             throw new BusinessException(SecurityErrorCode.ACCOUNT_LOCKED, "账号已锁定，请稍后再试");
+        }
+        // 已禁用账号不得改密：否则禁用账号只要知道原密码即可改密、刷新 tokenVersion 并吊销会话
+        if ("DISABLED".equals(user.status())) {
+            throw new BusinessException(SecurityErrorCode.ACCOUNT_DISABLED, "账号已禁用");
         }
         // 设计文档 §5.3：禁止复用最近 5 次密码
         if (passwordHistoryService.isReused(user.id(), newPassword)) {
@@ -310,7 +320,7 @@ public class AuthService {
         if (user == null || !ForgotPasswordRules.verified(user.mobile(), user.email(), mobile, email)) {
             throw new BusinessException(SecurityErrorCode.BAD_CREDENTIALS, "用户名或验证信息不匹配");
         }
-        if ("LOCKED".equals(user.status())) {
+        if (isLocked(user)) {
             throw new BusinessException(SecurityErrorCode.ACCOUNT_LOCKED, "账号已锁定，请稍后再试");
         }
         if ("DISABLED".equals(user.status())) {
@@ -369,19 +379,26 @@ public class AuthService {
     }
 
     private void handleLoginFailure(UserAccount user) {
-        int failed = (user.failedLoginCount() == null ? 0 : user.failedLoginCount()) + 1;
+        // 原子自增失败计数：并发爆破时计数不再互相覆盖，渐进式锁定可真正生效
+        int failed = accountPort.incrementFailedLoginCount(user.id());
+        if (failed <= 0) {
+            // 账号已不存在：无从计数，直接返回
+            return;
+        }
         // 设计文档 §5.3：渐进式锁定——达到阈值后锁定时长随失败次数递增，封顶 lockDurationMax
-        String status = user.status();
-        LocalDateTime lockedUntil = user.lockedUntil();
         if (LockoutRules.shouldLock(failed, jwtProperties.getMaxLoginFailures())) {
             Duration dur = LockoutRules.computeDuration(failed, jwtProperties.getMaxLoginFailures(),
                     jwtProperties.getLockDuration(), jwtProperties.getLockDurationMax());
-            status = "LOCKED";
-            lockedUntil = LocalDateTime.now().plus(dur);
+            LocalDateTime lockedUntil = LocalDateTime.now().plus(dur);
             log.warn("账号锁定 username={} 失败次数={} 时长={}", user.username(), failed, dur);
+            accountPort.updateById(user.id(), new UserAccountPatch(null, null, null, failed, lockedUntil,
+                    null, null, "LOCKED"));
+        } else {
+            // 未达阈值只更新原子递增后的计数，不写回旧快照里的 status/lockedUntil：
+            // 否则并发请求中较早的失败会覆盖另一线程刚写入的 LOCKED，造成短暂绕过锁定。
+            accountPort.updateById(user.id(), new UserAccountPatch(null, null, null, failed, null,
+                    null, null, null));
         }
-        accountPort.updateById(user.id(), new UserAccountPatch(null, null, null, failed, lockedUntil,
-                null, null, status));
     }
 
     private void resetLoginFailure(UserAccount user) {

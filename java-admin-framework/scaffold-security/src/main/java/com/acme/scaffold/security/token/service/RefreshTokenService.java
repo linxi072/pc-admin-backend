@@ -103,18 +103,25 @@ public class RefreshTokenService {
         if (old.getExpiresAt().isBefore(LocalDateTime.now())) {
             throw new BusinessException(SecurityErrorCode.REFRESH_INVALID, "刷新令牌已过期");
         }
+        // 原子占位：先用带 `revoked_at IS NULL` 守卫的条件更新抢占旧令牌。
+        // 并发轮换同一令牌时只有一个线程能命中（受影响行数=1），其余线程判定为重放并吊销整个家族，
+        // 避免同一刷新令牌并发签发多个有效新令牌。
+        int claimed = dsl.update(RT.table())
+                .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
+                .set(revokeReasonField(), "ROTATED")
+                .where(idField().eq(old.getId())
+                        .and(revokedAtField().isNull()))
+                .execute();
+        if (claimed == 0) {
+            // 已被并发请求轮换或吊销：按重放处理，吊销同族令牌
+            revokeFamily(old.getFamilyId());
+            throw new BusinessException(SecurityErrorCode.TOKEN_REVOKED, "凭证已失效，请重新登录");
+        }
         // 继承旧令牌家族，保证同族令牌可被重放检测连带吊销（历史数据 familyId 为空时回落新家族）
         String inheritedFamily = (old.getFamilyId() == null || old.getFamilyId().isBlank())
                 ? randomHex(16) : old.getFamilyId();
-        String newRaw = issueWithFamily(old.getUserId(), old.getClientId(), old.getDeviceId(),
+        return issueWithFamily(old.getUserId(), old.getClientId(), old.getDeviceId(),
                 old.getUserAgent(), old.getIpAddress(), inheritedFamily);
-        // 标记旧令牌已被本次轮换取代
-        dsl.update(RT.table())
-                .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
-                .set(revokeReasonField(), "ROTATED")
-                .where(idField().eq(old.getId()))
-                .execute();
-        return newRaw;
     }
 
     /** 吊销某用户所有刷新令牌（登出/改密时使用）。 */

@@ -138,8 +138,8 @@ public class ColumnPermissionApplier {
             ctor.setAccessible(true);
             return (T) ctor.newInstance(args);
         } catch (Exception e) {
-            log.warn("字段级权限：record 重建失败（{}），回落原对象不脱敏: {}", clazz.getName(), e.getMessage());
-            return target;
+            log.error("字段级权限：record 重建失败，按 fail-closed 拒绝返回未脱敏对象: {}", clazz.getName(), e);
+            throw new IllegalStateException("字段级权限脱敏失败: " + clazz.getName(), e);
         }
     }
 

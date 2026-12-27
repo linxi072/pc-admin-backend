@@ -65,7 +65,7 @@ public class MultiRegionRouter {
         if (prev == null) {
             TenantContext.clear();
         } else {
-            TenantContext.set(prev.tenantId(), prev.platformAdmin());
+            TenantContext.set(prev);
         }
     }
 }

@@ -75,8 +75,8 @@ public class DataScopeAspect {
                         ? bypassForSuperAdmin(p, resourceCode)
                         : dataScopeProvider.resolve(p.userId(), resourceCode))
                 .orElseGet(() -> {
-                    log.debug("无登录主体，数据范围按不限制处理: resourceCode={}", resourceCode);
-                    return DataScopeResult.all();
+                    log.warn("无登录主体，数据范围按 fail-closed 回落仅本人: resourceCode={}", resourceCode);
+                    return DataScopeResult.ofPolicy(DataScopeDefaultPolicy.SELF);
                 });
     }
 

@@ -45,13 +45,21 @@ public class RateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String uri = request.getRequestURI();
         String method = request.getMethod();
-        boolean authEndpoint = ("/api/auth/login".equals(uri) && "POST".equals(method))
-                || ("/api/auth/refresh".equals(uri) && "POST".equals(method))
+        boolean post = "POST".equals(method);
+        boolean authEndpoint = ("/api/auth/login".equals(uri) && post)
+                || ("/api/auth/refresh".equals(uri) && post)
                 // 忘记密码自助重置：按用户名+手机号/邮箱核验，与登录同阈值限流防撞库
-                || ("/api/auth/forgot-password".equals(uri) && "POST".equals(method));
+                || ("/api/auth/forgot-password".equals(uri) && post)
+                // 修改密码：凭「用户名 + 原密码」即可调用，同样是口令爆破面
+                || ("/api/auth/change-password".equals(uri) && post)
+                // OAuth2 令牌端点：password / authorization_code 授权均在此换票，必须纳入限流，
+                // 否则可绕过登录侧的验证码与登录限流策略
+                || ("/oauth2/token".equals(uri) && post);
         if (authEndpoint) {
-            String ip = clientIp(request);
-            if (!rateLimiter.tryAcquire("login:" + ip, MAX_PER_WINDOW, WINDOW_SECONDS)) {
+            // OAuth2 端点按 client_id + IP 双维度限流，避免多客户端共用同一 IP 配额互相挤占
+            String key = "/oauth2/token".equals(uri) ? "oauth2:" + clientId(request) + ":" + clientIp(request)
+                    : "login:" + clientIp(request);
+            if (!rateLimiter.tryAcquire(key, MAX_PER_WINDOW, WINDOW_SECONDS)) {
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
                 response.setContentType("application/json;charset=UTF-8");
                 response.getWriter().write("{\"code\":\"AUTH_010\",\"message\":\"请求过于频繁，请稍后再试\"}");
@@ -59,6 +67,31 @@ public class RateLimitFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * 取 OAuth2 客户端标识（优先表单参数 {@code client_id}，其次 Basic 认证头的前半段），
+     * 用于把令牌端点的限流键细化到客户端维度。
+     */
+    private String clientId(HttpServletRequest request) {
+        String clientId = request.getParameter("client_id");
+        if (clientId != null && !clientId.isBlank()) {
+            return clientId;
+        }
+        String authorization = request.getHeader("Authorization");
+        if (authorization != null && authorization.startsWith("Basic ")) {
+            try {
+                String decoded = new String(java.util.Base64.getDecoder().decode(authorization.substring(6)),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                int idx = decoded.indexOf(':');
+                if (idx > 0) {
+                    return decoded.substring(0, idx);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // 畸形 Basic 头：退化为匿名键，由令牌端点自身返回 invalid_client
+            }
+        }
+        return "anonymous";
     }
 
     /**

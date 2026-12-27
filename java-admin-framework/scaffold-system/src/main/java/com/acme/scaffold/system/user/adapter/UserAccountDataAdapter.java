@@ -75,4 +75,20 @@ public class UserAccountDataAdapter implements UserAccountDataPort {
         }
         SqlWriters.updateById(dsl, USER, id, p);
     }
+
+    @Override
+    public int incrementFailedLoginCount(Long id) {
+        if (id == null) {
+            return 0;
+        }
+        // 数据库侧自增（failed_login_count = failed_login_count + 1），杜绝并发覆盖丢计数
+        dsl.update(USER.table())
+                .set(USER.field("failed_login_count", Integer.class),
+                        USER.field("failed_login_count", Integer.class).plus(1))
+                .where(SqlWriters.withTenant(USER, DSL.and(
+                        USER.field("id", Long.class).eq(id), SqlWriters.notDeleted(USER))))
+                .execute();
+        UserAccount latest = loadById(id);
+        return latest == null || latest.failedLoginCount() == null ? 0 : latest.failedLoginCount();
+    }
 }

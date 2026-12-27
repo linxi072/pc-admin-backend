@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.Date;
 
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,9 +35,13 @@ public class OAuth2AuthorizationCodeService {
     /** 授权码有效期。RFC 建议尽量短，默认 60 秒。 */
     private static final Duration CODE_TTL = Duration.ofSeconds(60);
 
+    /** 已消费 jti 集合上限：超出后仅清理已过期项；仍有未过期项时按 fail-closed 拒收，避免遗忘有效授权码。 */
+    private static final int MAX_USED_JTIS = 10_000;
+
     private final RsaKeyProvider keys;
     private final NimbusJwtDecoder rs256Decoder;
-    private final Set<String> usedJtis = ConcurrentHashMap.newKeySet();
+    /** jti → 授权码过期时间（毫秒）。只清理已过期项，不淘汰仍有效的授权码。 */
+    private final Map<String, Long> usedJtis = new ConcurrentHashMap<>();
 
     public OAuth2AuthorizationCodeService(RsaKeyProvider keys) {
         this.keys = keys;
@@ -94,7 +99,7 @@ public class OAuth2AuthorizationCodeService {
             throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码无效或已过期");
         }
         String jti = jwt.getId();
-        if (jti == null || usedJtis.contains(jti)) {
+        if (jti == null) {
             throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码已被使用");
         }
         String jwtClientId = jwt.getClaimAsString("client_id");
@@ -130,8 +135,21 @@ public class OAuth2AuthorizationCodeService {
             }
         }
 
-        // 全部校验通过后才标记已消费，保证非法请求不消耗授权码（仍可重试至过期）
-        usedJtis.add(jti);
+        // 全部校验通过后才标记已消费，保证非法请求不消耗授权码（仍可重试至过期）。
+        // 先清理过期项；putIfAbsent 做原子占位，并发兑换同一授权码只有一个线程成功。
+        long nowMillis = System.currentTimeMillis();
+        usedJtis.entrySet().removeIf(e -> e.getValue() <= nowMillis);
+        long expiresAt = jwt.getExpiresAt() == null
+                ? nowMillis + CODE_TTL.toMillis() : jwt.getExpiresAt().toEpochMilli();
+        if (usedJtis.putIfAbsent(jti, expiresAt) != null) {
+            throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码已被使用");
+        }
+        // 不再按插入顺序淘汰未过期 jti（HashSet 并无顺序，误删会让已用授权码可重放）。
+        // 极端突发超过上限时收回本次占位并拒绝，宁可让客户端稍后重试也不放松一次性约束。
+        if (usedJtis.size() > MAX_USED_JTIS) {
+            usedJtis.remove(jti, expiresAt);
+            throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码兑换请求过多，请稍后重试");
+        }
 
         Long userId = Long.valueOf(jwt.getSubject());
         int tokenVersion = jwt.getClaim("tokenVersion") instanceof Number n ? n.intValue() : 1;

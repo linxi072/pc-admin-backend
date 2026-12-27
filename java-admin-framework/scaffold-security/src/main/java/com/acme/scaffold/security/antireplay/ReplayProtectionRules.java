@@ -34,9 +34,22 @@ public final class ReplayProtectionRules {
         if (clientTimestamp <= 0) {
             return TimestampVerdict.INVALID;
         }
-        long diff = Math.abs(clientTimestamp - serverNow);
-        if (diff > maxSkewMillis) {
-            return clientTimestamp < serverNow ? TimestampVerdict.TOO_OLD : TimestampVerdict.TOO_FUTURE;
+        // 差值可能溢出 long（clientTimestamp 与 serverNow 相距极远时），用无符号比较避免
+        // Math.abs(Long.MIN_VALUE) 溢出为负数而绕过时间窗校验。
+        long diff = clientTimestamp - serverNow;
+        if (diff < 0) {
+            // 下溢说明客户端时间戳远早于服务端，按无符号差值判断
+            if (Long.compareUnsigned(clientTimestamp, serverNow) < 0) {
+                long magnitude = serverNow - clientTimestamp;
+                if (Long.compareUnsigned(magnitude, maxSkewMillis) > 0) {
+                    return TimestampVerdict.TOO_OLD;
+                }
+                return TimestampVerdict.OK;
+            }
+            return TimestampVerdict.TOO_FUTURE;
+        }
+        if (Long.compareUnsigned(diff, maxSkewMillis) > 0) {
+            return TimestampVerdict.TOO_FUTURE;
         }
         return TimestampVerdict.OK;
     }
