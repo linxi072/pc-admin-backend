@@ -22,6 +22,13 @@ export function defaultValueFor(type) {
   return ''
 }
 
+/** 统一解析数值边界：仅有限数字或非空数字字符串生效，避免空串被 Number('') 误判为 0。 */
+export function numericBound(raw) {
+  if (raw === undefined || raw === null || raw === '') return undefined
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  return Number.isFinite(n) ? n : undefined
+}
+
 function isBlank(value, type) {
   if (type === 'SWITCH') return value !== true
   if (value === undefined || value === null) return true
@@ -111,8 +118,8 @@ export function buildRules(fields) {
     if ((min !== undefined || max !== undefined) && (f.type === 'INPUT' || f.type === 'TEXTAREA')) {
       list.push({ validator: makeLengthValidator(f, min, max), trigger: 'blur' })
     }
-    const nmin = typeof f.min === 'number' ? f.min : (f.min !== undefined ? Number(f.min) : undefined)
-    const nmax = typeof f.max === 'number' ? f.max : (f.max !== undefined ? Number(f.max) : undefined)
+    const nmin = numericBound(f.min)
+    const nmax = numericBound(f.max)
     if ((nmin !== undefined || nmax !== undefined) && f.type === 'NUMBER') {
       list.push({ validator: makeNumberRangeValidator(f, nmin, nmax), trigger: 'blur' })
     }
@@ -194,12 +201,14 @@ export function validateForm(model, schema) {
     if (f.type === 'NUMBER') {
       const n = Number(value)
       if (!Number.isNaN(n)) {
-        if (typeof f.min === 'number' && n < f.min) {
-          errors[f.key] = `${label}不能小于 ${f.min}`
+        const nmin = numericBound(f.min)
+        const nmax = numericBound(f.max)
+        if (nmin !== undefined && n < nmin) {
+          errors[f.key] = `${label}不能小于 ${nmin}`
           continue
         }
-        if (typeof f.max === 'number' && n > f.max) {
-          errors[f.key] = `${label}不能大于 ${f.max}`
+        if (nmax !== undefined && n > nmax) {
+          errors[f.key] = `${label}不能大于 ${nmax}`
           continue
         }
       }

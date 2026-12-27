@@ -5,7 +5,8 @@ import {
   evalVisibility,
   visibleFields,
   buildRules,
-  validateForm
+  validateForm,
+  numericBound
 } from '../formSchema'
 
 describe('defaultValueFor', () => {
@@ -118,6 +119,15 @@ describe('validateForm', () => {
     const r = validateForm({ name: '', qty: '' }, schema)
     expect(r.errors.name).toBe('名称不能为空')
     expect(r.errors.qty).toBeUndefined()
+  })
+
+  it('字符串数值边界与 buildRules 口径一致，空串不生成 min=0', () => {
+    const strSchema = { fields: [{ key: 'qty', label: '数量', type: 'NUMBER', min: '10', max: '20' }] }
+    expect(validateForm({ qty: 5 }, strSchema).errors.qty).toBe('数量不能小于 10')
+    expect(buildRules(strSchema.fields).qty.length).toBe(1)
+    const emptyMin = { fields: [{ key: 'qty', label: '数量', type: 'NUMBER', min: '' }] }
+    expect(buildRules(emptyMin.fields).qty).toBeUndefined()
+    expect(numericBound('abc')).toBeUndefined()
   })
 })
 

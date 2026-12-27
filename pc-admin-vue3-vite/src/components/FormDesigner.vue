@@ -75,7 +75,7 @@
           <el-form-item :label="'最小长度'">
             <el-input-number v-model="current.minLength" :min="0" :max="4000" controls-position="right" style="width: 100%" />
           </el-form-item>
-          <el-form-item :label="'{label}格式不正确'">
+          <el-form-item :label="'正则校验'">
             <el-input v-model="current.pattern" :placeholder="'^(?=.*[A-Za-z])(?=.*\\d).+$'" />
           </el-form-item>
         </template>
@@ -83,10 +83,10 @@
           <el-input-number v-model="current.rows" :min="1" :max="20" controls-position="right" style="width: 100%" />
         </el-form-item>
         <template v-if="current.type === 'NUMBER'">
-          <el-form-item :label="'{label}不能小于 {min}'">
+          <el-form-item :label="'最小值'">
             <el-input-number v-model="current.min" controls-position="right" style="width: 100%" />
           </el-form-item>
-          <el-form-item :label="'{label}不能大于 {max}'">
+          <el-form-item :label="'最大值'">
             <el-input-number v-model="current.max" controls-position="right" style="width: 100%" />
           </el-form-item>
         </template>
@@ -342,7 +342,14 @@ function parse(val) {
           placeholder: f.placeholder || '',
           maxLength: typeof f.maxLength === 'number' ? f.maxLength : undefined,
           minLength: typeof f.minLength === 'number' ? f.minLength : undefined,
+          pattern: f.pattern ? String(f.pattern) : '',
           rows: typeof f.rows === 'number' ? f.rows : 3,
+          min: typeof f.min === 'number' ? f.min : undefined,
+          max: typeof f.max === 'number' ? f.max : undefined,
+          visibleWhen: f.visibleWhen && f.visibleWhen.field
+            ? { field: f.visibleWhen.field, op: f.visibleWhen.op || 'eq', value: f.visibleWhen.value }
+            : undefined,
+          colSpan: f.colSpan === 1 ? 1 : 2,
           options: Array.isArray(f.options) ? f.options.map((o) => ({ label: o.label || '', value: o.value ?? '' })) : undefined
         })
       )

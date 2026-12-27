@@ -110,7 +110,7 @@ const paused = ref(false)
 const detailVisible = ref(false)
 const current = ref(null)
 const overflowing = ref(false)
-let offset = 0
+const offset = ref(0)
 let raf = null
 
 const trackStyle = computed(() => ({

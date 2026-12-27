@@ -149,6 +149,7 @@ const columnLoading = ref(false)
 const columnSaving = ref(false)
 
 const SCOPE_OPTIONS = [
+  { value: '', label: '未配置（默认仅本人）' },
   { value: 'ALL', label: '全部数据' },
   { value: 'DEPT_AND_CHILD', label: '本部门及下级' },
   { value: 'DEPT', label: '仅本部门' },
@@ -187,7 +188,7 @@ async function loadDataScopeRows() {
       return {
         resourceCode: res.resourceCode,
         resourceName: res.resourceName,
-        scopeType: rule?.scopeType || 'ALL',
+        scopeType: rule?.scopeType || '',
         orgIds: rule?.orgIds ? [...rule.orgIds] : [],
         saving: false
       }
@@ -260,6 +261,10 @@ function confirmOrgDialog() {
 }
 
 async function saveDataScopeRow(row) {
+  if (!row.scopeType) {
+    ElMessage.warning('未配置（默认仅本人），请先选择数据范围')
+    return
+  }
   if (row.scopeType === 'CUSTOM' && (!row.orgIds || row.orgIds.length === 0)) {
     ElMessage.warning('自定义范围必须至少选择一个部门')
     return

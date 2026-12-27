@@ -532,11 +532,13 @@ router.beforeEach((to) => {
   if (to.path === '/oauth2/consent') return true
   // 动态菜单范围鉴权：菜单尚未加载（首屏/刷新瞬间）时放行，避免误拦截；
   // 菜单加载完成后，凡不在用户菜单树中的受保护路由，视为未授权，重定向到工作台。
-  // 带路径参数的详情页（如 /workflow/designer/:id）通常由已授权列表页进入，予以放行。
+  // 带路径参数的详情页（如 /workflow/definition/:id）仅在其上级列表路由已授权时放行，
+  // 避免任意动态路由绕过菜单范围鉴权。
   const menus = authState.menus
   if (menus && menus.length) {
     const authorized = collectAuthorizedPaths(menus)
     const isDetail = to.matched.some((r) => r.path.includes(':'))
+      && Array.from(authorized).some((p) => p && p !== '/' && p !== '/dashboard' && to.path.startsWith(`${p}/`))
     if (to.path !== '/' && to.path !== '/dashboard' && !authorized.has(to.path) && !isDetail) {
       return { name: 'dashboard' }
     }

@@ -364,12 +364,12 @@ const sampleChartOption = computed(() => {
 async function refreshAll() {
   refreshing.value = true
   try {
-    // 手动触发一次采样落库，保证趋势数据连续
-    await triggerMonitorSample()
+    // 手动触发一次采样落库，保证趋势数据连续；采样失败不阻断后续刷新
+    await triggerMonitorSample().catch(() => {})
     await Promise.all([loadMetrics(), loadOnline(), loadSessions(), loadErrors()])
     ElMessage.success('已刷新')
   } catch (e) {
-    // 拦截器已提示；采样失败不阻断后续刷新
+    // 拦截器已提示
   } finally {
     refreshing.value = false
   }

@@ -34,8 +34,18 @@ let ro = null
 /**
  * 将主题兜底色注入 option（仅当父级未显式指定时），保证深色下坐标轴、图例、
  * tooltip 文字可读。ECharts 无法解析 CSS 变量，故此处使用具体色值。
- * 仅做浅拷贝 + 在原嵌套对象上补字段（幂等、不破坏父级传入的函数式 formatter）。
+ * 渲染前深拷贝 option，仅在副本上补字段，避免污染父级响应式对象导致切换主题后配色不更新。
  */
+function cloneOption(value) {
+  if (Array.isArray(value)) return value.map(cloneOption)
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const out = {}
+    for (const [k, v] of Object.entries(value)) out[k] = cloneOption(v)
+    return out
+  }
+  return value
+}
+
 function applyChartThemeDefaults(opt, ct) {
   opt.textStyle = opt.textStyle || {}
   if (opt.textStyle.color == null) opt.textStyle.color = ct.text
@@ -76,7 +86,7 @@ function applyChartThemeDefaults(opt, ct) {
 
 function render() {
   if (!chart) return
-  const opt = { ...props.option }
+  const opt = cloneOption(props.option)
   applyChartThemeDefaults(opt, getChartTheme())
   chart.setOption(opt, true)
 }

@@ -66,7 +66,7 @@
 
 <script setup>
 
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ProfileCard from './components/ProfileCard.vue'
@@ -84,6 +84,10 @@ const route = useRoute()
 // 支持从顶栏「账号设置」以 /profile#security 直达对应 Tab
 const HASH_TAB = { '#security': 'security', '#device': 'device', '#preference': 'preference', '#subscription': 'subscription', '#quietHours': 'quietHours' }
 const activeTab = ref(HASH_TAB[route.hash] || 'security')
+watch(() => route.hash, (hash) => {
+  const tab = HASH_TAB[hash]
+  if (tab) activeTab.value = tab
+})
 
 // 资料为整页共享数据：左卡片展示，右各面板也依赖绑定状态
 const profile = ref(null)
