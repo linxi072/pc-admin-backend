@@ -31,22 +31,48 @@ public final class SensitiveMasker {
     private static final int NAME_MAX_STARS = 2;
 
     /**
-     * 凭证类键名（不区分大小写）。命中后整段值替换为 {@link #MASK}。
+     * 凭证类键名（不区分大小写）的公共片段。
      * 覆盖字符串值与数字/布尔/null 两类 JSON 字面量形态。
      */
-    private static final Pattern CREDENTIAL_KEYS = Pattern.compile(
+    private static final String CREDENTIAL_KEY_ALT =
             // [_-]? 兼容 snake_case / kebab-case / camelCase 三种命名风格；长键名排在前面，
             // 避免 "access_token" 被更短的 "token" 先匹配掉导致漏脱敏
-            "\"(refresh[_-]?token|access[_-]?token|old[_-]?password|new[_-]?password"
+            "refresh[_-]?token|access[_-]?token|old[_-]?password|new[_-]?password"
                     + "|confirm[_-]?password|client[_-]?secret|private[_-]?key|auth[_-]?code"
-                    + "|sms[_-]?code|password|passwd|pwd|token|jwt|secret|authorization|captcha|pin)"
-                    + "\"\\s*:\\s*",
+                    + "|sms[_-]?code|password|passwd|pwd|token|jwt|secret|authorization|captcha|pin";
+
+    /** JSON 形态的凭证键：{@code "password": value}。 */
+    private static final Pattern CREDENTIAL_KEYS = Pattern.compile(
+            // 键名必须整体分组，否则 | 会让首尾引号/冒号只作用于第一个和最后一个分支
+            "\"(?:" + CREDENTIAL_KEY_ALT + ")\"\\s*:\\s*",
             Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 表单 / 查询串形态的凭证键：{@code password=xxx}、{@code access_token=xxx}。
+     * JSON 形态之外最常见的凭证载体（form-urlencoded、URL 查询串）。
+     */
+    private static final Pattern CREDENTIAL_KV = Pattern.compile(
+            // 必须给整组键名加非捕获分组，否则 | 优先级会让分隔符只属于最后一个分支，
+            // 导致 token / password 等键在 JSON 文本中被误当作表单键匹配。
+            "(?<![A-Za-z0-9_])(?:" + CREDENTIAL_KEY_ALT + ")\\s*=\\s*",
+            Pattern.CASE_INSENSITIVE);
+
+    /** HTTP 授权头形态的凭证：{@code Authorization: Bearer <token>}。 */
+    private static final Pattern BEARER_TOKEN = Pattern.compile(
+            "\\bBearer\\s+[A-Za-z0-9._~+/=-]+", Pattern.CASE_INSENSITIVE);
 
     /** JSON 字符串值（含转义）。 */
     private static final Pattern STRING_VALUE = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
-    /** JSON 字面量值：数字 / true / false / null。 */
-    private static final Pattern LITERAL_VALUE = Pattern.compile("(-?\\d+(?:\\.\\d+)?|true|false|null)");
+    /**
+     * JSON 字面量值：数字 / true / false / null。
+     * 数字支持科学计数法（{@code 1e5}），并以「后面不得紧跟标识符字符」收尾，
+     * 避免把 {@code 1e5} 只替换掉前缀 {@code 1} 而残留 {@code e5}。
+     */
+    private static final Pattern LITERAL_VALUE = Pattern.compile(
+            "-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?![A-Za-z0-9_.])"
+                    + "|true(?![A-Za-z0-9_])|false(?![A-Za-z0-9_])|null(?![A-Za-z0-9_])");
+    /** 非 JSON 形态（表单 / 查询串）的值：读到空白或分隔符为止。 */
+    private static final Pattern PLAIN_VALUE = Pattern.compile("[^\\s&,;]+");
 
     /** 中国大陆手机号。 */
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)(1[3-9]\\d{9})(?!\\d)");
@@ -104,9 +130,18 @@ public final class SensitiveMasker {
             return text;
         }
         String out = maskCredentialValues(text);
+        out = maskCredentialKvValues(out);
+        out = BEARER_TOKEN.matcher(out).replaceAll(MASK);
         out = PHONE.matcher(out).replaceAll(mr -> mr.group(1).substring(0, 3) + "****" + mr.group(1).substring(7));
         out = EMAIL.matcher(out).replaceAll(mr -> maskEmail(mr.group(0)));
         out = ID_CARD.matcher(out).replaceAll(mr -> "**************" + mr.group(2));
+        // 银行卡号与 IPv4 同属 PII：审计摘要同样不得留明文
+        out = BANK_CARD.matcher(out).replaceAll(mr -> {
+            String digits = mr.group(1);
+            int keep = Math.min(4, digits.length());
+            return "*".repeat(digits.length() - keep) + digits.substring(digits.length() - keep);
+        });
+        out = IPV4.matcher(out).replaceAll(mr -> mr.group(1) + "." + mr.group(2) + ".*.*");
         return out;
     }
 
@@ -213,23 +248,43 @@ public final class SensitiveMasker {
 
     /** 按键名定位凭证字段并替换其值：支持字符串值与字面量值两种形态。 */
     private static String maskCredentialValues(String text) {
-        Matcher keyMatcher = CREDENTIAL_KEYS.matcher(text);
+        return maskByKey(text, CREDENTIAL_KEYS, true);
+    }
+
+    /**
+     * 表单 / 查询串形态的凭证键值对脱敏：{@code password=xxx}、{@code access_token=xxx}。
+     *
+     * <p>JSON 形态的规则不覆盖此类写法（键名不带引号、无冒号），此前会整条漏脱敏。</p>
+     */
+    private static String maskCredentialKvValues(String text) {
+        return maskByKey(text, CREDENTIAL_KV, false);
+    }
+
+    /**
+     * 通用按键名脱敏：找到「键 + 分隔符」后，按值形态替换并推进游标。
+     *
+     * @param jsonMode true 表示 JSON 形态（值可能是字符串 / 字面量 / 数组 / 对象）；
+     *                 false 表示表单形态（值读到空白或 {@code & , ;} 为止）
+     */
+    private static String maskByKey(String text, Pattern keyPattern, boolean jsonMode) {
+        Matcher keyMatcher = keyPattern.matcher(text);
         StringBuilder sb = new StringBuilder(text.length());
         int cursor = 0;
+        boolean matched = false;
         while (keyMatcher.find()) {
             int valueStart = keyMatcher.end();
             sb.append(text, cursor, valueStart);
-            String replaced = maskValueAt(text, valueStart);
+            String replaced = maskValueAt(text, valueStart, jsonMode);
             if (replaced == null) {
                 // 值形态未识别：不做替换，避免破坏结构
-                sb.append(text, valueStart, valueStart);
                 cursor = valueStart;
                 continue;
             }
             sb.append(replaced);
-            cursor = valueStart + consumedLength(text, valueStart);
+            cursor = valueStart + consumedLength(text, valueStart, jsonMode);
+            matched = true;
         }
-        if (cursor == 0) {
+        if (!matched) {
             return text;
         }
         sb.append(text, cursor, text.length());
@@ -237,34 +292,83 @@ public final class SensitiveMasker {
     }
 
     /** 返回从 {@code start} 起的值的掩码文本；无法识别时返回 null。 */
-    private static String maskValueAt(String text, int start) {
+    private static String maskValueAt(String text, int start, boolean jsonMode) {
         if (start >= text.length()) {
             return null;
         }
-        if (text.charAt(start) == '"') {
-            Matcher m = STRING_VALUE.matcher(text).region(start, text.length());
-            if (m.lookingAt()) {
+        if (jsonMode) {
+            if (text.charAt(start) == '"') {
+                Matcher m = STRING_VALUE.matcher(text).region(start, text.length());
+                return m.lookingAt() ? "\"" + MASK + "\"" : null;
+            }
+            // 数组 / 对象按配对括号整体替换（支持任意嵌套），避免深层凭证值漏脱敏
+            if (jsonContainerEnd(text, start) > 0) {
                 return "\"" + MASK + "\"";
             }
-            return null;
+            Matcher m = LITERAL_VALUE.matcher(text).region(start, text.length());
+            return m.lookingAt() ? "\"" + MASK + "\"" : null;
         }
-        Matcher m = LITERAL_VALUE.matcher(text).region(start, text.length());
-        if (m.lookingAt()) {
-            return "\"" + MASK + "\"";
-        }
-        return null;
+        Matcher m = PLAIN_VALUE.matcher(text).region(start, text.length());
+        return m.lookingAt() ? MASK : null;
     }
 
     /** 被替换掉的原文长度，用于推进游标。 */
-    private static int consumedLength(String text, int start) {
+    private static int consumedLength(String text, int start, boolean jsonMode) {
         if (start >= text.length()) {
             return 0;
         }
-        if (text.charAt(start) == '"') {
-            Matcher m = STRING_VALUE.matcher(text).region(start, text.length());
+        if (jsonMode) {
+            if (text.charAt(start) == '"') {
+                Matcher m = STRING_VALUE.matcher(text).region(start, text.length());
+                return m.lookingAt() ? m.end() - start : 0;
+            }
+            int containerEnd = jsonContainerEnd(text, start);
+            if (containerEnd > 0) {
+                return containerEnd - start;
+            }
+            Matcher m = LITERAL_VALUE.matcher(text).region(start, text.length());
             return m.lookingAt() ? m.end() - start : 0;
         }
-        Matcher m = LITERAL_VALUE.matcher(text).region(start, text.length());
+        Matcher m = PLAIN_VALUE.matcher(text).region(start, text.length());
         return m.lookingAt() ? m.end() - start : 0;
+    }
+
+    /**
+     * 从 JSON 容器（{@code {} 或 []}）起始位置找到匹配的结束位置（不含），字符串内的括号不计数。
+     * 未闭合或起始字符不是容器时返回 -1。
+     */
+    private static int jsonContainerEnd(String text, int start) {
+        char open = text.charAt(start);
+        if (open != '{' && open != '[') {
+            return -1;
+        }
+        char close = open == '{' ? '}' : ']';
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (c == '"') {
+                inString = true;
+            } else if (c == open) {
+                depth++;
+            } else if (c == close) {
+                depth--;
+                if (depth == 0) {
+                    return i + 1;
+                }
+            }
+        }
+        return -1;
     }
 }

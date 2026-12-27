@@ -98,10 +98,10 @@ public class SnakeRecordMapper<E> implements RecordMapper<Record, E> {
                 return n.floatValue();
             }
             if (targetType == BigDecimal.class) {
-                return BigDecimal.valueOf(n.doubleValue());
+                return n instanceof BigDecimal bd ? bd : new BigDecimal(n.toString());
             }
             if (targetType == BigInteger.class) {
-                return BigInteger.valueOf(n.longValue());
+                return n instanceof BigInteger bi ? bi : new BigInteger(n.toString());
             }
             if (targetType == Boolean.class || targetType == boolean.class) {
                 return n.intValue() != 0;

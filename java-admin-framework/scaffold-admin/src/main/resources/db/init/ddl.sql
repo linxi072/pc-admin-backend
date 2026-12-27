@@ -483,7 +483,8 @@ CREATE TABLE `sys_idempotency_record` (
     `error_message` VARCHAR(500) NULL,
     `expires_at` DATETIME(3) NOT NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NULL
+    `updated_at` DATETIME(3) NULL,
+    UNIQUE KEY `uk_idempotency_tenant_key_scope` (`tenant_id`, `idempotency_key`, `api_scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_job` (

@@ -1,6 +1,7 @@
 package com.acme.scaffold.common.idempotency;
 
 import com.acme.scaffold.common.idempotency.domain.IdempotencyRecordDO;
+import com.acme.scaffold.common.tenant.TenantEnforcement;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
@@ -118,22 +119,23 @@ public class IdempotencyService {
         IdempotencyRecordDO existing = find(key, scope);
         if (existing == null) {
             try {
-                IdempotencyRecordDO record = new IdempotencyRecordDO();
-                record.setIdempotencyKey(key);
-                record.setApiScope(scope);
-                record.setUserId(userId);
-                record.setRequestFingerprint(fingerprint);
-                record.setStatus(IdempotencyStatus.PROCESSING.name());
-                record.setExpiresAt(LocalDateTime.now().plusSeconds(Math.max(ttlSeconds, 1)));
-                SqlWriters.insert(dsl, t, record);
-                return AcquireResult.proceed();
+                return insertRecord(t, key, scope, userId, fingerprint, ttlSeconds);
             } catch (DataIntegrityViolationException e) {
-                // 并发抢登记：唯一索引兜底。冲突行此刻已提交，重查必然可见
+                // 并发抢登记或残留过期行：唯一索引 (tenant_id, idempotency_key, api_scope) 兜底
                 existing = find(key, scope);
                 if (existing == null) {
-                    // 理论上不可达；真出现时宁可拒绝也不放行，避免重复执行
-                    log.warn("幂等登记冲突但重查为空，按冲突处理 key={} scope={}", key, scope);
-                    return new AcquireResult(IdempotencyAction.CONFLICT, null);
+                    // 仅可能是同键过期记录未清理：删除过期行后重试一次登记
+                    dsl.deleteFrom(t.table()).where(keyCondition(key, scope)
+                            .and(t.field("expires_at", LocalDateTime.class).le(LocalDateTime.now()))).execute();
+                    try {
+                        return insertRecord(t, key, scope, userId, fingerprint, ttlSeconds);
+                    } catch (DataIntegrityViolationException retry) {
+                        existing = find(key, scope);
+                        if (existing == null) {
+                            log.warn("幂等登记冲突但重查为空，按冲突处理 key={} scope={}", key, scope);
+                            return new AcquireResult(IdempotencyAction.CONFLICT, null);
+                        }
+                    }
                 }
             }
         }
@@ -141,29 +143,52 @@ public class IdempotencyService {
         boolean matched = Objects.equals(existing.getRequestFingerprint(), fingerprint);
         IdempotencyAction action = IdempotencyRules.decide(IdempotencyStatus.safeOf(existing.getStatus()), matched);
         if (action == IdempotencyAction.PROCEED) {
-            // FAILED → 重新进入 PROCESSING，清空上次结果避免误重放
-            dsl.update(t.table())
+            // FAILED → PROCESSING 条件更新，避免并发重试同时获批
+            int updated = dsl.update(t.table())
                     .set(t.field("status", String.class), IdempotencyStatus.PROCESSING.name())
                     .set(t.field("response_snapshot", String.class), (String) null)
                     .set(t.field("error_code", String.class), (String) null)
                     .set(t.field("error_message", String.class), (String) null)
+                    .set(t.field("request_fingerprint", String.class), fingerprint)
                     .set(t.field("expires_at", LocalDateTime.class),
                             LocalDateTime.now().plusSeconds(Math.max(ttlSeconds, 1)))
                     .set(t.field("updated_at", LocalDateTime.class), LocalDateTime.now())
-                    .where(t.field("id", Long.class).eq(existing.getId()))
+                    .where(keyCondition(key, scope)
+                            .and(t.field("status", String.class).eq(IdempotencyStatus.FAILED.name())))
                     .execute();
+            if (updated <= 0) {
+                return new AcquireResult(IdempotencyAction.CONFLICT, null);
+            }
         }
         return new AcquireResult(action, existing.getResponseSnapshot());
     }
 
+    private AcquireResult insertRecord(SqlTables.TableRef t, String key, String scope, Long userId,
+                                       String fingerprint, int ttlSeconds) {
+        IdempotencyRecordDO record = new IdempotencyRecordDO();
+        record.setIdempotencyKey(key);
+        record.setApiScope(scope);
+        record.setUserId(userId);
+        record.setRequestFingerprint(fingerprint);
+        record.setStatus(IdempotencyStatus.PROCESSING.name());
+        record.setExpiresAt(LocalDateTime.now().plusSeconds(Math.max(ttlSeconds, 1)));
+        SqlWriters.insert(dsl, t, record);
+        return AcquireResult.proceed();
+    }
+
     private IdempotencyRecordDO find(String key, String scope) {
-        return SqlWriters.fetchOne(dsl, SqlTables.SYS_IDEMPOTENCY_RECORD, IdempotencyRecordDO.class,
-                keyCondition(key, scope));
+        var t = SqlTables.SYS_IDEMPOTENCY_RECORD;
+        return SqlWriters.fetchOne(dsl, t, IdempotencyRecordDO.class,
+                keyCondition(key, scope)
+                        .and(t.field("expires_at", LocalDateTime.class).gt(LocalDateTime.now())));
     }
 
     private Condition keyCondition(String key, String scope) {
         var t = SqlTables.SYS_IDEMPOTENCY_RECORD;
-        return DSL.and(t.field("idempotency_key", String.class).eq(key),
+        // 与 SqlWriters.fillAutoColumns 写入口径一致：强制隔离生效时使用当前租户，否则平台租户 0
+        long tenantId = TenantEnforcement.shouldEnforce(t.name()) ? TenantEnforcement.currentTenantId() : 0L;
+        return DSL.and(t.field("tenant_id", Long.class).eq(tenantId),
+                t.field("idempotency_key", String.class).eq(key),
                 t.field("api_scope", String.class).eq(scope));
     }
 

@@ -91,4 +91,50 @@ class SensitiveMaskerTest {
         String once = SensitiveMasker.maskSummary("hi 13812341234");
         assertEquals(once, SensitiveMasker.maskSummary(once));
     }
+
+    @Test
+    void maskSummaryShouldMaskFormStyleCredentialKeyValue() {
+        String out = SensitiveMasker.maskSummary("username=tom&password=P@ssw0rd1&next=/home");
+        org.junit.jupiter.api.Assertions.assertFalse(out.contains("P@ssw0rd1"));
+        org.junit.jupiter.api.Assertions.assertTrue(out.contains("******"));
+        // 非凭证字段必须保留
+        org.junit.jupiter.api.Assertions.assertTrue(out.contains("username=tom"));
+        org.junit.jupiter.api.Assertions.assertTrue(out.contains("next=/home"));
+    }
+
+    @Test
+    void maskSummaryShouldMaskBearerToken() {
+        String out = SensitiveMasker.maskSummary("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig");
+        org.junit.jupiter.api.Assertions.assertFalse(out.contains("eyJhbGciOiJIUzI1NiJ9"));
+    }
+
+    @Test
+    void maskSummaryShouldMaskArrayAndObjectCredentialValues() {
+        String arr = SensitiveMasker.maskSummary("{\"secret\":[1,2,3]}");
+        org.junit.jupiter.api.Assertions.assertFalse(arr.contains("1,2,3"));
+        String obj = SensitiveMasker.maskSummary("{\"token\":{\"a\":\"b\"}}");
+        org.junit.jupiter.api.Assertions.assertFalse(obj.contains("\"b\""));
+        String nested = SensitiveMasker.maskSummary(
+                "{\"token\":{\"a\":[{\"b\":\"nested-secret\"}]},\"name\":\"tom\"}");
+        org.junit.jupiter.api.Assertions.assertFalse(nested.contains("nested-secret"));
+        org.junit.jupiter.api.Assertions.assertTrue(nested.contains("\"name\":\"tom\""));
+        String bracketsInString = SensitiveMasker.maskSummary("{\"secret\":{\"x\":\"]}\\\"\"},\"ok\":1}");
+        org.junit.jupiter.api.Assertions.assertTrue(bracketsInString.endsWith(",\"ok\":1}"));
+    }
+
+    @Test
+    void maskSummaryShouldMaskBankCardAndIpv4() {
+        String card = SensitiveMasker.maskSummary("卡号 6222020202021234");
+        org.junit.jupiter.api.Assertions.assertFalse(card.contains("6222020202021234"));
+        String ip = SensitiveMasker.maskSummary("来源 192.168.1.10");
+        org.junit.jupiter.api.Assertions.assertFalse(ip.contains("192.168.1.10"));
+        org.junit.jupiter.api.Assertions.assertTrue(ip.contains("192.168.*.*"));
+    }
+
+    @Test
+    void maskSummaryShouldNotTruncateScientificNotation() {
+        // 原实现会把 1e5 的前缀 1 替换掉，残留 e5 破坏文本
+        String out = SensitiveMasker.maskSummary("{\"count\":1e5}");
+        org.junit.jupiter.api.Assertions.assertTrue(out.contains("e5"));
+    }
 }

@@ -272,7 +272,7 @@ public final class SqlWriters {
      *
      * <p>目标表若不存在 {@code tenant_id} 列，视为无需隔离，原样返回（避免无列场景 NPE）。</p>
      */
-    private static Condition withTenant(SqlTables.TableRef table, Condition cond) {
+    public static Condition withTenant(SqlTables.TableRef table, Condition cond) {
         if (!TenantEnforcement.shouldEnforce(table.name()) || !table.has("tenant_id")) {
             return cond;
         }
@@ -292,9 +292,10 @@ public final class SqlWriters {
         Long id = IdGenerator.nextId();
         setIdIfPresent(pojo, id);
         putIfPresent(values, table, "id", id);
-        // 租户隔离：enforce 开启且当前表需隔离时写入当前租户；否则维持既有行为（平台租户 0）
-        if (TenantEnforcement.shouldEnforce(table.name())) {
-            putIfPresent(values, table, "tenant_id", TenantEnforcement.currentTenantId());
+        // 租户隔离：enforce 开启且当前表需隔离时强制覆写为当前租户（禁止 POJO 伪造其他租户）；
+        // 否则维持既有行为（平台租户 0，仅在 POJO 未显式赋值时填充）
+        if (TenantEnforcement.shouldEnforce(table.name()) && table.has("tenant_id")) {
+            values.put("tenant_id", normalize(TenantEnforcement.currentTenantId()));
         } else {
             putIfPresent(values, table, "tenant_id", 0L);
         }

@@ -29,6 +29,11 @@ public final class TenantContext {
         HOLDER.set(new TenantScope(tenantId, platformAdmin));
     }
 
+    /** 完整还原先前保存的作用域（含 bypass 标记），避免嵌套作用域还原时丢失旁路状态。 */
+    public static void set(TenantScope scope) {
+        HOLDER.set(scope);
+    }
+
     /** 仅写入租户 ID（非平台管理员作用域）。 */
     public static void setTenantId(long tenantId) {
         HOLDER.set(new TenantScope(tenantId, false));

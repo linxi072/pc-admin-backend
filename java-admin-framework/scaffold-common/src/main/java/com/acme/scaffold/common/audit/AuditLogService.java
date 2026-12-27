@@ -329,7 +329,7 @@ public class AuditLogService {
                         DSL.field("avg({0})", BigDecimal.class, duration).as("avg_duration"),
                         DSL.field("max({0})", BigDecimal.class, duration).as("max_duration"))
                 .from(t.table())
-                .where(cond)
+                .where(SqlWriters.withTenant(t, cond))
                 .fetchOne();
         if (agg == null) {
             // 聚合查询恒返回一行；此处仅作防御，空区间也回传脱敏可见标识，保证前端徽标状态与列表一致
@@ -372,6 +372,11 @@ public class AuditLogService {
         }
     }
 
+    /** 转义 LIKE 通配符，避免用户输入的 % / _ 被当作模式匹配。 */
+    private static String likePattern(String raw) {
+        return "%" + raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    }
+
     /** 把查询条件翻译为 jOOQ 条件集合；无过滤条件时返回恒真。 */
     private Condition conditions(AuditLogQuery query) {
         List<Condition> conds = new ArrayList<>();
@@ -386,7 +391,7 @@ public class AuditLogService {
             conds.add(t.field("operator_id", Long.class).eq(query.operatorId()));
         }
         if (StringUtils.hasText(query.operatorName())) {
-            conds.add(t.field("operator_name", String.class).like("%" + query.operatorName() + "%"));
+            conds.add(t.field("operator_name", String.class).like(likePattern(query.operatorName()), '\\'));
         }
         if (query.success() != null) {
             conds.add(t.field("success", Integer.class).eq(Boolean.TRUE.equals(query.success()) ? 1 : 0));
@@ -395,9 +400,9 @@ public class AuditLogService {
             conds.add(t.field("trace_id", String.class).eq(query.traceId()));
         }
         if (StringUtils.hasText(query.keyword())) {
-            String kw = "%" + query.keyword() + "%";
-            conds.add(DSL.or(t.field("operation_name", String.class).like(kw),
-                    t.field("request_path", String.class).like(kw)));
+            String kw = likePattern(query.keyword());
+            conds.add(DSL.or(t.field("operation_name", String.class).like(kw, '\\'),
+                    t.field("request_path", String.class).like(kw, '\\')));
         }
         if (query.minDurationMs() != null) {
             conds.add(t.field("duration_ms", Long.class).ge(query.minDurationMs()));

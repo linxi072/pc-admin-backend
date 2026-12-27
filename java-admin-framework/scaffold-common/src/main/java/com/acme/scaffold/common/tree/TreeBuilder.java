@@ -31,6 +31,9 @@ import java.util.stream.Collectors;
  */
 public final class TreeBuilder {
 
+    /** parentId 为 null 时的分组哨兵键，避免 Collectors.groupingBy 拒绝 null 键。 */
+    private static final Long NULL_PARENT_KEY = Long.MIN_VALUE;
+
     private TreeBuilder() {
     }
 
@@ -55,7 +58,10 @@ public final class TreeBuilder {
             return List.of();
         }
         Map<Long, List<N>> byParent = flat.stream()
-                .collect(Collectors.groupingBy(parentIdOf));
+                .collect(Collectors.groupingBy(n -> {
+                    Long p = parentIdOf.apply(n);
+                    return p == null ? NULL_PARENT_KEY : p;
+                }));
         List<V> roots = new ArrayList<>();
         for (N node : flat) {
             if (rootPredicate.test(node)) {
@@ -74,7 +80,7 @@ public final class TreeBuilder {
                                              Function<N, Long> idOf,
                                              BiFunction<N, List<V>, V> mapper,
                                              java.util.Set<N> path) {
-        List<N> children = byParent.getOrDefault(parentId, List.of());
+        List<N> children = byParent.getOrDefault(parentId == null ? NULL_PARENT_KEY : parentId, List.of());
         if (children.isEmpty()) {
             return List.of();
         }
@@ -105,17 +111,23 @@ public final class TreeBuilder {
      */
     public static <V> List<V> flatten(List<V> roots, Function<V, List<V>> childrenOf) {
         List<V> out = new ArrayList<>();
-        flattenInto(roots, childrenOf, out);
+        java.util.Set<V> path = Collections.newSetFromMap(new IdentityHashMap<>());
+        flattenInto(roots, childrenOf, out, path, 0);
         return out;
     }
 
-    private static <V> void flattenInto(List<V> nodes, Function<V, List<V>> childrenOf, List<V> out) {
-        if (nodes == null) {
+    private static <V> void flattenInto(List<V> nodes, Function<V, List<V>> childrenOf,
+                                        List<V> out, java.util.Set<V> path, int depth) {
+        if (nodes == null || depth > 256) {
             return;
         }
         for (V node : nodes) {
+            if (node == null || !path.add(node)) {
+                continue;
+            }
             out.add(node);
-            flattenInto(childrenOf.apply(node), childrenOf, out);
+            flattenInto(childrenOf.apply(node), childrenOf, out, path, depth + 1);
+            path.remove(node);
         }
     }
 }

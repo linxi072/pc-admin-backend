@@ -107,7 +107,8 @@ public final class KeysetPager {
             order[i] = ascending[i] ? keyFields[i].asc() : keyFields[i].desc();
         }
 
-        SelectSeekStepN<Record> step = dsl.selectFrom(table.table()).where(cond).orderBy(order);
+        SelectSeekStepN<Record> step = dsl.selectFrom(table.table())
+                .where(SqlWriters.withTenant(table, cond)).orderBy(order);
 
         List<String> decoded = q.decodedCursor();
         if (decoded.isEmpty()) {
@@ -120,12 +121,19 @@ public final class KeysetPager {
         return step.seek(seekValues).limit(q.size() + 1);
     }
 
-    /** 把游标解码出的字符串按目标字段类型还原，保证 jOOQ 绑定正确。 */
+    /** 把游标解码出的字符串按目标字段类型还原，保证 jOOQ 绑定正确；非法游标映射为 400 而非 500。 */
     private static Object convertToFieldType(Field<?> field, String raw) {
         if (raw == null || raw.isEmpty()) {
             return null;
         }
-        Class<?> type = field.getType();
+        try {
+            return parseFieldType(field.getType(), raw);
+        } catch (RuntimeException e) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, "游标值非法：" + raw);
+        }
+    }
+
+    private static Object parseFieldType(Class<?> type, String raw) {
         if (type == Long.class || type == long.class) {
             return Long.parseLong(raw);
         }

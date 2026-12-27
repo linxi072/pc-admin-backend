@@ -100,7 +100,8 @@ public final class TenantEnforcement {
         if (scope.bypass()) {
             return false;
         }
-        if (tableName != null && properties.getPlatformTables().contains(tableName)) {
+        if (tableName != null && properties.getPlatformTables() != null
+                && properties.getPlatformTables().contains(tableName)) {
             return false;
         }
         return true;

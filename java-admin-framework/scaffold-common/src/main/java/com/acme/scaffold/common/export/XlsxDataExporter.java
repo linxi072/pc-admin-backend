@@ -373,16 +373,26 @@ public final class XlsxDataExporter {
             return "";
         }
         StringBuilder sb = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
+        // 按码点遍历：合法的非 BMP 字符（如 emoji）由代理对表示，必须整体保留；
+        // XML 1.0 仅允许 #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]。
+        value.codePoints().forEach(cp -> {
+            switch (cp) {
                 case '&' -> sb.append("&amp;");
                 case '<' -> sb.append("&lt;");
                 case '>' -> sb.append("&gt;");
                 case '"' -> sb.append("&quot;");
-                default -> sb.append(c);
+                default -> {
+                    if (cp == '\t' || cp == '\n' || cp == '\r'
+                            || (cp >= 0x20 && cp <= 0xD7FF) || (cp >= 0xE000 && cp <= 0xFFFD)
+                            || (cp >= 0x10000 && cp <= 0x10FFFF)) {
+                        sb.appendCodePoint(cp);
+                    } else {
+                        // 未配对的代理项或 XML 禁止的控制字符：替换为 U+FFFD，避免生成非法 XML
+                        sb.append('\uFFFD');
+                    }
+                }
             }
-        }
+        });
         return sb.toString();
     }
 }

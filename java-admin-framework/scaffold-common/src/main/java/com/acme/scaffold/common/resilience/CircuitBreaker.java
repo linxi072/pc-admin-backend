@@ -38,6 +38,8 @@ public final class CircuitBreaker {
     private State state = State.CLOSED;
     private int consecutiveFailures = 0;
     private long openedAt = 0L;
+    /** HALF_OPEN 期间仅允许一个试探请求在途，避免下游未恢复时并发洪峰。 */
+    private boolean halfOpenProbeInFlight = false;
 
     private final AtomicInteger failureCountView = new AtomicInteger(0);
     private final AtomicLong openedAtView = new AtomicLong(0L);
@@ -70,9 +72,17 @@ public final class CircuitBreaker {
             if (state == State.OPEN) {
                 if (openMs > 0 && System.currentTimeMillis() - openedAt >= openMs) {
                     state = State.HALF_OPEN;
+                    halfOpenProbeInFlight = true;
                     return true;
                 }
                 return false;
+            }
+            if (state == State.HALF_OPEN) {
+                if (halfOpenProbeInFlight) {
+                    return false;
+                }
+                halfOpenProbeInFlight = true;
+                return true;
             }
             return true;
         }
@@ -90,7 +100,7 @@ public final class CircuitBreaker {
             T result = task.get();
             onSuccess();
             return result;
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | Error ex) {
             onFailure();
             throw ex;
         }
@@ -110,6 +120,7 @@ public final class CircuitBreaker {
             failureCountView.set(0);
             if (state == State.HALF_OPEN) {
                 state = State.CLOSED;
+                halfOpenProbeInFlight = false;
             }
         }
     }
@@ -120,6 +131,7 @@ public final class CircuitBreaker {
             failureCountView.set(consecutiveFailures);
             if (state == State.HALF_OPEN) {
                 state = State.OPEN;
+                halfOpenProbeInFlight = false;
                 openedAt = System.currentTimeMillis();
                 openedAtView.set(openedAt);
             } else if (consecutiveFailures >= failureThreshold) {
@@ -134,6 +146,7 @@ public final class CircuitBreaker {
     public void reset() {
         synchronized (lock) {
             state = State.CLOSED;
+            halfOpenProbeInFlight = false;
             consecutiveFailures = 0;
             openedAt = 0L;
             failureCountView.set(0);
