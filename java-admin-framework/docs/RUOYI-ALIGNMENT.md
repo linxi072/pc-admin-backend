@@ -1,5 +1,9 @@
 # 若依约定对齐说明
 
+> **历史快照说明**：本文记录历次对齐批次，文中出现的模块数（如 14 模块）、脚本清单与测试状态
+> 反映当时口径；当前模块、脚本与测试事实以 [MODULES.md](MODULES.md)、根 `pom.xml` 和
+> [TEST-COVERAGE-PLAN.md](TEST-COVERAGE-PLAN.md) 为准。
+
 > 本文件记录 `java-admin-framework` / `pc-admin-vue3-vite` 与若依（RuoYi-Vue）
 > 项目结构、模块边界、命名规范、通用后台能力约定的差异与处理结论。
 > 若依结构取自官方项目结构文档；本仓既有约定取自 `scripts/check-conventions.py`、

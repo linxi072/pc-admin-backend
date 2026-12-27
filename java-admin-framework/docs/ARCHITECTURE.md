@@ -7,12 +7,15 @@
 
 ## 2. 分层
 ```
-基础层      common · realtime · kafka · codegen        ← 无业务、可独立复用
+基础层      common · extension · realtime · kafka · codegen ← 无业务、可独立复用（extension 只承载可选插件运行时）
 框架装配层  framework                                  ← 全局 Spring 配置、指标链路、N+1/慢查询监听
 业务域层    security · system · monitor · job · workbench · workflow
 启动装配层  admin                                      ← 唯一可部署模块（@SpringBootApplication 扫描 com.acme.scaffold）
 ```
 - `security` 在 V1.0.6 重构中从 `system` 抽出为独立模块，承载认证授权与令牌域。
+- `extension`（`scaffold-extension`）承载外部插件 jar 的清单扫描、加载与卸载；
+  SPI 契约仍位于 `common.plugin`，业务模块与业务运行时只依赖契约。插件默认关闭
+  （`scaffold.plugin.enabled=false`），启用方式见 [EXTENDING.md](EXTENDING.md)。
 - `common` 内含 `mybatis.dsl` 单包（40 个类：动态 SQL 兼容类型、表登记、写入助手、映射与分页），`framework` 内含 `config`/`observability`/`monitor.detection` 子包——保留为子包而非独立模块（见 §5 重构说明）。
 
 ## 3. 关键技术决策
@@ -29,10 +32,12 @@
 | 脱敏 | `SensitiveMasker` + `SensitiveType` | 字段级脱敏追溯 |
 | 写幂等 | 幂等键 + `IdempotencyRecord` | 写接口防重放 |
 | 可观测 | Micrometer + N+1/慢查询监听器（`framework.monitor.detection`） | 指标/链路/慢查询探针 |
+| 扩展机制 | `common.plugin` 契约 + `scaffold-extension` 运行时 | `@Extension` Bean 自动注册；外部 jar 原子加载/卸载，失败不泄漏注册项 |
 
 ## 4. 依赖 DAG（H5 校验通过，无环）
 ```
-common  ← (realtime, kafka, codegen, security)
+common     ← (extension, realtime, kafka, codegen, security)
+extension  ← common
 realtime← common
 security← common, realtime
 framework← common, realtime
@@ -44,7 +49,7 @@ workflow← common, monitor, realtime, system
 admin   ← 全部模块（聚合装配，无可反依赖）
 ```
 
-## 5. 本次重构说明（V1.0.6）
+## 5. 历史重构说明（V1.0.6）
 **目标**：消除重复、合理拆分模块、产出干净基础版本，并保持对外接口与表结构兼容。
 
 **已做**：
@@ -57,31 +62,29 @@ admin   ← 全部模块（聚合装配，无可反依赖）
 - `framework` 内 `config` 依赖自身的 `monitor.detection` 与 `realtime`，子包互相耦合，抽出需先抽取 N+1 探测子系统，连锁风险高。
 保持子包形态是当下**唯一不破坏 929+ 测试的解**；若后续要彻底解耦，应先打破 `common↔mybatis` 环（把 `SqlWriters` 所依赖的 common 类型下沉或反向整理），再逐步抽离。
 
-**验证**：`mvn -o -pl <受影响模块> -am clean test` 全绿（12 模块、测试全过）；`scripts/check-conventions.py` exit=0（仅一条 benign 警告：config/mybatis 为平铺子包，属既存情况）。
+**当时验证**：受影响模块 `mvn -o -pl <受影响模块> -am clean test` 全绿、`scripts/check-conventions.py` exit=0。
+该节是 V1.0.6 历史记录，当前模块数与测试口径以 §2、§4 与根 `pom.xml` 为准。
 
 ---
 
 ## 6. 演进路线与候选模块（规划态）
 
-> 详细路线图、阶段划分、优先级与验收口径见 **[ROADMAP.md](ROADMAP.md)**。本节仅作架构层面的衔接说明。
+> 详细路线图、阶段划分、优先级与验收口径见 **[ROADMAP.md](ROADMAP.md)**；
+> 平台化方案见 **[PLATFORM-EVOLUTION-PLAN.md](PLATFORM-EVOLUTION-PLAN.md)**；
+> 外部扩展开发方式见 **[EXTENDING.md](EXTENDING.md)**。本节仅作架构层面的衔接说明。
 
 ### 6.1 演进目标
-当前 12 模块已实现"功能完整的模块化单体脚手架"（M1–M50 收口）。下一阶段目标：在不破坏既有依赖 DAG 与对外契约的前提下，使之升级为**可扩展、可观测、可插件化的企业级平台**。
+当前 15 个模块已实现功能完整的模块化单体脚手架，并把插件运行时独立为 `scaffold-extension`。
+下一阶段目标：在不破坏既有依赖 DAG 与对外契约的前提下，持续增强可扩展性、可观测性与可维护性。
 
-### 6.2 规划中的候选模块（均未创建）
-| 候选 | 形态 | 规划依赖 | 说明 |
-|---|---|---|---|
-| `scaffold-plugin` | 新模块 | common | 插件化 / 扩展点（SPI）机制，承载扩展契约与生命周期 |
-| `common.event` | common 子包 | common | 领域事件总线（优先子包形态以避免新增模块破坏 DAG；必要时升为 `scaffold-event`） |
-| `scaffold-cms` | 新模块 | common, system, plugin | 内容管理（栏目/文章/富文本/媒体库） |
-| `scaffold-im` | 新模块 | common, realtime, plugin | 站内 IM / 客服（基于现有 WebSocket） |
-| `scaffold-approval` | 新模块 | common, workflow, plugin | 审批中心门户（聚合 Flowable 待办/已办） |
-| `scaffold-lowcode` | 新模块 | common, system, plugin | 低代码表单设计器深化 |
-| `scaffold-ai` | 新模块（可选） | common, codegen | AI 辅助开发集成 |
-| `packages/ui` | 前端（可选） | 无 | 通用业务组件库（monorepo 或独立 npm） |
+### 6.2 规划方向
+- 独立前端组件库包（`packages/ui`）、网关层与多区域复制仍为规划项，见
+  [PLATFORM-EVOLUTION-PLAN.md](PLATFORM-EVOLUTION-PLAN.md)。
+- 低代码表单、AI 脚手架、CMS、IM、审批门户与插件运行时已落地，真实归属以
+  [MODULES.md](MODULES.md) 和根 `pom.xml` 为准；不再将已落地能力列为“未创建模块”。
 
 ### 6.3 对既有架构约束的延续
 - **依赖 DAG 无环（H5）不可破坏**：任一候选模块加入后，须通过 `scripts/check-conventions.py` 校验；特性模块之间不互相直连 Service，协作经 **Port 防腐层** 或上层 `admin` 编排。
 - **`common ↔ mybatis` 环仍在**：新增模块应避免把扩展逻辑塞回 `common`；插件机制以"外部 jar 仅经 Port/事件访问领域"为契约。
-- **统一门禁与开发约定不变**：新增模块须 `python3 scripts/check-all.py`（7 步，硬性项 EXIT=0）+ `mvn -o -f pom.xml -pl <module> -am clean compile` BUILD SUCCESS；DDL 引号、i18n 命名空间、权限码自动登记等铁律延续（详见 ROADMAP §5）。后端测试源码已移除，`mvn test` 为空跑，不作为通过标准。
-- **当前 §4 依赖 DAG 与 §5 重构说明为权威基线**：候选模块的依赖边不得与现有 12 模块形成环。
+- **统一门禁与开发约定不变**：新增模块须 `python3 scripts/check-all.py`（7 步，硬性项 EXIT=0）+ `mvn -f pom.xml -pl <module> -am test` BUILD SUCCESS；同时更新 `scripts/gate_lib.py` 模块白名单/DAG 与文档。DDL 引号、i18n 命名空间、权限码自动登记等铁律延续（详见 ROADMAP §5）。
+- **当前 §4 依赖 DAG 为权威基线**：候选模块的依赖边不得与现有 15 个模块形成环；外部扩展只能依赖 SPI 契约或经 Port/事件访问业务。

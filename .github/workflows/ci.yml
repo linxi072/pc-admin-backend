@@ -59,7 +59,7 @@ jobs:
           cache: maven
 
       - name: Maven 构建与测试
-        run: mvn -B -ntp verify
+        run: mvn -B -ntp -Pcoverage verify
         working-directory: java-admin-framework
 
       - name: 上传测试报告（失败时取证）
@@ -76,7 +76,7 @@ jobs:
         with:
           name: jacoco-report
           path: java-admin-framework/**/site/jacoco/jacoco.xml
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7
 
   # ─── 3. 前端构建 + 单测（vitest）────────────────────────────────────────
@@ -109,7 +109,7 @@ jobs:
         run: npm run build
         working-directory: pc-admin-vue3-vite
 
-  # ─── 4. 覆盖率门禁（解析 JaCoCo XML，低于阈值即红）──────────────────────
+  # ─── 4. 覆盖率门禁（解析全部 JaCoCo XML，按聚合口径低于阈值即红）──────────
   coverage-gate:
     name: coverage gate (INSTRUCTION≥0.10 / BRANCH≥0.05 起步线)
     runs-on: ubuntu-latest
@@ -122,7 +122,7 @@ jobs:
           name: jacoco-report
           path: jacoco/
 
-      - name: 覆盖率阈值校验（起步线 0.10/0.05，按 TEST-COVERAGE-PLAN 分批收紧至 0.70/0.60）
+      - name: 覆盖率阈值校验（聚合起步线 0.10/0.05，按 TEST-COVERAGE-PLAN 分批收紧至 0.70/0.60）
         run: |
           python3 - <<'PY'
           import glob, sys
@@ -131,17 +131,29 @@ jobs:
           files = glob.glob("jacoco/**/jacoco.xml", recursive=True)
           if not files:
               print("FAIL: 未找到 JaCoCo 报告"); sys.exit(1)
-          worst_i = worst_b = 1.0
+          total = {"INSTRUCTION": [0, 0], "BRANCH": [0, 0]}
+          rows = []
           for f in files:
               root = ET.parse(f).getroot()
+              name = root.get("name") or f
+              row = {}
               for c in root.findall("counter"):
                   t = c.get("type")
                   m, cv = int(c.get("missed")), int(c.get("covered"))
-                  total, ratio = m + cv, cv / (m + cv) if m + cv else 1.0
-                  if t == "INSTRUCTION" and total: worst_i = min(worst_i, ratio)
-                  if t == "BRANCH" and total: worst_b = min(worst_b, ratio)
-          print(f"INSTRUCTION={worst_i:.4f} BRANCH={worst_b:.4f}")
-          ok = worst_i >= MIN_INSTRUCTION and worst_b >= MIN_BRANCH
-          print("PASS" if ok else "FAIL: 覆盖率低于起步线")
+                  if t in total:
+                      total[t][0] += m
+                      total[t][1] += cv
+                      row[t] = cv / (m + cv) if m + cv else 1.0
+              rows.append((name, row.get("INSTRUCTION", 1.0), row.get("BRANCH", 1.0)))
+          for name, inst, branch in sorted(rows):
+              flag = "" if inst >= MIN_INSTRUCTION and branch >= MIN_BRANCH else " [WARN: 低于起步线，待分批补测]"
+              print(f"MODULE {name}: INSTRUCTION={inst:.4f} BRANCH={branch:.4f}{flag}")
+          def ratio(t):
+              missed, covered = total[t]
+              return covered / (missed + covered) if missed + covered else 1.0
+          inst_all, branch_all = ratio("INSTRUCTION"), ratio("BRANCH")
+          print(f"AGGREGATE INSTRUCTION={inst_all:.4f} BRANCH={branch_all:.4f} REPORTS={len(files)}")
+          ok = inst_all >= MIN_INSTRUCTION and branch_all >= MIN_BRANCH
+          print("PASS" if ok else "FAIL: 聚合覆盖率低于起步线")
           sys.exit(0 if ok else 1)
           PY

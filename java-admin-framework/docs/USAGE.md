@@ -1,17 +1,23 @@
 # 使用方式
 
 ## 1. 环境
-- JDK **21**（编译用 Java 17，`java.version=17`；运行用 JDK 21）
-- 离线 Maven：`/Users/mezo/Documents/localRepository/devRepository/maven/bin/mvn -o`
+- JDK **17**（`java.version=17`、`maven.compiler.release=17`，CI 使用 Temurin 17）
+- Maven 3.9+（离线环境可追加 `-o`，依赖预先缓存到本地仓库）
 - 依赖：MySQL、Redis（均原生进程，无 Docker）
 
 ## 2. 构建 / 运行 / 门禁
 ```bash
-# 设 JDK21
-export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+# 设 JDK17（路径按本机调整）
+export JAVA_HOME=/path/to/jdk-17
 
-# 编译（离线，从根聚合 pom；禁止 -f scaffold-admin/pom.xml 单独构建）
-mvn -o -f pom.xml clean compile
+# 编译（从根聚合 pom；禁止 -f scaffold-admin/pom.xml 单独构建）
+mvn -f pom.xml clean compile
+
+# 单测（当前 7 个模块有单测，覆盖口径见 docs/TEST-COVERAGE-PLAN.md）
+mvn -f pom.xml test
+
+# 覆盖率报告（JaCoCo 探针 + 各模块 XML；CI coverage-gate 汇总校验阈值）
+mvn -f pom.xml -Pcoverage verify
 
 # 运行（唯一可部署模块）
 java -jar scaffold-admin/target/scaffold-admin-1.1.0.jar
@@ -20,28 +26,28 @@ java -jar scaffold-admin/target/scaffold-admin-1.1.0.jar
 python3 scripts/check-all.py
 python3 scripts/check-all.py --only conventions,directory   # 只跑指定步骤
 python3 scripts/check-all.py --skip-tests                   # 跳过脚本行为回归
-python3 scripts/check-all.py --test-tmpdir /tmp             # 受限环境钉定临时目录
+python3 scripts/check-all.py --test-tmpdir /tmp             # 兼容参数：受限环境钉定临时目录
 ```
 
-> 后端 `*Test` / `*IT` 测试源码已于 `087acdb` 全量移除，`mvn test` / `verify` 为空跑，
-> **不能再把「测试全绿」当作通过标准**。当前通过标准 = 编译 `BUILD SUCCESS` + 统一门禁 `EXIT=0`。
-> 业务单测覆盖恢复需单独立项。
+> 通过标准 = 静态门禁 `EXIT=0` + 后端 `mvn -Pcoverage verify` `BUILD SUCCESS` + 前端 lint/test/build 通过 + CI 聚合覆盖率达标。
+> 后端 `*IT` 集成测试仍为空，当前测试主体是单元测试；覆盖率起点为 INSTRUCTION≥0.10 / BRANCH≥0.05，
+> 后续按 `TEST-COVERAGE-PLAN.md` 分批收紧。
 
 ## 3. 门禁（提交前必过）
 | 门禁 | 命令 | 通过标准 |
 |---|---|---|
-| 编译 | `mvn -o -f pom.xml clean compile` | BUILD SUCCESS（测试源码已移除，以编译 + 静态门禁为准） |
+| 后端单测与构建 | `mvn -f pom.xml test` | BUILD SUCCESS，surefire 用例全绿 |
+| 后端覆盖率 | `mvn -f pom.xml -Pcoverage verify` + CI `coverage-gate` | BUILD SUCCESS，JaCoCo 报告生成；聚合 INSTRUCTION≥0.10 / BRANCH≥0.05，弱模块告警 |
 | 编码约定 | `python3 scripts/check-conventions.py` | 退出码 0（H1–H5：分层、依赖无环、数据类放置等） |
 | 标识符命名 | `python3 scripts/check-naming.py` | 退出码 0（N1–N4：类型 / 常量 / 方法 / 字段） |
-| 目录约定 | `python3 scripts/check-directory.py` | 退出码 0（D1–D14：包根白名单 / 启动类位置 / 配置归属 / 全局样式 / 常量与文档齐全 / 版本管理 / main 与 test 源码一级目录 / 文档索引与死链 / 测试期配置归属 / **数据访问层单一写法** / **前端视图归位**） |
+| 目录约定 | `python3 scripts/check-directory.py` | 退出码 0（15 模块白名单 / 启动类与配置归属 / 前端视图与路由 import / 文档死链 / 门禁脚本齐备） |
 | 子域簇结构 | `python3 scripts/check-cluster-layout.py` | 退出码 0（D12：§4 子域簇表 ≡ 磁盘现状） |
 | 菜单权限码一致性 | `python3 scripts/check-permission.py` | 退出码 0（P1：菜单权限码 − 豁免 ⊆ 接口权限码，规则见 `docs/NAMING.md` §6） |
-| 前后端契约（信息性） | `python3 scripts/check-api-contract.py` | 默认不阻断；`--strict` 且 `frontend_only` 非空时返回 1。扫描 14 个 `scaffold-*/src/main/java` 源码根 |
-| 校验器行为回归 | `python3 -m unittest discover -s scripts -p "test_*.py" -v` | **100 例全绿**：naming 4 + cluster-layout 14 + permission 12 + directory 37 + api-contract 33 |
+| 前后端契约（信息性） | `python3 scripts/check-api-contract.py` | 默认不阻断；`--strict` 且 `frontend_only` 非空时返回 1。当前扫描范围有已知盲区，见审查报告 |
 | **统一入口** | `python3 scripts/check-all.py` | 一次编排上述 **7 步**，硬性项全部 `EXIT=0`；契约步仅信息性、不阻断 |
 
-> 注意：从 root 聚合 pom 用 `-pl <module> -am`，**禁止**直接 `-f scaffold-admin/pom.xml` 单独构建；`check-conventions.py` 默认 120s 会被 SIGTERM，须 `dangerouslyDisableSandbox` 且 `timeout>=600000`。
-> 受限环境若报 `No usable temporary directory`（`tempfile` 探测文件删除被策略拦截），用 `check-all.py --test-tmpdir <dir>` 钉定已存在且可写的临时目录；该参数只影响脚本单测子进程。
+> 从根聚合 pom 用 `-pl <module> -am`，**禁止**直接 `-f scaffold-admin/pom.xml` 单独构建。
+> 受限环境执行 Maven/Vitest 如遇子进程或临时目录权限错误，须在具备写权限的环境运行，勿把沙箱限制误判为项目失败。
 
 ## 4. 开发约定
 - 分层：`controller → service → domain`（`scripts/check-conventions.py` H3 守护）；`scaffold-system` 按 §4 子域簇分层。
@@ -51,21 +57,26 @@ python3 scripts/check-all.py --test-tmpdir /tmp             # 受限环境钉定
 - 权限码：新 `@PreAuthorize` 端点由 `ApiResourceAutoSyncRunner` 自动登记，无需手工维护；格式与动作词见 `docs/NAMING.md` §6。
 
 ## 5. 新增模块
-见 [模块职责](MODULES.md#新增模块步骤)。核心四步：注册 root `<module>` → 建 `pom.xml`（正确 `parent` 与依赖）→ 包根 `com.acme.scaffold.xxx` 遵循分层 → 跑统一门禁确认无环。
+见 [模块职责](MODULES.md#新增模块步骤)。核心步骤：注册 root `<module>` 与 `scripts/gate_lib.py` 白名单/DAG →
+建 `pom.xml`（正确 `parent` 与依赖）→ 遵循包根与分层 → 更新文档与门禁映射 → 跑静态门禁及 `mvn test`。
+外部插件（不改主工程源码）的开发方式见 [扩展开发指南](EXTENDING.md)。
 
 ## 6. 前端对应
-前端工程 `pc-admin-vue3-vite`（同仓库 `outputs/`）使用 Vue3 + Vite + Element Plus + Pinia：
+前端工程 `pc-admin-vue3-vite` 使用 Vue3 + Vite + Element Plus + Axios：
 - 视图 `src/views/{system,workflow,monitor,oauth2,profile,report}/`
 - API 客户端 `src/api/*.js`（经 `src/api/http.js` 统一拦截，自动携带租户/JWT、统一报错）
 - 路由 `src/router/index.js`（菜单驱动侧边栏，未授权路由重定向 `/dashboard`）
-- 前端门禁：`node scripts/check-sfc.mjs <file.vue> [...]` + `node scripts/i18n-leak-scan.mjs src` + `npx vite build`
-- **当前前端无单测**：4 个 `src/**/__tests__/` 目录为空，`package.json` 已移除失效的 `test` 脚本；`npm test` 不可用，勿作为门禁或汇报口径。
-- 新增后端端点时，前端须同步补：路由 + i18n 键 + 菜单种子（版本化结构链 `db/migration/` 新增版本文件后重生成 `db/init/01_full_schema.sql`）+ API 客户端函数。
+- 前端门禁：`npm run lint` + `npm test`（Vitest）+ `npm run build`；静态扫描：`node ../java-admin-framework/scripts/check-sfc.mjs <file.vue> [...]`、`node ../java-admin-framework/scripts/i18n-leak-scan.mjs src`
+- 当前前端单测位于 `src/api/__tests__/` 与 `src/utils/__tests__/`（实时策略、树工具、表单 Schema）。
+- 新增后端端点时，前端须同步补：路由 + 静态文案 + 菜单种子（`db/init/dml.sql`）+ API 客户端函数。
 
 ## 7. 数据库初始化与参考件
-- **唯一可执行初始化入口**：`scaffold-admin/src/main/resources/db/init/`（`00_create_database.sql` → `01_full_schema.sql`，可选 `02_backfill_tenant_id.sql`）。运行时已移除 Flyway，**应用启动不执行任何 DDL**，全新环境须由 DBA 手工执行；`db/migration/` 降级为版本化结构源（当前 `V32~V85`，53 个 SQL 文件 + 1 个 Java 类迁移 V57），`db/reference/` 为分类阅读参考件。
-- **严禁修改已发布迁移**：连注释与空白都不能改；Flyway 移除后启动已不再做 checksum 校验，但改动已发布文件会破坏版本链的可追溯性与逐批回滚边界。结构性修复一律以更高版本迁移**前向追加**（V83 补列、V84 / V85 重命名均按此办理），并在 `db/migration/README.md` 补历史口径说明。
-- **参考件（非可执行）**：`db/reference/schema_ddl.sql`（DDL）与 `data_dml.sql`（DML）由 `python3 scripts/build_reference_modular.py` 从迁移链整链派生，仅供阅读与追溯，**不可当迁移执行**。header 的版本范围由脚本运行时探测，不写死。
-- **新增迁移后的三件套**：① 追加 `V<N>__*.sql`；② 重跑 `python3 scripts/build_reference_modular.py` 重生成 `db/init/01_full_schema.sql` 与两份参考件；③ 同步更新 `db/migration/README.md` 的「版本 → 模块映射」与「V60–V85 新增表结构与字段变更」章节。缺任一步都会让文档/参考件落后于实现（2026-11-08 曾发现 V60~V81 共 22 个迁移漏派生）。
-- 完整迁移索引、10 张新增表的列清单、6 个新增列与 2 张表重命名见 [`db/migration/README.md`](../scaffold-admin/src/main/resources/db/migration/README.md)。
-- 代码侧表/列登记集中在 `scaffold-common` 的 `SqlTables.java`，与迁移链 DDL 一一对应（2026-11-08 字段级扫描：58 个 `TableRef` 常量与 DDL 零差异）。新增表/列须同步登记，否则手写动态 DSL 取不到列。
+- **唯一可执行初始化入口**：`scaffold-admin/src/main/resources/db/init/ddl.sql` + `dml.sql`，由 DBA 在全新库按顺序手工执行。
+  运行时已移除 Flyway，**应用启动不执行任何 DDL**；执行顺序、存量库升级与字符集约束见
+  [`db/init/README.md`](../scaffold-admin/src/main/resources/db/init/README.md)。
+- **空库一次性执行**：脚本内含非幂等的 `CREATE TABLE` / `ALTER TABLE` / `CREATE INDEX`，重复执行会报表已存在；
+  存量库升级须按 README 评估差异，不能把整份初始化脚本当迁移。
+- **数据库变更同步**：新增表/列须同步登记 `scaffold-common` 的 `SqlTables.java` 与 `db/init/ddl.sql`；
+  新增种子/权限码/菜单同步 `dml.sql`。已发布环境升级需由 DBA 评估后执行增量 SQL，并在变更记录中写明。
+- **本次新增幂等唯一索引**：`sys_idempotency_record` 增加 `(tenant_id, idempotency_key, api_scope)` 唯一键；
+  已部署环境升级时需先清理/归并重复历史行再创建唯一索引。

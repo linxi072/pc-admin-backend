@@ -1,10 +1,10 @@
 # 目录结构规范
 
-> 适用范围：`java-admin-framework/`（14 个 Maven 模块）与 `pc-admin-vue3-vite/src/`。
-> 权威判据：根 `pom.xml` 的 `<modules>`、`scripts/check-conventions.py`（H1–H5 / W1–W4）、
-> `scripts/api-contract.json`（交互契约）、`scripts/check-api-contract.py`（前后端契约）、
-> `scripts/check-directory.py`（D1–D14 目录约定，含 D13 数据访问层单一写法与 D14 前端视图落位）、
-> `scripts/check-cluster-layout.py`（D12 子域簇结构与本文档 §4 表一致性）；
+> 适用范围：`java-admin-framework/`（15 个 Maven 模块）与 `pc-admin-vue3-vite/src/`。
+> 权威判据：根 `pom.xml` 的 `<modules>`、`scripts/check-conventions.py`（H 系列约定）、
+> `scripts/check-api-contract.py`（前后端契约，信息性）、
+> `scripts/check-directory.py`（模块白名单 / 启动类与配置归属 / 前端视图与路由 / 文档死链 / 门禁脚本齐备）、
+> `scripts/check-cluster-layout.py`（system 子域簇结构与本文档 §4 表一致性）；
 > 统一执行入口 `scripts/check-all.py`。
 > 本文档只描述**目录与包的归属约定**，模块职责见 [MODULES.md](MODULES.md)，
 > 与若依约定的差异见 [RUOYI-ALIGNMENT.md](RUOYI-ALIGNMENT.md)。
@@ -15,41 +15,44 @@
 java-admin-framework/
 ├── pom.xml                     父 POM：仅聚合 + 版本管理（子模块不写第三方版本号）
 ├── scripts/                    约定校验与交互契约（不参与编译）
-│   ├── check-conventions.py    H1–H5 / W1–W4：包级环 / 重复 FQN / 依赖方向 / 数据类 / 模块 DAG
-│   ├── check-directory.py      D1–D14 目录约定守护（D13：无 Mapper XML / DSL 入口常在；D14：views 根无 *.vue）
-│   ├── check-cluster-layout.py D12：§4 子域簇表 ≡ 磁盘现状（文件数 / 层集合 / DO 落位）
-│   ├── check-permission.py     P1：菜单权限码 ⊆ 接口权限码（注解 / sys_api_resource 种子）
-│   ├── check-api-contract.py   前后端接口契约静态对称（多模块源码根扫描）
-│   ├── check-all.py            统一门禁入口：编排上述各项 + scripts 单测
-│   ├── api-contract.json       统一响应 Result<T> 字段口径的唯一事实来源
-│   └── test_*.py               校验器行为回归 100 例（naming / cluster-layout / permission / directory / api-contract）
+│   ├── check-conventions.py    H 系列：Controller 归位 / 跨模块封闭 / 模块 DAG / 启动类唯一
+│   ├── check-directory.py      模块白名单、启动类与配置归属、前端视图/路由、文档死链、门禁脚本齐备
+│   ├── check-cluster-layout.py system 子域簇结构守护
+│   ├── check-permission.py     菜单权限码 ⊆ 接口权限码（注解 / sys_api_resource 种子）
+│   ├── check-api-contract.py   前后端接口契约静态扫描（信息性，待改进覆盖范围）
+│   ├── check-version.py        POM / package.json / CHANGELOG / 文档 jar 版本一致性
+│   ├── check-naming.py         Java 命名与权限码格式
+│   ├── check-all.py            统一门禁入口，编排以上 7 步
+│   ├── gate_lib.py             模块白名单与 DAG 白名单（新增模块须同步登记）
+│   └── check-sfc.mjs / i18n-leak-scan.mjs  前端 SFC 规范与 i18n 残留扫描
 ├── docs/                       架构与规范文档（本目录，全部须挂 docs/README.md 索引）
-└── scaffold-<name>/            14 个模块，目录结构统一
+└── scaffold-<name>/            15 个模块，目录结构统一
     ├── pom.xml
     ├── src/main/java/com/acme/scaffold/<包根>/   一级目录只允许 com（admin 例外允许 db）
     ├── src/main/resources/     仅 admin 放运行期配置与 db/init 手工初始化脚本
-    └── src/test/               （2026-11-08 起测试文件已移除；D9/D11 守护规则保留）
+    └── src/test/               单元测试（目前已恢复 common / extension / security / framework / codegen）
 ```
 
 `scaffold-admin` 是**唯一可部署 / 启动模块**，持有 `FrameworkApplication`、全部
-`application*.yml` 与 `logback-spring.xml`（测试源码已于 `087acdb` 全量移除，
-当前无集成/E2E 测试）；其它模块不得放启动类或运行期配置，也不得反向依赖 admin（W3 守护）。
+`application*.yml` 与 `logback-spring.xml`、`db/init/` 初始化脚本；当前 `*IT` 集成测试为空，
+单元测试位于各模块 `src/test`。其它模块不得放启动类或运行期配置，也不得反向依赖 admin
+（由 `check-directory.py` / `check-conventions.py` 守护）。
 
 ## 2. 模块 ↔ 包根对照
 
 | 模块 | 顶层包根 | 说明 |
 |---|---|---|
-| common | `common.*`（27 个一级子包）+ `mybatis.*` | `mybatis.dsl` 为数据访问层单一包，见 §3 |
+| common | `common.*`（含 `common.plugin` 契约）+ `mybatis.*` | `mybatis.dsl` 为数据访问层单一包，见 §3 |
+| **extension** | `plugin.*` | 插件清单扫描、类加载与生命周期运行时（依赖 common 契约） |
 | realtime / kafka / cms / im | 同名包根 | 与模块名一致 |
-| **common** | `common.*` + `mybatis.*` + `plugin.*` | `plugin.*` 由并入的 plugin 能力带入 |
 | **codegen** | `codegen.*` + `ai.*` | `ai.*` 由并入的 AI 脚手架带入 |
 | **workflow** | `workflow.*` | 2026-11-10 P2-3 批次 12 起，原平级 `approval.*` 6 个类并入 `workflow.approval.*`（见 §4） |
 | security / system / monitor / job / workbench / workflow | 同名包根 | 与模块名一致 |
 | **framework** | `config.*` / `observability.*` / `monitor.*` / `chaos.*` | **无 `framework` 包**，历史例外；`monitor` 下分 detection / observability |
 | **admin** | `com.acme.scaffold`（启动类） | 无业务包；`src/main/java/db/` 保留为数据库引导组件例外位（Flyway Java 迁移已移除） |
 
-> 上述包根与 admin 的 `db` / 测试包根例外，均在 `scripts/check-directory.py` 的
-> `EXPECTED_ROOTS`、`MAIN_ROOT_EXCEPTIONS`、`TEST_ROOT_EXCEPTIONS` 中登记并由 D1/D8/D9 守护；
+> 启动类、配置与视图归属由 `scripts/check-directory.py` 守护；
+> 模块依赖与包名推导由 `scripts/check-conventions.py` 与 `scripts/gate_lib.py` 登记；
 > `package-info.java` 仅覆盖 common 的 3 个包、`mybatis` 与 framework/config 共 5 处（不是每个例外包都有）。
 > 模块边界由 Maven 依赖与 H5 DAG 强制，不靠包名推断；**不得**为「看起来更整齐」而重命名包根。
 
@@ -67,7 +70,7 @@ java-admin-framework/
 | 运行时 | `observability`(2) / `resilience`(2) | 链路与容错 |
 | 能力 | `audit`(14) / `event`(9) / `idempotency`(13) / `id`(1) | 审计、领域事件、幂等、ID |
 | 能力 | `export`(5) / `importer`(15) / `messaging`(11) / `notification`(5) | 导入导出、消息总线、通知渠道 |
-| 能力 | `plugin`(12) / `oauth2`(1) / `text`(1) / `tree`(1) / `util`(1) | 插件 SPI、OAuth2、文本/树/通用工具 |
+| 能力 | `plugin`(12) / `oauth2`(1) / `text`(1) / `tree`(1) / `util`(1) | 扩展 SPI 契约（运行时在 `scaffold-extension`）、OAuth2、文本/树/通用工具 |
 
 **单一事实来源铁律**（落位决策树）：
 
@@ -83,7 +86,7 @@ java-admin-framework/
 不放业务实体、不定义表结构。重排包根需改动全仓数百处 import，属高风险零收益搬迁，保留。
 **数据访问层单一写法**：新增 SQL 只允许走该 DSL（`SqlTables.SYS_Xxx` + `field(...)` +
 `SqlWriters` / `SqlSorts` / `FetchSupport`），禁止新增 Mapper XML、`mapper/` 目录或
-`@Mapper` 接口；评审 checklist 见 `docs/NAMING.md` §6.5，由 D13 硬性守护。
+`@Mapper` 接口；评审 checklist 见 `docs/NAMING.md` §6.5。
 
 ## 4. 子域分层骨架（多模块）
 

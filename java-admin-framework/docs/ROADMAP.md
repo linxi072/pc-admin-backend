@@ -1,14 +1,15 @@
 # 演进路线图（ROADMAP）
 
 > **定位**：本文件是 `java-admin-framework`（含前端 `pc-admin-vue3-vite`）的**演进总纲**，描述 V1.0.7 之后的新需求与扩展方向。
-> 现状事实以 `docs/ARCHITECTURE.md` / `MODULES.md` / `KEY-FLOWS.md` / `USAGE.md` 与 `db/migration` 迁移链为准；本文档仅描述**规划中**的内容，不声称任何候选模块已存在。
+> 现状事实以 `docs/ARCHITECTURE.md` / `MODULES.md` / `KEY-FLOWS.md` / `USAGE.md`、根 `pom.xml`
+> 与 `db/init/` 初始化脚本为准；本文档仅描述**规划中**的内容，不声称任何候选模块已存在。
 > 所有规划项均须沿用既有工程铁律（统一门禁 `check-all.py` 7 步 + 编译校验、`check-conventions` H1–H5、Port 防腐层、DDL 引号等，见 §5）。
 
 ---
 
-## 0. 基线现状（V1.0.7）
+## 0. 基线现状（随迭代更新）
 
-- **规模**：14 个 Maven 模块（2026-11-08 由 17 收敛，plugin/approval/ai 已并入），包根 `com.acme.scaffold`；里程碑 M1–M50 全部收口。
+- **规模**：15 个 Maven 模块（2026-12 新增独立扩展运行时 `scaffold-extension`；其余历史整合保持不变），包根 `com.acme.scaffold`；里程碑 M1–M50 全部收口。
 - **已具备核心能力**：RBAC 权限、JWT/刷新令牌/Token 版本失效、OAuth2 授权+资源服务器、多租户隔离、数据权限、字段脱敏、写接口幂等、操作审计、Flowable 工作流（含管理员治理）、Quartz 调度、WebSocket 实时、可观测探针（Micrometer + N+1/慢查询监听）、MyBatis 持久层、代码生成器（M50）、低代码设计器（M44）、API 文档中心、幂等记录管理、流程实例治理。
 - **当前缺口**：作为"脚手架"已功能完整（R12 微前端 ✅ 已落地）；R9 移动端自适应、R10 低代码深化、R11 通用组件库、R13/R14/R16 运维增强、R15 混沌注入已随各迭代落地，详见各章节。
 
@@ -20,10 +21,10 @@
 
 | 方向 | 目标 | 当前主要缺口 | 关键交付 |
 |---|---|---|---|
-| 技术架构演进 | 让平台可被外部扩展而不 fork | 无 SPI/扩展点、无统一事件总线 | 插件机制、领域事件、AI 辅助、多区域 |
-| 业务模块扩充 | 提供更多开箱即用业务能力 | CMS/IM/审批门户/看板模板缺失 | 新业务模块（候选） |
-| 前端能力增强 | 提升前端复用度与多端覆盖 | 无组件库、无移动端适配、低代码待深化 | 组件库、移动端、低代码深化、微前端 |
-| 运维与可观测增强 | 生产级可观测与韧性 | 仅指标探针，缺 trace/APM/混沌 | OTel 追踪、APM 大盘、混沌/压测、配置中心 |
+| 技术架构演进 | 让平台可被外部扩展而不 fork | SPI/事件总线/插件运行时已落地；贡献消费闭环、多区域一致性仍待建设 | 扩展生命周期、网关、多区域 |
+| 业务模块扩充 | 提供更多开箱即用业务能力 | CMS/IM/审批门户/看板模板已落地；深度与测试覆盖仍待提升 | 业务模块深度治理 |
+| 前端能力增强 | 提升前端复用度与多端覆盖 | 独立组件库尚未抽包；移动端/低代码/微前端已有基础 | 组件库、移动端、低代码深化、微前端 |
+| 运维与可观测增强 | 生产级可观测与韧性 | OTel/APM/混沌/配置中心已有；覆盖率与生产演练仍待加强 | OTel 追踪、APM 大盘、混沌/压测、配置中心 |
 
 ---
 
@@ -31,7 +32,7 @@
 
 > 阶段可交错滚动推进；优先级以 **P0（基座/必做）→ P1（近期价值）→ P2（远期/探索）** 标注。
 
-- **Phase 0 · 夯实基座**：补齐扩展点前置能力（R2 事件总线先行，为 R1/R5/R6 解耦打底）；收敛现有 12 模块的"隐式跨模块直连"为 Port/事件；与当前 `feat/V1.0.x` 并行。
+- **Phase 0 · 夯实基座**：在事件总线与 `scaffold-extension` 运行时基础上完善贡献消费与生命周期治理；持续收敛 15 个模块的隐式跨模块直连为 Port/事件；与 `feat/V1.0.x` 并行。
 - **Phase 1 · 扩展点与事件驱动**（技术架构核心）：R1 插件化 + R2 事件总线，是其余方向的解耦基石。
 - **Phase 2 · 业务模块扩充**：R5 CMS / R6 IM / R7 审批门户 / R8 看板模板（依赖 R1/R2）。
 - **Phase 3 · 前端能力增强**：R9 移动端 ✅ / R10 低代码深化 ✅ / R11 通用组件库 ✅ / R12 微前端 ✅。
@@ -44,9 +45,9 @@
 ### 3.1 技术架构演进
 
 #### R1 · 插件化 / 扩展点（SPI）机制 — P0
-- **动机**：当前 12 模块强耦合于 `com.acme.scaffold`，二次开发需改源码、重编译，难以独立交付与灰度。
+- **动机**：模块化单体需要在少改源码的前提下支持扩展交付与灰度；当前 SPI 契约在 `common.plugin`，插件运行时在 `scaffold-extension`。
 - **方案要点**：在 `common` 定义 `ExtensionPoint` 接口与 `ExtensionRegistry`；业务方以独立 jar 提供 `@Extension` Bean，启动期自动注册；菜单/路由/权限码经扩展点可外部注入；`scaffold-admin` 扫描外部 jar 的 `META-INF/scaffold-extensions`。
-- **候选模块**：`scaffold-plugin`（✅ **已落地 V1.0.7**）：`common.plugin` 定义 SPI 契约（`@Extension`/`ExtensionPoint`/`ExtensionRegistry`/`MenuContributor`·`RouteContributor`·`ApiResourceContributor`/`ExtensionContributionProvider` + 菜单/路由/权限码定义）；`scaffold-plugin` 承载 `ExtensionScanner`+`PluginManager`（外部 jar 经 `META-INF/scaffold-extensions` 注入扩展点）；`scaffold-admin` 加 guarded 装配（默认关，需 `scaffold.plugin.enabled=true` 才加载 `scaffold.plugin.dir` 下 `*.jar`）。
+- **现状**：`scaffold-extension`（✅ **已落地**，2026-12 独立成模块）：`common.plugin` 定义 SPI 契约（`@Extension`/`ExtensionPoint`/`ExtensionRegistry`/`MenuContributor`·`RouteContributor`·`ApiResourceContributor`/`ExtensionContributionProvider` + 菜单/路由/权限码定义）；`scaffold-extension` 承载 `ExtensionScanner`+`PluginManager`+装配（外部 jar 经 `META-INF/scaffold-extensions/extensions.json` 注册，加载失败原子回滚，卸载撤销扩展并销毁 Bean）；`scaffold-admin` 聚合运行时，默认关闭，需 `scaffold.plugin.enabled=true` 才加载 `scaffold.plugin.dir` 下排序后的 `*.jar`。用法见 [EXTENDING.md](EXTENDING.md)。
 - **依赖**：建议与 R2 同批。
 - **验收**：独立 jar 注入"外部业务菜单 + 端点"无需改 scaffold 源码；双门禁绿；端到端测试覆盖注入链路。
 
@@ -206,7 +207,7 @@
 
 ## 5. 与现有工程约定的衔接（铁律不变）
 
-1. **统一门禁 + 编译校验**：任一规划项落地均须 `python3 scripts/check-all.py`（7 步硬性项 EXIT=0）+ `mvn -o -f pom.xml -pl <module> -am clean compile` BUILD SUCCESS（须 `dangerouslyDisableSandbox` 且 `timeout>=600000`）。后端测试源码已移除，`mvn test` 为空跑，不再作为验收口径。
+1. **统一门禁 + 测试校验**：任一规划项落地均须 `python3 scripts/check-all.py`（7 步硬性项 EXIT=0）+ `mvn -f pom.xml -pl <module> -am test` BUILD SUCCESS（CI 另以 `-Pcoverage verify` 执行覆盖率门禁）。
 2. **依赖无环（H5）**：新增模块须保持 DAG 无环；特性模块不互相直连 Service，协作经 **Port 防腐层** 或上层 `admin` 编排。
 3. **分层（H3）**：`controller → service → domain`；纯函数规则类随数据域走。
 4. **持久层**：统一走 `SqlWriters`，DDL 标识符须显式加引号保留 snake_case 小写；索引用独立 `CREATE INDEX`。

@@ -1,12 +1,13 @@
 # 模块职责
 
-工程由 **14 个 Maven 模块**组成，包根统一为 `com.acme.scaffold`。下表为单一事实来源；
+工程由 **15 个 Maven 模块**组成，包根统一为 `com.acme.scaffold`。下表为单一事实来源；
 模块是否真实存在的最终判据是根 `pom.xml` 的 `<modules>`，以及
 `scripts/check-conventions.py` 的 H5 模块 DAG 校验（表与 POM 不一致时以 POM 为准并修表）。
 
 | 模块 | 层 | 职责（一句话） | 依赖 | 关键包 |
 |---|---|---|---|---|
-| `scaffold-common` | 基础 | 跨模块基础设施：统一响应/异常/分页、**通用常量**、i18n、审计/幂等切面、导出/导入、**MyBatis DSL**、插件 SPI 运行时 | 无 | `common.*`（含 `common.constant`）、`mybatis.*`、`plugin.*` |
+| `scaffold-common` | 基础 | 跨模块基础设施：统一响应/异常/分页、**通用常量**、i18n、审计/幂等切面、导出/导入、**MyBatis DSL**、扩展 SPI 契约与进程内注册表 | 无 | `common.*`（含 `common.constant`、`common.plugin`）、`mybatis.*` |
+| `scaffold-extension` | 扩展运行时 | 插件清单扫描、外部 jar 隔离加载、扩展实例化/注册/回滚/卸载；默认关闭，由 admin 聚合 | common | `plugin.*`（含 `plugin.config`） |
 | `scaffold-realtime` | 基础 | WebSocket 握手鉴权端口与会话管理 | common | `realtime.port`/`realtime.websocket` |
 | `scaffold-kafka` | 基础 | Kafka 保序规则与消费者薄封装 | common | `kafka.*` |
 | `scaffold-codegen` | 工具 | 表元数据读取与 CRUD 骨架生成（M50）+ AI 脚手架（R3） | common | `codegen.*`、`ai.*` |
@@ -21,12 +22,11 @@
 | `scaffold-workflow` | 业务域 | Flowable 对接：流程定义/实例/任务，认领/转办/完成 + 管理员治理 + 审批中心门户 | common, monitor, realtime, system | `workflow.*` |
 | `scaffold-admin` | 启动装配 | 应用入口、运行期配置与 `db/init` 手工初始化脚本（**唯一可部署模块**） | 全部 | `FrameworkApplication` + `db/init` |
 
-> **模块 ↔ 包映射说明**：多数值模块与顶层包同名，但有意存在两处例外——
-> **2026-11-08 整合**：`plugin.*` / `approval.*` / `ai.*` 三个包根分别并入 common / workflow / codegen，
-> 当时包路径与类名均未改写，故「模块 ↔ 包」不再一一对应，以 `scripts/check-directory.py` 的 `EXPECTED_ROOTS` 为准。
-> **2026-11-10 P2-3 批次 12**：`approval.*` 6 个类已整体迁入 `workflow.approval.*`，
-> `EXPECTED_ROOTS` 中的 `scaffold-workflow` 登记同步注销该包根；现五个 P2-3 模块均只有单一包根。
-> `plugin.*` / `ai.*` 两处历史例外仍保留。
+> **模块 ↔ 包映射说明**：多数模块与顶层包同名，但历史包根仍有意保留——
+> `plugin.*` 现归属独立的 `scaffold-extension`（SPI 契约在 `common.plugin`）；
+> `ai.*` 归属 `scaffold-codegen`；`approval.*` 已迁入 `workflow.approval.*`。
+> 运行时依赖必须与 `scripts/gate_lib.py` 的 DAG 白名单一致，静态门禁以
+> `scripts/check-conventions.py` 的 H5 为准；包归属以 `docs/DIRECTORY.md` 为准。
 > `scaffold-framework` 的类位于 `com.acme.scaffold.config` / `observability` / `monitor.detection` /
 > `chaos`（无 `...framework` 包）；`scaffold-common` 的数据访问层统一为 `com.acme.scaffold.mybatis.dsl`（原 `jooq.*` 包已归并）。
 > 根 `pom.xml` 已书面声明「不做包名重排，模块边界由 Maven 依赖强制」，故保留现状。
@@ -46,8 +46,9 @@
 3. 仅声明**真正需要**的依赖（保持 DAG 无环）；非 Spring Boot BOM 管理的第三方依赖版本写入父 POM
    `<dependencyManagement>`，子模块省略 `<version>`；
 4. 包根 `com.acme.scaffold.xxx`，遵循 `controller → service → domain` 分层（H3 规则）；
-5. 若暴露 HTTP 端点，同步补：前端路由 + i18n 键 + 菜单种子（`db/migration`）+ API 客户端；
-6. 跑统一门禁（`python3 scripts/check-all.py`，7 步；另加 `mvn -o -f pom.xml clean compile`）确认无环、无违规，并同步更新本表。
+5. 若暴露 HTTP 端点，同步补：前端路由 + 静态文案 + 菜单/权限种子（`db/init/dml.sql`）+ API 客户端；
+6. 在 `scripts/gate_lib.py` 登记模块白名单与 DAG（若包根特殊，再同步 `check-conventions.py` 映射）；
+7. 跑统一门禁（`python3 scripts/check-all.py`，7 步）与后端 `mvn test`，确认无环、无违规，并同步更新本表与 `docs/DIRECTORY.md`。
 
 ---
 
@@ -60,7 +61,7 @@
 
 | 原候选 | 对应需求 | 现状 | 真实依赖 |
 |---|---|---|---|
-| `scaffold-plugin` | R1 插件化 | 已落地，见上表 | common |
+| `scaffold-extension`（原 `scaffold-plugin`） | R1 插件化 | 已落地，2026-12 独立成模块，见上表 | common |
 | `common.event` | R2 领域事件 | 已落地为 `common` 子包（非独立 Maven 模块） | — |
 | `scaffold-ai` | R3 AI 辅助 | 已落地，见上表 | common, codegen |
 | `scaffold-cms` | R5 内容管理 | 已落地，见上表 | common |
@@ -74,9 +75,9 @@
 
 | 候选模块 | 层 | 规划依赖 | 对应需求 |
 |---|---|---|---|
-| `scaffold-lowcode` | 业务域 | common, system, plugin | R10 低代码深化 |
+| `scaffold-lowcode` | 业务域（候选） | common, system | R10 低代码深化（表单能力当前在 system/form 子域） |
 | `packages/ui` | 前端（可选） | 无 | R11 组件库 |
 
 **与「新增模块步骤」的衔接**：当上述任一候选进入实施时，严格复用 §「新增模块步骤」六步，
 并在第 1 步注册后、第 5 步补前端资产时同步更新本表状态（规划态 → 实施中 → 已落地）；
-任何新增依赖边不得与现有 14 模块形成环。
+任何新增依赖边不得与现有 15 模块形成环。外部插件的开发与打包方式见 [EXTENDING.md](EXTENDING.md)。

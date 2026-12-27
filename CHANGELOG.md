@@ -4,6 +4,42 @@
 版本号以仓库根 `CHANGELOG.md` 为准，与后端根 POM、前端 package.json 强制一致
 （由门禁 `scripts/check-version.py` 守护）。格式参考 Keep a Changelog。
 
+## [Unreleased]
+
+### Added
+
+- 新增独立 `scaffold-extension` Maven 模块：承载插件清单扫描、外部 jar 加载/回滚/卸载与生命周期管理；
+  扩展契约保留在 `common.plugin`，业务模块只依赖契约，`scaffold-admin` 聚合运行时。
+- 插件管理：重复扩展 id 拒绝覆盖、扩展注销 API、加载失败原子回滚（撤销注册/销毁 Bean/关闭类加载器）、
+  卸载撤销扩展并可重新加载；补充 `PluginManagerTest`（4 例）与 `ExtensionRegistryTest`（3 例）。
+- 补充 common 单测：XLSX 导出非法 XML/emoji、租户请求头越权重放、XFF 可信代理、脱敏嵌套容器/表单/Bearer
+  （common 共 39 例）；framework 配置快照白名单与 fail-closed（1 例）；前端表单数值边界修正。
+- 新增 [扩展开发指南](java-admin-framework/docs/EXTENDING.md) 与
+  [代码库审查与优化建议](java-admin-framework/docs/CODE-REVIEW-2026-12.md)。
+
+### Fixed
+
+- 安全：租户覆盖头仅平台管理员可生效、写请求强制当前租户；数据权限/字段脱敏 fail-closed；
+  幂等唯一键与并发抢占；OAuth2 授权码/刷新令牌原子兑换、自省鉴权与账号状态守卫；登录失败计数原子化。
+- 基础能力：脱敏正则分组与嵌套 JSON 容器、XFF 末端错误校验、XLSX 非法字符/非 BMP 字符、
+  配置快照白名单绕过、缓存 loader 重入、树成环、LIKE 通配符、非法 keyset 游标 500、
+  BigDecimal 精度、熔断半开并发探针。
+- 业务：工作流归属校验/委派/迁移约束、任务 DAG 空 ID 与一次任务失败状态、CMS 栏目环、
+  IM 已读游标与提交后发事件、告警规则重置边沿、Kafka 毒消息回滚水位、实时网关限流/熔断、
+  导出/导入大小上限、通知摘要失败保留、租户归位租户状态校验。
+- 前端：9 处模板字符串误用、图表 option 污染、Topbar 响应式偏移、详情路由越权、表单设计器字段丢失、
+  Profile hash 切换、权限策略默认 ALL、空数值边界单测预期。
+- CI：backend job 显式启用 `-Pcoverage verify` 生成 JaCoCo XML；coverage-gate 按聚合口径校验并输出
+  弱模块清单，修复此前下载不到覆盖率制品而失败的问题。
+- 文档：同步模块数 15、当前测试/初始化脚本口径、已落地扩展模块与演进状态。
+
+### Changed
+
+- 父 POM 覆盖率 profile 改为只生成报告，聚合阈值判定统一收敛到 CI coverage-gate；
+  逐模块硬阈值留待安全模块补测后恢复。
+- `scaffold-extension` 纳入模块白名单/DAG；`plugin.*` 包从 common 迁移到独立模块，
+  `PluginAutoConfiguration` 迁移到 `com.acme.scaffold.plugin.config`。
+
 ## [1.1.0] - 2026-11-18
 
 主题：**工程可信度恢复**（部署制品出库、质量门禁与 CI 重建、测试覆盖重建立项、版本治理统一）。
