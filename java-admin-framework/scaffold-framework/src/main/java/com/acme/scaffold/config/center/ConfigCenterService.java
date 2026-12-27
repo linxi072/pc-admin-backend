@@ -60,21 +60,40 @@ public class ConfigCenterService {
      */
     public Map<String, String> snapshot(String explicitPrefix) {
         Map<String, String> all = port.snapshot();
-        List<String> prefixes = parsePrefixes(explicitPrefix != null && !explicitPrefix.isBlank()
-                ? explicitPrefix : properties.getSnapshotPrefix());
-        if (prefixes.isEmpty()) {
-            return all;
+        List<String> allowed = parsePrefixes(properties.getSnapshotPrefix());
+        if (allowed.isEmpty()) {
+            // fail-closed：白名单为空时不得回显任何配置（空串配置错误不应放大为全量暴露）。
+            return Map.of();
+        }
+        List<String> requested = explicitPrefix != null && !explicitPrefix.isBlank()
+                ? parsePrefixes(explicitPrefix) : allowed;
+        // 显式前缀只能是配置白名单的子集，禁止通过 ?prefix=spring.datasource 回显口令/密钥
+        List<String> prefixes = new java.util.ArrayList<>();
+        for (String r : requested) {
+            for (String a : allowed) {
+                if (r.equals(a) || r.startsWith(a.endsWith(".") ? a : a + ".")) {
+                    prefixes.add(r);
+                    break;
+                }
+            }
         }
         Map<String, String> filtered = new LinkedHashMap<>();
         for (Map.Entry<String, String> e : all.entrySet()) {
+            String key = e.getKey();
             for (String p : prefixes) {
-                if (!p.isEmpty() && e.getKey().startsWith(p)) {
-                    filtered.put(e.getKey(), e.getValue());
+                if (!p.isEmpty() && (key.equals(p) || key.startsWith(p.endsWith(".") ? p : p + "."))) {
+                    filtered.put(key, isSensitiveKey(key) ? "******" : e.getValue());
                     break;
                 }
             }
         }
         return filtered;
+    }
+
+    private static boolean isSensitiveKey(String key) {
+        String lower = key.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("secret") || lower.contains("password") || lower.contains("token")
+                || lower.equals("app.security.jwt.secret") || lower.endsWith(".key");
     }
 
     /**

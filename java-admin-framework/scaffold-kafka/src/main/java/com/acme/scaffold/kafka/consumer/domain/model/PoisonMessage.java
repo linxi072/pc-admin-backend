@@ -16,6 +16,7 @@ package com.acme.scaffold.kafka.consumer.domain.model;
  * @param attempts               失败次数（达到上限 {@code MAX_DELIVERY_ATTEMPTS}）
  * @param lastError              末次失败异常信息（仅类名+消息，敏感细节不入库）
  * @param detectedAtEpochMillis  判定为毒消息的时间戳（毫秒）
+ * @param version                消息版本号，用于补偿时避免回滚更高版本的已处理水位
  */
 public record PoisonMessage(
         String id,
@@ -26,6 +27,7 @@ public record PoisonMessage(
         String payloadPreview,
         int attempts,
         String lastError,
-        long detectedAtEpochMillis
+        long detectedAtEpochMillis,
+        Long version
 ) {
 }

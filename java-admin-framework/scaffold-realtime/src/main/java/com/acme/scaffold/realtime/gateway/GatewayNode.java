@@ -47,6 +47,8 @@ public final class GatewayNode {
     private final HeartbeatPolicy heartbeat;
 
     private boolean producerFlushed;
+    /** L3 节点级熔断状态，由 onTick 依据总水位更新，在握手入口生效。 */
+    private volatile boolean circuitBroken;
 
     public GatewayNode(GatewaySettings settings, MessageBus bus, Clock clock, String gatewayId) {
         this.settings = settings;
@@ -104,6 +106,11 @@ public final class GatewayNode {
             backpressure.onCircuitBreakRejected();
             return HandshakeOutcome.rejected(HandshakeStatus.DRAINING,
                     settings.closeCodeDraining(), "节点排空中，拒绝新握手");
+        }
+        if (circuitBroken) {
+            backpressure.onCircuitBreakRejected();
+            return HandshakeOutcome.rejected(HandshakeStatus.CAPACITY_EXCEEDED,
+                    settings.closeCodeCapacity(), "节点熔断中，拒绝新握手");
         }
         if (registry.userCount() >= settings.maxConnectionsPerNode()) {
             backpressure.onCircuitBreakRejected();
@@ -176,6 +183,15 @@ public final class GatewayNode {
         if (frame == null || frame.length == 0) {
             return rejectProtocol(session, "空帧");
         }
+        // 单连接令牌桶（§3.2：100/s、突发 500）：对数据帧与控制帧/PING 统一生效，
+        // 防止高频 PING/ACK/PONG 绕过限流放大服务端写帧。
+        if (!session.limiter().tryConsume()) {
+            backpressure.onRateLimited();
+            session.channel().close(settings.closeCodeRateLimited(), "触发单连接限流");
+            dropSession(session);
+            return IngestOutcome.of(IngestStatus.RATE_LIMITED,
+                    "超过 " + settings.ratePerConnPerSec() + " msg/s（突发 " + settings.burstPerConn() + "）");
+        }
         int magic = frame[0] & 0xFF;
         if (magic == ControlCodec.MAGIC) {
             return onControlFrame(session, frame);
@@ -204,14 +220,6 @@ public final class GatewayNode {
                 return IngestOutcome.ok(session.peekNextSeq(), decoded.msgId());
             }
             case DATA -> {
-                // 单连接令牌桶（§3.2：100/s、突发 500）
-                if (!session.limiter().tryConsume()) {
-                    backpressure.onRateLimited();
-                    session.channel().close(settings.closeCodeRateLimited(), "触发单连接限流");
-                    dropSession(session);
-                    return IngestOutcome.of(IngestStatus.RATE_LIMITED,
-                            "超过 " + settings.ratePerConnPerSec() + " msg/s（突发 " + settings.burstPerConn() + "）");
-                }
                 long seq = session.nextSeq();
                 Envelope assigned = decoded.withSeq(seq);
                 ProduceResult rt = bus.produce(assigned, Tier.RT);
@@ -419,7 +427,10 @@ public final class GatewayNode {
         int inflightTotal = totalInflight();
         double nodeCapacity = (double) settings.maxConnectionsPerNode() * settings.slowConsumer().queueLimit();
         double ratio = nodeCapacity > 0 ? inflightTotal / nodeCapacity : 0.0;
-        boolean circuitBroken = settings.slowConsumer().shouldCircuitBreak(ratio);
+        double highWater = settings.slowConsumer().nodeHighWater();
+        // 带回差：高于高水位触发熔断，回落至高水位 80% 以下才解除，避免水位抖动反复开关
+        circuitBroken = circuitBroken ? ratio > highWater * 0.8
+                : settings.slowConsumer().shouldCircuitBreak(ratio);
         return new HeartbeatTickResult(pings, idleClosed, expired, circuitBroken, inflightTotal);
     }
 

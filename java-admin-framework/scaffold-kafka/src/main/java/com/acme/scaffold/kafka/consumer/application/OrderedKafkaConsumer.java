@@ -222,7 +222,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
                 String pid = UUID.randomUUID().toString();
                 poisonStore.put(pid, new PoisonMessage(pid, record.topic(), record.partition(),
                         record.offset(), record.key(), preview(record.payload()), attempts,
-                        ex.toString(), System.currentTimeMillis()));
+                        ex.toString(), System.currentTimeMillis(), record.version()));
                 log.error("记录处理连续失败 {} 次，判定为毒消息（已收入死信存储，可经 /api/kafka/consumer/poison 补偿）: "
                                 + "topic={} partition={} offset={} key={} 异常={}",
                         attempts, record.topic(), record.partition(), record.offset(), record.key(), ex.toString());
@@ -333,8 +333,12 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
             return false;
         }
         deliveryAttempts.remove(siteOf(removed.topic(), removed.partition(), removed.offset()));
-        if (removed.key() != null) {
-            processedVersions.remove(removed.key());
+        // 仅当该 key 的当前水位不高于毒消息版本时才回滚，避免旧版本覆盖已处理的新版本
+        if (removed.key() != null && removed.version() != null) {
+            Long current = processedVersions.get(removed.key());
+            if (current != null && current <= removed.version()) {
+                processedVersions.remove(removed.key());
+            }
         }
         return true;
     }

@@ -46,6 +46,16 @@ class AiScaffoldServiceFallbackTest {
             public CloudLlmProvider getIfAvailable() {
                 return provider;
             }
+
+            @Override
+            public CloudLlmProvider getIfUnique() {
+                return provider;
+            }
+
+            @Override
+            public CloudLlmProvider getObject(Object... args) {
+                return provider;
+            }
         };
     }
 
@@ -64,6 +74,16 @@ class AiScaffoldServiceFallbackTest {
             @Override
             public CloudLlmProvider getIfAvailable() {
                 return null;
+            }
+
+            @Override
+            public CloudLlmProvider getIfUnique() {
+                return null;
+            }
+
+            @Override
+            public CloudLlmProvider getObject(Object... args) {
+                throw new IllegalStateException("no bean");
             }
         };
     }

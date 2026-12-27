@@ -26,6 +26,11 @@ public class NPlusOneResetFilter implements Filter {
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
         probe.reset();
-        chain.doFilter(request, response);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            // 请求结束后清理线程局部状态，防止工作线程复用/异步任务累计到上一请求的 SQL 指纹
+            probe.reset();
+        }
     }
 }

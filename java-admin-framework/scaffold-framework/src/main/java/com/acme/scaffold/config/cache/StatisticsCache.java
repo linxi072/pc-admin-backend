@@ -118,8 +118,8 @@ public class StatisticsCache implements Cache {
     public <T> T get(Object key, Callable<T> valueLoader) {
         // 包装 loader 以区分「命中」与「未命中后加载」：loader 未被触发即命中，
         // 触发即未命中（加载不算命中，否则命中率被稀释语义污染）。
+        boolean[] loaded = {false};
         try {
-            boolean[] loaded = {false};
             Callable<T> tracking = () -> {
                 loaded[0] = true;
                 return valueLoader.call();
@@ -130,6 +130,10 @@ public class StatisticsCache implements Cache {
         } catch (RuntimeException e) {
             // 缓存读取失败：降级为直接回源加载，保证业务可用（不计命中）
             errorHandler.handleCacheGetError(e, this, key);
+            if (loaded[0]) {
+                // loader 已执行过，禁止因缓存层异常重复执行有副作用的加载逻辑
+                throw new Cache.ValueRetrievalException(key, valueLoader, e);
+            }
             try {
                 T value = valueLoader.call();
                 countRead(false);

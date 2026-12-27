@@ -39,6 +39,7 @@ public class GatewayNodeConfig {
     /** 无 Kafka 集群环境下的兜底总线（Kafka 网关启用时被 {@code KafkaBus} 取代）。 */
     @Bean
     @ConditionalOnMissingBean(MessageBus.class)
+    @ConditionalOnProperty(prefix = "kafka.gateway", name = "enabled", havingValue = "false", matchIfMissing = true)
     public MessageBus localMessageBus() {
         return new LocalBus();
     }

@@ -87,6 +87,9 @@ public class AlertRuleService {
             throw BusinessException.badRequest(String.join("; ", errs));
         }
         store.update(id, existing);
+        // 规则定义变化（指标 / 阈值 / 持续条件）后必须重置边沿状态：
+        // 否则旧的 firing=true 会让新条件永远不再触发，或旧计数导致提前触发。
+        breachState.remove(id);
         return AlertRuleView.of(existing);
     }
 
@@ -105,6 +108,10 @@ public class AlertRuleService {
         }
         existing.setEnabled(enabled);
         store.update(id, existing);
+        // 禁用 / 重新启用都重置边沿状态：
+        // 禁用期间指标仍在超阈时，重新启用后应重新走「连续次数 + 持续时长」的完整判定，
+        // 而不是沿用禁用前的 firing 标记导致永久不再触发。
+        breachState.remove(id);
         return AlertRuleView.of(existing);
     }
 
@@ -121,40 +128,59 @@ public class AlertRuleService {
             if (rule.getId() == null) {
                 continue;
             }
-            AlertRuleRules.MetricKey mk = AlertRuleRules.parseMetricKey(rule.getMetricKey());
-            AlertRuleRules.Comparator cmp = AlertRuleRules.parseComparator(rule.getComparator());
-            if (mk == null || cmp == null) {
-                continue;
-            }
-            BigDecimal actual = sampler.sample(mk);
-            boolean breached = AlertRuleRules.compare(actual, cmp, rule.getThreshold());
-            BreachState st = breachState.computeIfAbsent(rule.getId(), k -> new BreachState());
-            if (!breached) {
-                st.firing = false;
-                st.consecutive = 0;
-                st.firstBreachAt = null;
-                continue;
-            }
-            st.consecutive++;
-            if (st.firstBreachAt == null) {
-                st.firstBreachAt = now;
-            }
-            int need = rule.getConsecutiveCount() == null ? 1 : rule.getConsecutiveCount();
-            boolean sustained = st.consecutive >= need;
-            long durSec = Duration.between(st.firstBreachAt, now).getSeconds();
-            int forDur = rule.getForDurationSec() == null ? 0 : rule.getForDurationSec();
-            boolean durOk = forDur <= 0 || durSec >= forDur;
-            if (sustained && durOk && !st.firing) {
-                AlertInboxEntry entry = AlertRuleRules.buildEntry(rule, actual, now);
-                receiver.ingestSynthetic(entry);
-                dispatcher.dispatch(rule, entry, actual);
-                st.firing = true;
-                fired++;
-                log.info("告警规则触发 name={} metric={} actual={} threshold={}",
-                        rule.getRuleName(), mk, actual, rule.getThreshold());
+            // 单条规则异常不得中断整轮评估：否则一条坏规则会让本轮其余规则全部跳过
+            try {
+                if (evaluateRule(rule, now)) {
+                    fired++;
+                }
+            } catch (Exception e) {
+                log.warn("告警规则评估失败（已跳过本规则）ruleId={} name={}",
+                        rule.getId(), rule.getRuleName(), e);
             }
         }
         return fired;
+    }
+
+    /** 评估单条规则；返回本次是否触发。 */
+    private boolean evaluateRule(AlertRuleDO rule, Instant now) {
+        AlertRuleRules.MetricKey mk = AlertRuleRules.parseMetricKey(rule.getMetricKey());
+        AlertRuleRules.Comparator cmp = AlertRuleRules.parseComparator(rule.getComparator());
+        if (mk == null || cmp == null) {
+            return false;
+        }
+        BigDecimal actual = sampler.sample(mk);
+        boolean breached = AlertRuleRules.compare(actual, cmp, rule.getThreshold());
+        BreachState st = breachState.computeIfAbsent(rule.getId(), k -> new BreachState());
+        if (!breached) {
+            st.firing = false;
+            st.consecutive = 0;
+            st.firstBreachAt = null;
+            return false;
+        }
+        st.consecutive++;
+        if (st.firstBreachAt == null) {
+            st.firstBreachAt = now;
+        }
+        int need = rule.getConsecutiveCount() == null ? 1 : rule.getConsecutiveCount();
+        boolean sustained = st.consecutive >= need;
+        long durSec = Duration.between(st.firstBreachAt, now).getSeconds();
+        int forDur = rule.getForDurationSec() == null ? 0 : rule.getForDurationSec();
+        boolean durOk = forDur <= 0 || durSec >= forDur;
+        if (sustained && durOk && !st.firing) {
+            AlertInboxEntry entry = AlertRuleRules.buildEntry(rule, actual, now);
+            // 先置 firing 再入箱：避免 publishEvent 抛异常时「已入箱但未标记 firing」导致下轮重复触发
+            st.firing = true;
+            try {
+                receiver.ingestSynthetic(entry);
+                dispatcher.dispatch(rule, entry, actual);
+            } catch (Exception e) {
+                log.warn("告警投递失败（已标记触发，避免重复灌入）ruleId={}", rule.getId(), e);
+            }
+            log.info("告警规则触发 name={} metric={} actual={} threshold={}",
+                    rule.getRuleName(), mk, actual, rule.getThreshold());
+            return true;
+        }
+        return false;
     }
 
     // ---------------- 映射 ----------------
