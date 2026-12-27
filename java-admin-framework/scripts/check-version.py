@@ -4,7 +4,7 @@
 check-version.py：版本一致性门禁（V1.1.0 新增，作为版本治理的唯一判据）。
 
 检查项：
-V1 后端根 POM project version 与全部 14 个模块 parent version 一致；
+V1 后端根 POM project version 与全部 15 个模块 parent version 一致；
 V2 模块间依赖不得硬编码与根 POM 不同的版本；
 V3 前端 package.json version 与后端根 POM version 一致；
 V4 仓库根 CHANGELOG.md 存在且包含当前版本条目；

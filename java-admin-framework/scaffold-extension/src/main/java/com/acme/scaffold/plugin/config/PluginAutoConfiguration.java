@@ -1,4 +1,4 @@
-package com.acme.scaffold.admin.plugin;
+package com.acme.scaffold.plugin.config;
 
 import com.acme.scaffold.common.plugin.ExtensionRegistry;
 import com.acme.scaffold.plugin.PluginManager;
@@ -17,7 +17,8 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 插件装配（默认关闭，需 {@code scaffold.plugin.enabled=true} 才激活加载）。
  *
- * <p>启动后扫描 {@code scaffold.plugin.dir} 下的 {@code *.jar}，经 {@link PluginManager}
+ * <p>独立模块 {@code scaffold-extension} 提供此运行时；启动后扫描
+ * {@code scaffold.plugin.dir} 排序后的 {@code *.jar}，经 {@link PluginManager}
  * 加载并注入扩展点实现（菜单/路由/权限码）。默认关闭以确保既有行为不变、且普通部署无需插件目录。
  */
 @Configuration
@@ -61,6 +62,7 @@ public class PluginAutoConfiguration {
             }
             try (var stream = Files.list(dirPath)) {
                 stream.filter(p -> p.toString().endsWith(".jar"))
+                        .sorted()
                         .forEach(jar -> {
                             try {
                                 pluginManager.loadPlugin(jar);

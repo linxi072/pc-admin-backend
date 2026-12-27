@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  scaffold-extension：可选扩展运行时（R1 插件化独立模块）。
+
+  职责：外部 jar 插件清单扫描、隔离类加载、扩展点实例生命周期（加载/回滚/卸载）。
+  扩展契约（ExtensionPoint / ExtensionRegistry / @Extension / 贡献接口）仍位于
+  scaffold-common 的 common.plugin 包，保证业务模块只依赖契约、不依赖运行时。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.acme.scaffold</groupId>
+        <artifactId>java-admin-framework</artifactId>
+        <version>1.1.0</version>
+    </parent>
+
+    <artifactId>scaffold-extension</artifactId>
+    <name>scaffold-extension</name>
+    <description>可扩展运行时：插件清单扫描、外部 jar 生命周期与扩展点注册</description>
+
+    <dependencies>
+        <!-- 只依赖 common 的扩展契约与 Spring 基础设施，避免反向依赖业务模块 -->
+        <dependency>
+            <groupId>com.acme.scaffold</groupId>
+            <artifactId>scaffold-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+</project>

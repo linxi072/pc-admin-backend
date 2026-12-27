@@ -35,6 +35,12 @@
             <artifactId>scaffold-common</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- 扩展运行时：启动时按 scaffold.plugin.* 配置加载外部插件，默认关闭 -->
+        <dependency>
+            <groupId>com.acme.scaffold</groupId>
+            <artifactId>scaffold-extension</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.acme.scaffold</groupId>
             <artifactId>scaffold-realtime</artifactId>
@@ -97,8 +103,7 @@
             <artifactId>scaffold-im</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- 2026-11-08 结构整合：approval / plugin 已并入 workflow / common，
-             对应类仍由 workflow / common 的 classpath 提供，无需独立依赖。 -->
+        <!-- approval 已并入 workflow；plugin 运行时独立为 scaffold-extension，上方已显式依赖。 -->
         <!-- 运行期直连依赖：驱动、Actuator（management 端点配置在本模块）。
              数据库结构由 db/init/ 手工初始化，运行时不含任何迁移框架。 -->
         <dependency>

@@ -36,7 +36,7 @@ PKG_TO_MODULE = {
     "kafka": "scaffold-kafka",
     "codegen": "scaffold-codegen",
     "ai": "scaffold-codegen",
-    "plugin": "scaffold-common",
+    "plugin": "scaffold-extension",
     "approval": "scaffold-workflow",
     "security": "scaffold-security",
     "framework": "scaffold-framework",
@@ -70,7 +70,7 @@ def module_name_of(path: str):
 
 
 def pkg_module_of(import_name: str):
-    """由 import 包名推断目标模块（含历史包根例外：plugin/ai/approval）。"""
+    """由 import 包名推断目标模块（含 ai/approval 历史包根例外；plugin 已为独立模块）。"""
     m = re.match(r"com\.acme\.scaffold\.([a-z0-9]+)\.", import_name)
     if not m:
         return None

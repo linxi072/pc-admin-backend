@@ -23,6 +23,13 @@ public interface ExtensionRegistry {
     /** 运行时注册一个扩展（供 PluginManager 加载外部 jar 后调用）。 */
     void register(ExtensionDescriptor descriptor);
 
+    /**
+     * 按 id 撤销一个已注册扩展（供 PluginManager 卸载插件或回滚失败加载）。
+     *
+     * @return 确实存在并被移除时返回 {@code true}
+     */
+    boolean unregister(String id);
+
     /** 重新扫描进程内所有 @Extension Bean（一般无需手动调用）。 */
     void refresh();
 }

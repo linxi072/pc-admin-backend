@@ -26,7 +26,11 @@ public final class ExtensionScanner {
             if (in == null) {
                 throw new IllegalArgumentException("插件 jar 缺失清单资源: " + MANIFEST_RESOURCE);
             }
-            return MAPPER.readValue(in, PluginManifest.class);
+            PluginManifest manifest = MAPPER.readValue(in, PluginManifest.class);
+            if (manifest == null) {
+                throw new IllegalArgumentException("插件清单为空: " + MANIFEST_RESOURCE);
+            }
+            return manifest;
         }
     }
 

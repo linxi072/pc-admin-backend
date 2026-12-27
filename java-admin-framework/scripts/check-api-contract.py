@@ -4,7 +4,7 @@
 check-api-contract.py：前后端契约扫描（信息性检查，重刻版）。
 
 行为：
-- 扫描 14 个 scaffold-*/src/main/java 的 @RequestMapping/@*Mapping 拼装后端路由；
+- 扫描 15 个 scaffold-*/src/main/java 的 @RequestMapping/@*Mapping 拼装后端路由；
 - 扫描前端 src/api/*.js 中的 '/api/...' 请求路径；
 - 输出三类差异：frontend_only（前端调用但后端未见）、backend_only（信息性，不必处置）、
   duplicate_backend（后端同路径同方法重复注册）；

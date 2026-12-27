@@ -22,7 +22,7 @@ FRONTEND_ROOT = os.path.join(REPO_ROOT, "pc-admin-vue3-vite")
 
 JAVA_SRC_PREFIX = "scaffold-"
 MODULES_EXPECTED = [
-    "scaffold-admin", "scaffold-common", "scaffold-realtime", "scaffold-kafka",
+    "scaffold-admin", "scaffold-common", "scaffold-extension", "scaffold-realtime", "scaffold-kafka",
     "scaffold-codegen", "scaffold-security", "scaffold-framework",
     "scaffold-system", "scaffold-monitor", "scaffold-job",
     "scaffold-workbench", "scaffold-workflow", "scaffold-cms", "scaffold-im",
@@ -32,6 +32,7 @@ MODULES_EXPECTED = [
 # 权威来源：docs/ARCHITECTURE.md 依赖 DAG + 各模块 pom 实际声明（V1.1.0 校准）。
 DEPENDENCY_DAG_WHITELIST = {
     "scaffold-common": set(),
+    "scaffold-extension": {"scaffold-common"},
     "scaffold-realtime": {"scaffold-common"},
     "scaffold-kafka": {"scaffold-common"},
     "scaffold-codegen": {"scaffold-common"},
@@ -182,7 +183,7 @@ def parse_pom(path: str) -> dict:
 
 
 def module_poms() -> dict:
-    """返回 {module_name: pom_path}（14 个模块）。"""
+    """返回 {module_name: pom_path}（15 个模块）。"""
     out = {}
     for name in MODULES_EXPECTED:
         p = os.path.join(BACKEND_ROOT, name, "pom.xml")

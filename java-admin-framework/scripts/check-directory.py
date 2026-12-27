@@ -4,7 +4,7 @@
 check-directory.py：目录约定门禁（D 系列精选重刻版）。
 
 检查项：
-D1 模块白名单：磁盘上的 scaffold-* 模块 ≡ 权威 14 模块清单；
+D1 模块白名单：磁盘上的 scaffold-* 模块 ≡ 权威 15 模块清单；
 D2 启动类归属：@SpringBootApplication 源码仅存在于 scaffold-admin；
 D3 配置归属：src/main/resources 下 application*.yml/properties 仅存在于 scaffold-admin；
 D4 前端视图归位：.vue 视图文件必须位于 pc-admin-vue3-vite/src/views/ 下（components 除外）；

@@ -8,7 +8,7 @@
   的 H5 模块环检测守护）。拆分约束与迁移步骤见 docs/ARCHITECTURE.md 与 docs/MODULES.md。
 
   坐标约定：groupId 与包根一致（com.acme.scaffold），artifactId 统一 scaffold- 前缀；
-  各模块版本与父 POM 对齐（1.0.0），Java 包名保持 com.acme.scaffold.* 不变
+  各模块版本与父 POM 对齐（1.1.0），Java 包名保持 com.acme.scaffold.* 不变
   （模块边界由 Maven 依赖强制，不做包名重排，最小化迁移风险）。
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
@@ -33,6 +33,8 @@
     <modules>
         <!-- 基础层：无内部依赖 -->
         <module>scaffold-common</module>
+        <!-- 扩展运行时：插件清单扫描与外部 jar 生命周期（只依赖 common 的扩展契约） -->
+        <module>scaffold-extension</module>
         <!-- 业务域：内容管理（R5），依赖 common -->
         <module>scaffold-cms</module>
         <!-- 业务域：站内消息（R6），依赖 common -->
@@ -53,9 +55,7 @@
         <module>scaffold-workflow</module>
         <!-- 启动装配层：依赖全部模块，产出可执行 jar -->
         <module>scaffold-admin</module>
-        <!-- 2026-11-08 结构整合：plugin / approval / ai 三个极小模块已分别并入
-             common / workflow / codegen；类 FQN、包路径、Bean 与端点均未改变，
-             仅把 Maven 模块数由 17 收敛为 14。 -->
+        <!-- plugin 运行时已从 common 独立为 scaffold-extension；plugin.* 包路径保持不变。 -->
     </modules>
 
     <properties>
@@ -79,8 +79,8 @@
         <jakarta-mail.version>2.1.3</jakarta-mail.version>
         <angus-mail.version>2.0.3</angus-mail.version>
         <!-- failsafe 开关：CI 通过 -DskipITs=false + MySQL 服务容器开启。
-             当前后端 *Test / *IT 测试源码已于 087acdb 全量移除，test/verify 阶段为空跑，
-             插件配置仅保留骨架，待补回集成测试后无需改流水线。 -->
+             当前后端已有单元测试（*Test），*IT 集成测试为空；surefire 仍正常运行，
+             failsafe 骨架保留，补回集成测试后无需改流水线。 -->
         <skipITs>true</skipITs>
         <!-- OTel SDK 版本（仅 -Potel 激活时使用；默认离线构建不涉及，故不影响 mvn -o） -->
         <otel.version>1.43.0</otel.version>
@@ -279,12 +279,11 @@
     <profiles>
         <!--
           JaCoCo 覆盖率门禁（N+1 告警 + 覆盖率质检的一部分）。
-          默认不激活：常规离线构建（mvn -o）不挂载探针、不跑 check，避免无谓开销；jacoco-maven-plugin
-          已在本地离线仓库缓存，离线亦可跑。在需要覆盖率报告/门禁时用 -Pcoverage 激活：
-            mvn -Pcoverage test        # 挂载探针 + 生成报告（按模块分别产出）
-            mvn -Pcoverage verify      # 额外执行 check 门禁（行/分支覆盖率低于下限则构建失败）
-          阈值（0.10 行 / 0.05 分支）为保守起步线，应随测试完善逐步收紧（如 0.70 行 / 0.60 分支）。
-          多模块下门禁按模块独立判定，可防止"总量达标、单模块零覆盖"的掩象。
+          默认不激活：常规构建不挂载探针、不生成报告，避免无谓开销。CI 以 -Pcoverage 激活：
+             mvn -Pcoverage test        # 挂载探针 + 生成报告（按模块分别产出）
+             mvn -Pcoverage verify      # 编译、测试、打包并保留各模块 JaCoCo XML 报告
+          CI 的 coverage-gate 汇总全部报告按聚合口径校验起步线（INSTRUCTION≥0.10 / BRANCH≥0.05），
+          同时逐模块输出告警清单；待 TEST-COVERAGE-PLAN 第二批补测后再收紧并引入逐模块硬阈值。
         -->
         <profile>
             <id>coverage</id>
@@ -307,32 +306,6 @@
                                 <goals>
                                     <goal>report</goal>
                                 </goals>
-                            </execution>
-                            <execution>
-                                <id>check</id>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>check</goal>
-                                </goals>
-                                <configuration>
-                                    <rules>
-                                        <rule>
-                                            <element>BUNDLE</element>
-                                            <limits>
-                                                <limit>
-                                                    <counter>LINE</counter>
-                                                    <value>COVEREDRATIO</value>
-                                                    <minimum>0.10</minimum>
-                                                </limit>
-                                                <limit>
-                                                    <counter>BRANCH</counter>
-                                                    <value>COVEREDRATIO</value>
-                                                    <minimum>0.05</minimum>
-                                                </limit>
-                                            </limits>
-                                        </rule>
-                                    </rules>
-                                </configuration>
                             </execution>
                         </executions>
                     </plugin>

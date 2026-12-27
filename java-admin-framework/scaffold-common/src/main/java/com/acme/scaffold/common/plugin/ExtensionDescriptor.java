@@ -16,6 +16,9 @@ public record ExtensionDescriptor(
 
     public ExtensionDescriptor {
         Objects.requireNonNull(id, "id");
+        if (id.isBlank()) {
+            throw new IllegalArgumentException("扩展 id 不能为空");
+        }
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(instance, "instance");
     }

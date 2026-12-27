@@ -57,7 +57,17 @@ public class DefaultExtensionRegistry implements ExtensionRegistry, ApplicationC
 
     @Override
     public void register(ExtensionDescriptor descriptor) {
-        byId.put(descriptor.id(), descriptor);
+        if (descriptor == null) {
+            throw new IllegalArgumentException("扩展描述不能为空");
+        }
+        if (byId.putIfAbsent(descriptor.id(), descriptor) != null) {
+            throw new IllegalArgumentException("扩展 id 已存在，拒绝覆盖: " + descriptor.id());
+        }
+    }
+
+    @Override
+    public boolean unregister(String id) {
+        return id != null && byId.remove(id) != null;
     }
 
     @Override
@@ -68,7 +78,8 @@ public class DefaultExtensionRegistry implements ExtensionRegistry, ApplicationC
         }
         return byId.values().stream()
                 .filter(d -> extensionPoint.isAssignableFrom(d.type()))
-                .sorted(Comparator.comparingInt(ExtensionDescriptor::order))
+                .sorted(Comparator.comparingInt(ExtensionDescriptor::order)
+                        .thenComparing(ExtensionDescriptor::id))
                 .map(d -> extensionPoint.cast(d.instance()))
                 .toList();
     }
