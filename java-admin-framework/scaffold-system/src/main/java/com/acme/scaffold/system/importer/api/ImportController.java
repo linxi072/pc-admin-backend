@@ -15,6 +15,7 @@ import com.acme.scaffold.common.importer.MultiSegmentImportTask;
 import com.acme.scaffold.common.importer.SegmentSpec;
 import com.acme.scaffold.security.ratelimit.RateLimit;
 import com.acme.scaffold.system.importer.application.ImportCenterService;
+import com.acme.scaffold.system.importer.config.ImportProperties;
 import com.acme.scaffold.system.support.FileResponseSupport;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -61,6 +62,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class ImportController {
 
     private final ImportCenterService importCenterService;
+    private final ImportProperties importProperties;
 
     @Operation(summary = "导入模板列表（导入中心可触发的全部模板及其表头/多段定义）")
     @GetMapping("/templates")
@@ -135,6 +137,12 @@ public class ImportController {
                                     boolean errorReport) {
         if (file == null || file.isEmpty()) {
             throw BusinessException.badRequest("上传文件为空");
+        }
+        // 先按字节数拦截再整文件读入内存：否则超大上传会先堆满堆内存再被行数校验拒绝
+        int maxBytes = importProperties.getMaxFileBytes();
+        if (file.getSize() > maxBytes) {
+            throw BusinessException.badRequest(
+                    "上传文件大小(" + file.getSize() + "字节)超出上限(" + maxBytes + "字节)，请拆分后分批导入");
         }
         byte[] content;
         try {

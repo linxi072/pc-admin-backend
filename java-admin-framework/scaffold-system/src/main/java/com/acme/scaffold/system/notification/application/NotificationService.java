@@ -196,24 +196,30 @@ public class NotificationService {
     /**
      * 刷新已达阈值的聚合行：构造摘要消息并递归走完整 {@link #dispatch} 投递
      * （摘要消息复用 M12 留痕 / M13 偏好 / M14 免打扰 / M16 重试与故障转移全链路），
-     * 随后按一次性语义删行。
+     * 投递成功后按一次性语义删行。
      *
      * <p>摘要投递异常（含 {@code buildDigestMessage} 返回 null 的无处可投）仅 warn 日志，
      * 不影响原消息结论——原消息已记 {@code DIGEST_PENDING} 并返回 0；失败由摘要自身的
-     * M12 记录呈现。行级 {@code finally} 删行保证聚合缓冲不囤积：聚合行是待投递缓冲
-     * 而非档案，反复重投只会制造 FAILED 日志轰炸，审计由 M12 承担。</p>
+     * M12 记录呈现。<b>投递失败时保留聚合行</b>，交由下一轮刷新重试；此前无条件删行会导致
+     * 该批通知永久丢失（库中既无消息也无缓冲）。</p>
      */
     private void flushDigestRows(List<SysNotificationDigestDO> flushRows) {
         for (SysNotificationDigestDO row : flushRows) {
+            boolean delivered = false;
             try {
                 NotificationMessage digestMessage = digestService.buildDigestMessage(row);
                 if (digestMessage != null) {
                     dispatch(digestMessage, null);
+                    delivered = true;
+                } else {
+                    log.warn("摘要无可达接收方，保留聚合行待重试 digestId={} userId={}",
+                            row.getId(), row.getUserId());
                 }
             } catch (RuntimeException ex) {
-                log.warn("摘要刷新投递失败 digestId={} userId={} err={}",
+                log.warn("摘要刷新投递失败（保留聚合行待重试）digestId={} userId={} err={}",
                         row.getId(), row.getUserId(), ex.toString());
-            } finally {
+            }
+            if (delivered) {
                 digestService.delete(row.getId());
             }
         }

@@ -25,6 +25,9 @@ public final class ReportDrillRules {
     /** 定时任务日志状态：成功 / 失败（下钻过滤专用副本，避免与统计视图常量耦合）。 */
     private static final String JOB_STATUS_SUCCESS = "SUCCESS";
     private static final String JOB_STATUS_FAILED = "FAILED";
+    /** 登录日志结果：成功 / 失败（下钻过滤专用副本）。 */
+    private static final String LOGIN_RESULT_SUCCESS = "SUCCESS";
+    private static final String LOGIN_RESULT_FAILURE = "FAILURE";
     /** 登录方式中文标签（其余取值原样展示）。 */
     private static final String LOGIN_TYPE_PASSWORD_LABEL = "密码登录";
 
@@ -39,9 +42,16 @@ public final class ReportDrillRules {
     public static boolean dimensionApplies(ReportType type, DrillDimension dimension) {
         return switch (dimension) {
             case TIME_DAY, DURATION -> true;
-            case MODULE, STATUS, REQUEST_PATH ->
+            // 模块 / 接口路径维度只对操作日志类报表有效（sys_operation_log 才有 module_code / request_path）
+            case MODULE, REQUEST_PATH ->
                     type == ReportType.USAGE || type == ReportType.CATEGORY
                             || type == ReportType.STATUS || type == ReportType.API_CALL;
+            // 状态维度对全部含「成功/失败」统计的报表有效：
+            // USAGE/CATEGORY/STATUS/API_CALL 走 sys_operation_log.success，
+            // JOB_EXEC 走 sys_job_log.status，LOGIN 走 sys_login_log.result。
+            case STATUS -> type == ReportType.USAGE || type == ReportType.CATEGORY
+                    || type == ReportType.STATUS || type == ReportType.API_CALL
+                    || type == ReportType.JOB_EXEC || type == ReportType.LOGIN;
             case LOGIN_TYPE -> type == ReportType.LOGIN;
         };
     }
@@ -60,11 +70,17 @@ public final class ReportDrillRules {
         return switch (dimension) {
             case TIME_DAY -> DSL.noCondition();
             case MODULE -> SqlTables.SYS_OPERATION_LOG.field("module_code", String.class).eq(parent);
-            case STATUS -> type == ReportType.JOB_EXEC
-                    ? SqlTables.SYS_JOB_LOG.field("status", String.class)
-                        .eq("成功".equals(parent) ? JOB_STATUS_SUCCESS : JOB_STATUS_FAILED)
-                    : SqlTables.SYS_OPERATION_LOG.field("success", Integer.class)
+            case STATUS -> switch (type) {
+                // 定时任务执行日志：status 列为 SUCCESS / FAILED
+                case JOB_EXEC -> SqlTables.SYS_JOB_LOG.field("status", String.class)
+                        .eq("成功".equals(parent) ? JOB_STATUS_SUCCESS : JOB_STATUS_FAILED);
+                // 登录日志：result 列为 SUCCESS / FAILURE
+                case LOGIN -> SqlTables.SYS_LOGIN_LOG.field("result", String.class)
+                        .eq("成功".equals(parent) ? LOGIN_RESULT_SUCCESS : LOGIN_RESULT_FAILURE);
+                // 操作日志：success 列为 1 / 0
+                default -> SqlTables.SYS_OPERATION_LOG.field("success", Integer.class)
                         .eq("成功".equals(parent) ? 1 : 0);
+            };
             case LOGIN_TYPE -> SqlTables.SYS_LOGIN_LOG.field("login_type", String.class)
                     .eq(LOGIN_TYPE_PASSWORD_LABEL.equals(parent) ? "PASSWORD" : parent);
             case REQUEST_PATH -> SqlTables.SYS_OPERATION_LOG.field("request_path", String.class).eq(parent);

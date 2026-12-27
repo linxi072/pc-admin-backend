@@ -112,15 +112,16 @@ public class JobExecutor implements JobInvoker {
                               long cost, boolean success, String error, Instant fireInstant) {
         JobTriggerType type = JobService.triggerTypeOrNull(job.getTriggerType());
         ZoneId zone = ZoneId.systemDefault();
-        boolean completed = type == JobTriggerType.ONE_TIME;
+        // 一次性任务仅在「执行成功」时进入 COMPLETED 终态：
+        // 失败时若也置 COMPLETED，JobDagService.isReady() 会把该上游判定为「已满足」，
+        // 从而错误放行下游任务，且前端显示「已完成」掩盖真实失败。
+        boolean oneTime = type == JobTriggerType.ONE_TIME;
+        boolean completed = oneTime && success;
 
         SysJobDO patch = new SysJobDO();
         patch.setLastFireTime(fireTime);
         patch.setLastStatus(success ? "SUCCESS" : "FAILED");
         patch.setLastDurationMs(cost);
-        patch.setTotalRuns(nz(job.getTotalRuns()) + 1);
-        patch.setSuccessRuns(nz(job.getSuccessRuns()) + (success ? 1 : 0));
-        patch.setFailureRuns(nz(job.getFailureRuns()) + (success ? 0 : 1));
         if (!success && error != null) {
             patch.setLastError(error);
         }
@@ -141,7 +142,16 @@ public class JobExecutor implements JobInvoker {
         }
         if (completed) {
             patch.setStatus(JobStatus.COMPLETED.name());
+        } else if (oneTime) {
+            // 一次性任务执行失败：保持 PAUSED 终态，允许管理员重试（保持 RUNNING 会让
+            // 「已调度但无后续触发」的任务看起来仍在运行）
+            patch.setStatus(JobStatus.PAUSED.name());
+            nullColumns.add("scheduler_ref");
         }
+
+        // 统计计数用数据库侧自增（total_runs = total_runs + 1 等），避免并发执行时
+        // 基于同一旧快照覆盖写导致少计；last_* 等单值列仍按快照覆盖写。
+        incrementRunCounters(job.getId(), success);
 
         if (nullColumns.isEmpty()) {
             SqlWriters.updateById(dsl, SYS_JOB, job.getId(), patch);
@@ -163,8 +173,20 @@ public class JobExecutor implements JobInvoker {
         SqlWriters.insert(dsl, SYS_JOB_LOG, logRow);
     }
 
-    private static long nz(Long value) {
-        return value == null ? 0L : value;
+    /**
+     * 原子递增执行统计计数（total / success / failure）。
+     *
+     * <p>并发执行同一任务时，读-改-写会互相覆盖导致计数少计，故改用数据库侧自增表达式。</p>
+     */
+    private void incrementRunCounters(Long jobId, boolean success) {
+        dsl.update(SYS_JOB.table())
+                .set(SYS_JOB.field("total_runs", Long.class), SYS_JOB.field("total_runs", Long.class).plus(1))
+                .set(SYS_JOB.field("success_runs", Long.class),
+                        SYS_JOB.field("success_runs", Long.class).plus(success ? 1 : 0))
+                .set(SYS_JOB.field("failure_runs", Long.class),
+                        SYS_JOB.field("failure_runs", Long.class).plus(success ? 0 : 1))
+                .where(SYS_JOB.field("id", Long.class).eq(jobId))
+                .execute();
     }
 
     private static Instant toInstant(LocalDateTime value, ZoneId zone) {

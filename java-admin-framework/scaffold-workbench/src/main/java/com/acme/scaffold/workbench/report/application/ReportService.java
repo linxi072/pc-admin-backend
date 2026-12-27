@@ -677,9 +677,12 @@ public class ReportService {
     }
 
     private long maxDuration(Condition cond, TableRef t) {
-        Integer max = dsl.select(DSL.max(t.field("duration_ms", Long.class)))
+        // duration_ms 在 MySQL 中为 BIGINT UNSIGNED：以 Long/Integer 读取 max() 会走
+        // rs.getLong 的无符号转换分支并抛 "Error while reading field: max(duration_ms)"，
+        // 故统一以 BigDecimal（rs.getBigDecimal）读取，与列的无符号性解耦。
+        BigDecimal max = dsl.select(DSL.field("max({0})", BigDecimal.class, t.field("duration_ms", Long.class)))
                 .from(t.table()).where(cond)
-                .fetchOne(0, Integer.class);
+                .fetchOne(0, BigDecimal.class);
         return max == null ? 0L : max.longValue();
     }
 

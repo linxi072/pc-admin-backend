@@ -110,7 +110,11 @@ public class ExportCenterService {
     private byte[] toCsv(ExportTask task, Map<String, String> params) {
         List<String> headers = task.headers();
         if (headers.isEmpty()) {
-            return task.csv(params);
+            // 多段结构（报表）：模板自产字节，无法按行数校验，改为按生成字节数兜底限制，
+            // 避免多段 CSV 绕过行数上限、单次导出耗尽内存。
+            byte[] body = task.csv(params);
+            assertWithinMaxBytes(body == null ? 0 : body.length);
+            return body;
         }
         List<List<String>> rows = loadSingleTableRows(task, params);
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -141,7 +145,9 @@ public class ExportCenterService {
         }
         int totalRows = sheets.stream().mapToInt(s -> s.rows().size()).sum();
         assertWithinMaxRows(totalRows);
-        return XlsxDataExporter.exportWorkbook(sheets);
+        byte[] body = XlsxDataExporter.exportWorkbook(sheets);
+        assertWithinMaxBytes(body.length);
+        return body;
     }
 
     /**
@@ -164,6 +170,17 @@ public class ExportCenterService {
         if (rowCount > maxRows) {
             throw BusinessException.badRequest(
                     "导出行数(" + rowCount + ")超出上限(" + maxRows + ")，请缩小筛选范围后分批导出");
+        }
+    }
+
+    /**
+     * 导出字节数上限校验：多段结构（模板自产内容）无法按行数限制时的兜底防线。
+     */
+    private void assertWithinMaxBytes(int byteCount) {
+        int maxBytes = exportProperties.getMaxBytes();
+        if (byteCount > maxBytes) {
+            throw BusinessException.badRequest(
+                    "导出内容大小(" + byteCount + "字节)超出上限(" + maxBytes + "字节)，请缩小筛选范围后分批导出");
         }
     }
 

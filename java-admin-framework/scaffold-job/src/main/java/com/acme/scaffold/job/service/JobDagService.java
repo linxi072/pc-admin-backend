@@ -148,7 +148,8 @@ public class JobDagService {
             return;
         }
         Function<Long, List<Long>> depsOf = candidate -> {
-            if (candidate.equals(selfId)) {
+            // 新建任务时 selfId 为 null；用 Objects.equals 避免 candidate 为 null 时 NPE
+            if (java.util.Objects.equals(candidate, selfId)) {
                 return JobDagRules.dedupe(newDeps);
             }
             return dagPort.findById(candidate)

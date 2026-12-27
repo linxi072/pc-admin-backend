@@ -104,11 +104,15 @@ public final class JobDagRules {
     /**
      * 环检测：在「selfId 依赖 depsOf(selfId)」的前提下，若沿依赖边能回到 selfId 则存在环。
      *
-     * @param selfId  当前任务 ID
+     * @param selfId  当前任务 ID；新建任务时为 {@code null}（节点尚不存在，不可能成环）
      * @param depsOf  给定任务 ID 返回其（前向）依赖列表的函数（应覆盖已落库的边）
      * @return 是否存在环
      */
     public static boolean hasCycle(Long selfId, Function<Long, List<Long>> depsOf) {
+        // 新建节点尚未落库（selfId 为 null），不可能存在指向自身的环
+        if (selfId == null) {
+            return false;
+        }
         Set<Long> visited = new HashSet<>();
         for (Long dep : safe(depsOf.apply(selfId))) {
             if (!visited.add(dep)) {
@@ -176,6 +180,9 @@ public final class JobDagRules {
     }
 
     private static boolean pathReaches(Long target, Long node, Function<Long, List<Long>> depsOf, Set<Long> visited) {
+        if (target == null) {
+            return false;
+        }
         if (target.equals(node)) {
             return true;
         }

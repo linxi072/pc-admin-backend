@@ -5,6 +5,7 @@ import com.acme.scaffold.common.api.dto.PageResult;
 import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.event.DomainEvent;
 import com.acme.scaffold.common.event.EventPublisher;
 import com.acme.scaffold.common.event.domain.ImMessageSentEvent;
 import com.acme.scaffold.common.exception.BusinessException;
@@ -27,6 +28,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 消息服务：发送、分页查询、撤回、已读回执（标记已读 + 未读总数）。
@@ -84,11 +87,29 @@ public class ImMessageService {
         List<Long> receiverIds = receivers.stream().map(ImConversationMemberDO::getUserId).toList();
 
         String preview = content.length() > PREVIEW_MAX ? content.substring(0, PREVIEW_MAX) + "…" : content;
-        eventPublisher.publish(new ImMessageSentEvent(conv.getTenantId(), "im", req.getConversationId(),
+        // 事件在事务提交后再发布：若在事务内同步推送，提交失败时接收方已收到消息但库里没有记录；
+        // 反之接收方立刻拉取消息也可能读到未提交的旧数据。
+        publishAfterCommit(new ImMessageSentEvent(conv.getTenantId(), "im", req.getConversationId(),
                 messageId, senderId, receiverIds, conv.getConversationType(), preview));
         log.info("消息已发送 messageId={} conversationId={} senderId={} receiverCount={}",
                 messageId, req.getConversationId(), senderId, receiverIds.size());
         return messageId;
+    }
+
+    /**
+     * 在事务提交后发布事件；无事务上下文时立即发布（保持非 Spring/单元测试下的行为一致）。
+     */
+    private void publishAfterCommit(DomainEvent event) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            eventPublisher.publish(event);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                eventPublisher.publish(event);
+            }
+        });
     }
 
     /** 会话消息分页（时间正序，聊天场景自顶向下）。须为成员。 */
@@ -146,20 +167,23 @@ public class ImMessageService {
                 .where(MESSAGE.field("conversation_id", Long.class).eq(conversationId)
                         .and(SqlWriters.notDeleted(MESSAGE)))
                 .fetchOne(0, Long.class);
-        ImConversationMemberDO member = fetchMember(conversationId, userId);
         if (maxId == null) {
             // 会话内已无消息（全部撤回/删除）：保留既有游标，不能把它清空成 null，
             // 否则历史已读状态会回退，旧消息重新变成未读。
             return;
         }
-        Long current = member.getLastReadMessageId();
-        if (current != null && current >= maxId) {
-            // 重复标记已读或游标已超过当前最大消息 id：幂等返回，不回退。
-            return;
-        }
-        member.setLastReadMessageId(maxId);
-        member.setUpdatedAt(LocalDateTime.now());
-        SqlWriters.updateById(dsl, MEMBER, member.getId(), member);
+        // 条件更新保证游标只前进不回退：并发 markRead 时后到的旧值不会覆盖已推进的新值，
+        // 也不会把刚被逻辑删除的成员行原样写回。
+        Condition cursorAhead = MEMBER.field("last_read_message_id", Long.class).isNull()
+                .or(MEMBER.field("last_read_message_id", Long.class).lessThan(maxId));
+        dsl.update(MEMBER.table())
+                .set(MEMBER.field("last_read_message_id", Long.class), maxId)
+                .set(MEMBER.field("updated_at", LocalDateTime.class), LocalDateTime.now())
+                .where(MEMBER.field("user_id", Long.class).eq(userId)
+                        .and(MEMBER.field("conversation_id", Long.class).eq(conversationId))
+                        .and(SqlWriters.notDeleted(MEMBER))
+                        .and(cursorAhead))
+                .execute();
     }
 
     /** 当前用户在所有会话中的未读消息总数。 */

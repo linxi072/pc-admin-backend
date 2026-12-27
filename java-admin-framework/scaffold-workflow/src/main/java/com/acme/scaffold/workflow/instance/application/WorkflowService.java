@@ -160,6 +160,10 @@ public class WorkflowService {
         if (task.assigneeUserId() == null || !task.assigneeUserId().equals(principal.userId())) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN, "当前用户不是该任务的审批人");
         }
+        if ("PENDING".equals(task.delegationState())) {
+            throw new BusinessException(CommonErrorCode.CONFLICT,
+                    "委派任务需先由被委托人办结委派并交还原审批人，再由原审批人最终审批");
+        }
 
         long begin = System.currentTimeMillis();
         if (request.action() == ApprovalAction.REJECT) {
@@ -268,9 +272,17 @@ public class WorkflowService {
         WfTaskExtDO ext = SqlWriters.fetchOne(dsl, WF_TASK_EXT, WfTaskExtDO.class,
                 WF_TASK_EXT.field("task_id", String.class).eq(task.taskId()));
         Long delegator = ext == null ? null : ext.getDelegatorUserId();
+        // 引擎已还原 assignee，优先以引擎侧真实审批人回写扩展表，避免 ext 缺行时误写被委托人
+        WorkflowEnginePort.TaskInfo resolved = engine.getTask(task.taskId());
+        Long restoredAssignee = resolved == null ? delegator : resolved.assigneeUserId();
+        if (restoredAssignee == null) {
+            restoredAssignee = delegator;
+        }
+        if (restoredAssignee == null) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "无法确定委派原审批人，请检查委派记录");
+        }
         dsl.update(WF_TASK_EXT.table())
-                .set(WF_TASK_EXT.field("assignee_user_id", Long.class),
-                        delegator == null ? task.assigneeUserId() : delegator)
+                .set(WF_TASK_EXT.field("assignee_user_id", Long.class), restoredAssignee)
                 .set(WF_TASK_EXT.field("delegation_state", String.class), "RESOLVED")
                 .where(WF_TASK_EXT.field("task_id", String.class).eq(task.taskId()))
                 .execute();
@@ -351,7 +363,9 @@ public class WorkflowService {
                 .stream().map(this::toInstanceView).collect(Collectors.toList());
     }
 
-    public List<ApprovalRecordView> records(String processInstanceId) {        return SqlWriters.fetchList(dsl, WF_APPROVAL_RECORD, WfApprovalRecordDO.class,
+    public List<ApprovalRecordView> records(String processInstanceId) {
+        assertCanViewInstance(processInstanceId);
+        return SqlWriters.fetchList(dsl, WF_APPROVAL_RECORD, WfApprovalRecordDO.class,
                         WF_APPROVAL_RECORD.field("process_instance_id", String.class)
                                 .eq(processInstanceId),
                         WF_APPROVAL_RECORD.field("occurred_at", LocalDateTime.class).asc())
@@ -365,11 +379,7 @@ public class WorkflowService {
      * 供「流程详情」页一次拉取，避免多次往返。
      */
     public InstanceDetailView detail(String processInstanceId) {
-        WfInstanceExtDO ext = SqlWriters.fetchOne(dsl, WF_INSTANCE_EXT, WfInstanceExtDO.class,
-                WF_INSTANCE_EXT.field("process_instance_id", String.class).eq(processInstanceId));
-        if (ext == null) {
-            throw new BusinessException(CommonErrorCode.NOT_FOUND, "流程实例不存在");
-        }
+        WfInstanceExtDO ext = assertCanViewInstance(processInstanceId);
         String starterUsername = resolveUsername(ext.getStarterUserId());
         List<WorkflowEnginePort.TaskInfo> active = engine.activeTasks(processInstanceId);
         Map<String, Long> delegatorByTask = loadDelegators(
@@ -383,6 +393,39 @@ public class WorkflowService {
         return new InstanceDetailView(ext.getProcessInstanceId(), ext.getBusinessType(), ext.getBusinessId(),
                 ext.getTitle(), ext.getStatus(), ext.getStartedAt(), ext.getFinishedAt(),
                 ext.getStarterUserId(), starterUsername, ext.getCurrentActivityId(), currentTasks, records);
+    }
+
+    /** 归属校验：仅发起人、审批记录参与人/当前活跃任务办理人及超管可查看实例详情与审批记录。 */
+    private WfInstanceExtDO assertCanViewInstance(String processInstanceId) {
+        WfInstanceExtDO ext = SqlWriters.fetchOne(dsl, WF_INSTANCE_EXT, WfInstanceExtDO.class,
+                WF_INSTANCE_EXT.field("process_instance_id", String.class).eq(processInstanceId));
+        if (ext == null) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND, "流程实例不存在");
+        }
+        CurrentPrincipal principal = securityContextFacade.requireCurrentPrincipal();
+        if (principal.roles() != null && (principal.roles().contains("SUPER_ADMIN")
+                || principal.roles().contains("PLATFORM_ADMIN"))) {
+            return ext;
+        }
+        Long userId = principal.userId();
+        if (Objects.equals(ext.getStarterUserId(), userId)) {
+            return ext;
+        }
+        long involved = SqlWriters.count(dsl, WF_APPROVAL_RECORD,
+                WF_APPROVAL_RECORD.field("process_instance_id", String.class).eq(processInstanceId)
+                        .and(DSL.or(
+                                WF_APPROVAL_RECORD.field("operator_user_id", Long.class).eq(userId),
+                                WF_APPROVAL_RECORD.field("from_user_id", Long.class).eq(userId),
+                                WF_APPROVAL_RECORD.field("to_user_id", Long.class).eq(userId))));
+        if (involved > 0) {
+            return ext;
+        }
+        for (WorkflowEnginePort.TaskInfo task : engine.activeTasks(processInstanceId)) {
+            if (Objects.equals(task.assigneeUserId(), userId)) {
+                return ext;
+            }
+        }
+        throw new BusinessException(CommonErrorCode.FORBIDDEN, "无权查看该流程实例详情与审批记录");
     }
 
     private String resolveUsername(Long userId) {

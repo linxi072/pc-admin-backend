@@ -1,5 +1,7 @@
 package com.acme.scaffold.system.tenant.application;
 
+import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
@@ -16,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 /**
@@ -67,10 +70,16 @@ public class TenantGovernanceService {
     /**
      * 存量数据归位：将全部业务表中 {@code tenant_id != targetTenantId} 的行归位到目标租户。
      *
+     * <p><b>安全约束</b>：目标租户必须存在且处于启用状态，否则拒绝执行——否则一次误调用
+     * （如 {@code targetTenantId=999}）会把所有业务表的全部数据归位到不存在的租户，
+     * 造成无法回滚的数据损坏。仅处理未逻辑删除的行。</p>
+     *
      * @param targetTenantId 目标租户 ID
      * @return 受影响行数合计
      */
+    @Transactional(rollbackFor = Exception.class)
     public int backfill(long targetTenantId) {
+        requireUsableTenant(targetTenantId);
         int affected = 0;
         for (var ref : TenantTables.businessTableRefs()) {
             if (!ref.has("tenant_id")) {
@@ -78,7 +87,8 @@ public class TenantGovernanceService {
             }
             int n = dsl.update(ref.table())
                     .set(ref.field("tenant_id", Long.class), targetTenantId)
-                    .where(ref.field("tenant_id", Long.class).ne(targetTenantId))
+                    .where(ref.field("tenant_id", Long.class).ne(targetTenantId)
+                            .and(SqlWriters.notDeleted(ref)))
                     .execute();
             affected += n;
         }
@@ -88,12 +98,17 @@ public class TenantGovernanceService {
     /**
      * 跨租户数据迁移：将指定业务表中 {@code tenant_id = fromTenantId} 的行迁移到 {@code toTenantId}。
      *
+     * <p><b>安全约束</b>：源租户与目标租户均须存在且处于启用状态；仅处理未逻辑删除的行。</p>
+     *
      * @param fromTenantId 源租户 ID
      * @param toTenantId   目标租户 ID
      * @param tables       限定表名集合（空表示全部业务表）
      * @return 受影响行数合计
      */
+    @Transactional(rollbackFor = Exception.class)
     public int reassign(long fromTenantId, long toTenantId, List<String> tables) {
+        requireUsableTenant(fromTenantId);
+        requireUsableTenant(toTenantId);
         int affected = 0;
         for (var ref : TenantTables.businessTableRefs()) {
             if (!ref.has("tenant_id")) {
@@ -104,11 +119,27 @@ public class TenantGovernanceService {
             }
             int n = dsl.update(ref.table())
                     .set(ref.field("tenant_id", Long.class), toTenantId)
-                    .where(ref.field("tenant_id", Long.class).eq(fromTenantId))
+                    .where(ref.field("tenant_id", Long.class).eq(fromTenantId)
+                            .and(SqlWriters.notDeleted(ref)))
                     .execute();
             affected += n;
         }
         return affected;
+    }
+
+    /**
+     * 校验目标租户存在、未删除且处于启用状态；不满足时抛业务异常，避免把数据归位到不存在的租户。
+     */
+    private void requireUsableTenant(long tenantId) {
+        SysTenantDO tenant = SqlWriters.fetchOne(dsl, TN, SysTenantDO.class,
+                TN.field("id", Long.class).eq(tenantId).and(SqlWriters.notDeleted(TN)));
+        if (tenant == null) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND, "租户不存在: " + tenantId);
+        }
+        if (!"ENABLED".equals(tenant.getStatus())) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    "租户状态非启用，不可执行数据归位/迁移: " + tenantId);
+        }
     }
 
     /**

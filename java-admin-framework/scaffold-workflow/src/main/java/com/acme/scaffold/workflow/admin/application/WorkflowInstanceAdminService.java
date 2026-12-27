@@ -163,6 +163,16 @@ public class WorkflowInstanceAdminService {
         if (target == null) {
             throw new BusinessException(CommonErrorCode.NOT_FOUND, "目标流程定义不存在: " + toProcessDefinitionId);
         }
+        WorkflowEnginePort.ProcessDefinitionState current = currentDefId == null
+                ? null : engine.processDefinitionState(currentDefId);
+        if (current == null || current.key() == null || !current.key().equals(target.key())) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    "只能迁移到同一流程定义的不同版本（当前=" + (current == null ? "未知" : current.key())
+                            + "，目标=" + target.key() + "）");
+        }
+        if (target.suspended()) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "目标流程定义已挂起，无法迁移");
+        }
         engine.migrateInstance(processInstanceId, toProcessDefinitionId);
         dsl.update(WF_INSTANCE_EXT.table())
                 .set(WF_INSTANCE_EXT.field("process_definition_id", String.class), toProcessDefinitionId)

@@ -18,10 +18,12 @@ import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 
 import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -81,8 +83,12 @@ public class CmsCategoryService {
     @Transactional
     public void update(CategoryUpdateRequest req) {
         CmsCategoryDO existing = requireExisting(req.getId());
-        if (req.getParentId() != null && req.getParentId() > 0 && !exists(req.getParentId())) {
-            throw BusinessException.of(CommonErrorCode.NOT_FOUND, "父栏目不存在: " + req.getParentId());
+        Long parentId = normalizeParentId(req.getParentId());
+        if (parentId != null) {
+            if (!exists(parentId)) {
+                throw BusinessException.of(CommonErrorCode.NOT_FOUND, "父栏目不存在: " + parentId);
+            }
+            assertNoCycle(req.getId(), parentId);
         }
         if (codeExists(req.getCategoryCode(), req.getId())) {
             throw BusinessException.of(CommonErrorCode.CONFLICT, "栏目编码已存在: " + req.getCategoryCode());
@@ -202,6 +208,30 @@ public class CmsCategoryService {
 
     private Long normalizeParentId(Long parentId) {
         return (parentId == null || parentId == 0L) ? null : parentId;
+    }
+
+    /** 沿 parent_id 向上追溯，禁止把栏目挂到自身或其后代下形成环（环会导致整棵子树从树中消失）。 */
+    private void assertNoCycle(Long id, Long parentId) {
+        if (id.equals(parentId)) {
+            throw BusinessException.of(CommonErrorCode.CONFLICT, "栏目不能将自身设为父栏目");
+        }
+        Set<Long> visited = new HashSet<>();
+        visited.add(id);
+        Long cursor = parentId;
+        int depth = 0;
+        while (cursor != null && depth++ < 256) {
+            if (!visited.add(cursor)) {
+                throw BusinessException.of(CommonErrorCode.CONFLICT, "父栏目链路存在循环，无法更新");
+            }
+            CmsCategoryDO node = SqlWriters.fetchById(dsl, CATEGORY, CmsCategoryDO.class, cursor);
+            if (node == null) {
+                return;
+            }
+            cursor = normalizeParentId(node.getParentId());
+        }
+        if (cursor != null) {
+            throw BusinessException.of(CommonErrorCode.CONFLICT, "父栏目层级过深或存在循环，无法更新");
+        }
     }
 
     private CategoryView toView(CmsCategoryDO e) {
