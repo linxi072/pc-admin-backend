@@ -21,6 +21,15 @@ public class ConfigCenterProperties {
     /** 快照暴露的键前缀白名单（逗号分隔）；仅暴露该命名空间下的配置项，避免泄露敏感配置。 */
     private String snapshotPrefix = "app";
 
+    /**
+     * 敏感配置键识别正则（大小写不敏感，命中即脱敏）。
+     * 默认覆盖密钥/口令/令牌/凭证/证书/签名等常见键名；置空回落内置默认规则，
+     * 正则非法时 fail-closed（全量脱敏），避免因配置错误导致敏感值明文回显。
+     */
+    private String sensitiveKeyPattern = "(?i)(secret|password|passwd|pwd|token|credential"
+            + "|private[-_]?key|access[-_]?key|api[-_]?key|authorization"
+            + "|cert(?:ificate)?|license|salt|signature)";
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -43,5 +52,13 @@ public class ConfigCenterProperties {
 
     public void setSnapshotPrefix(String snapshotPrefix) {
         this.snapshotPrefix = snapshotPrefix;
+    }
+
+    public String getSensitiveKeyPattern() {
+        return sensitiveKeyPattern;
+    }
+
+    public void setSensitiveKeyPattern(String sensitiveKeyPattern) {
+        this.sensitiveKeyPattern = sensitiveKeyPattern;
     }
 }

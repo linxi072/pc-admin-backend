@@ -32,6 +32,9 @@
 - CI：backend job 显式启用 `-Pcoverage verify` 生成 JaCoCo XML；coverage-gate 按聚合口径校验并输出
   弱模块清单，修复此前下载不到覆盖率制品而失败的问题。
 - 文档：同步模块数 15、当前测试/初始化脚本口径、已落地扩展模块与演进状态。
+- 配置中心：快照敏感键脱敏升级为可配置正则（`app.config-center.sensitive-key-pattern`），
+  覆盖 `pwd`/`accessKeyId`/`privateKey`/`authorization`/`license` 等键名，正则非法时 fail-closed 全量脱敏；
+  补充自定义键与非法正则回归单测。
 
 ### Changed
 

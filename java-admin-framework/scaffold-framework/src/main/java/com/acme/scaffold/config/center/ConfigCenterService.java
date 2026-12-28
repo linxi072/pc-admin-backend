@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -77,12 +79,13 @@ public class ConfigCenterService {
                 }
             }
         }
+        Pattern sensitivePattern = compileSensitivePattern(properties.getSensitiveKeyPattern());
         Map<String, String> filtered = new LinkedHashMap<>();
         for (Map.Entry<String, String> e : all.entrySet()) {
             String key = e.getKey();
             for (String p : prefixes) {
                 if (!p.isEmpty() && (key.equals(p) || key.startsWith(p.endsWith(".") ? p : p + "."))) {
-                    filtered.put(key, isSensitiveKey(key) ? "******" : e.getValue());
+                    filtered.put(key, isSensitiveKey(key, sensitivePattern) ? "******" : e.getValue());
                     break;
                 }
             }
@@ -90,10 +93,25 @@ public class ConfigCenterService {
         return filtered;
     }
 
-    private static boolean isSensitiveKey(String key) {
-        String lower = key.toLowerCase(java.util.Locale.ROOT);
-        return lower.contains("secret") || lower.contains("password") || lower.contains("token")
-                || lower.equals("app.security.jwt.secret") || lower.endsWith(".key");
+    /**
+     * 敏感键判定：正则命中即脱敏；正则非法时 fail-closed（全量脱敏），
+     * 避免「自定义规则写错 → 密钥明文回显」的静默降级。
+     */
+    private static Pattern compileSensitivePattern(String configured) {
+        String source = configured == null || configured.isBlank()
+                ? "(?i)(secret|password|passwd|pwd|token|credential|private[-_]?key|access[-_]?key"
+                + "|api[-_]?key|authorization|cert(?:ificate)?|license|salt|signature)"
+                : configured;
+        try {
+            return Pattern.compile(source, Pattern.CASE_INSENSITIVE);
+        } catch (PatternSyntaxException ex) {
+            log.warn("敏感键正则非法，按 fail-closed 全量脱敏: {}", source, ex);
+            return Pattern.compile(".*");
+        }
+    }
+
+    private static boolean isSensitiveKey(String key, Pattern sensitivePattern) {
+        return key == null || sensitivePattern.matcher(key).find();
     }
 
     /**
