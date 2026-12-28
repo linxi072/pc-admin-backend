@@ -108,6 +108,10 @@ scaffold:
   最后关闭类加载器；对未加载的 id 幂等返回；卸载后可重新加载同一插件。
 - **空清单**：允许加载但不注册任何扩展；无扩展点的空插件没有业务效果。
 - **线程安全**：`loadPlugin` / `unloadPlugin` 在管理器实例内同步；运行期新增/撤销与查询使用并发安全的注册表。
+- **完整性与审计**：每次加载均计算 jar 的 SHA-256（`loadedPluginSha256(pluginId)` 可查）；
+  调用 `loadPlugin(jar, expectedSha256)` 可在创建类加载器前按期望摘要校验（大小写不敏感、常量时间比较）。
+  加载成功、加载失败与卸载会发布 `PluginLifecycleEvent`（经容器中的 `EventPublisher`，缺省 no-op），
+  供审计/告警订阅方接入。
 
 ### 4.4 诊断与测试
 
@@ -144,6 +148,8 @@ mvn -f java-admin-framework/pom.xml -pl scaffold-extension -am test
 
 ## 7. 当前边界与后续增强
 
-- 已有扩展贡献的自动落库/下发、插件级 HTTP 管理端点、签名校验和卸载后的路由/菜单清理尚未内置。
+- 已有扩展贡献的自动落库/下发与插件级 HTTP 管理端点尚未内置；摘要校验以
+  `loadPlugin(jar, expectedSha256)` 编程式入口提供，非对称签名校验待后续立项；
+  卸载后的路由/菜单清理需由宿主订阅 `PluginLifecycleEvent` 实现。
 - 目前生命周期状态在单 JVM 内存中，重启后由配置和本地插件目录重建；不提供跨节点热加载同步。
 - 设计演进记录见 [ARCHITECTURE.md](ARCHITECTURE.md)，优先事项见 [CODE-REVIEW-2026-12.md](CODE-REVIEW-2026-12.md)。

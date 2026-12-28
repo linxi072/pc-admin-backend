@@ -59,6 +59,9 @@
 - 性能回归防护：新增 `scripts/check-bundle-budget.mjs` 与 `npm run budget`，
   对首屏 JS（≤1.5 MiB）、最大单 chunk（≤1.0 MiB）、全量 JS（≤3.5 MiB）设预算，
   并在 CI 前端生产构建后执行；当前实测 1201.0 KiB / 942.7 KiB / 2.53 MiB。
+- 插件完整性与审计：`PluginManager` 计算并记录 jar SHA-256，新增
+  `loadPlugin(jar, expectedSha256)` 在加载前做常量时间摘要校验；加载/失败/卸载发布
+  `PluginLifecycleEvent`（缺省 no-op，不破坏现有装配），补充生命周期回归单测并更新 `EXTENDING.md`。
 
 ### Changed
 

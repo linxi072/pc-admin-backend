@@ -1,16 +1,23 @@
 package com.acme.scaffold.plugin;
 
+import com.acme.scaffold.common.event.DomainEvent;
+import com.acme.scaffold.common.event.EventPublisher;
 import com.acme.scaffold.common.plugin.ExtensionDescriptor;
 import com.acme.scaffold.common.plugin.ExtensionPoint;
 import com.acme.scaffold.common.plugin.ExtensionRegistry;
 import com.acme.scaffold.common.plugin.MenuContributor;
 import com.acme.scaffold.common.plugin.MenuDefinition;
+import com.acme.scaffold.plugin.event.PluginLifecycleEvent;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterEach;
@@ -35,10 +42,22 @@ class PluginManagerTest {
     private GenericApplicationContext context;
     private ExtensionRegistry registry;
     private PluginManager manager;
+    private final List<DomainEvent> events = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         context = new GenericApplicationContext();
+        context.registerBean(EventPublisher.class, () -> new EventPublisher() {
+            @Override
+            public void publish(DomainEvent event) {
+                events.add(event);
+            }
+
+            @Override
+            public void publishAll(List<? extends DomainEvent> batch) {
+                events.addAll(batch);
+            }
+        });
         context.refresh();
         registry = new com.acme.scaffold.common.plugin.DefaultExtensionRegistry();
         manager = new PluginManager(context, registry);
@@ -117,6 +136,27 @@ class PluginManagerTest {
         assertThrows(IOException.class, () -> manager.loadPlugin(malformed));
         assertTrue(registry.all().isEmpty());
         assertTrue(manager.loadedPluginIds().isEmpty());
+    }
+
+    @Test
+    void sha256MismatchRejectsLoadAndPublishesLifecycleEvents() throws Exception {
+        Path jar = writeJar("verified.jar", manifest("verified", entry("demo-menu", "1.0.0", 0)));
+        assertThrows(IOException.class, () -> manager.loadPlugin(jar, "0000"));
+        assertTrue(manager.loadedPluginIds().isEmpty());
+        assertTrue(registry.all().isEmpty());
+
+        String digest = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar)));
+        // 摘要校验忽略大小写
+        manager.loadPlugin(jar, digest.toUpperCase(Locale.ROOT));
+        assertEquals(digest, manager.loadedPluginSha256("verified"));
+        manager.unloadPlugin("verified");
+        assertNull(manager.loadedPluginSha256("verified"));
+
+        assertEquals(List.of(PluginLifecycleEvent.Phase.LOAD_FAILED,
+                        PluginLifecycleEvent.Phase.LOADED,
+                        PluginLifecycleEvent.Phase.UNLOADED),
+                events.stream().map(e -> ((PluginLifecycleEvent) e).getPhase()).toList());
     }
 
     @Test

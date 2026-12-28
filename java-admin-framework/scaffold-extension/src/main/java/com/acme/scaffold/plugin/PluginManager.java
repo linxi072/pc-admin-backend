@@ -1,18 +1,27 @@
 package com.acme.scaffold.plugin;
 
+import com.acme.scaffold.common.event.DomainEvent;
+import com.acme.scaffold.common.event.EventPublisher;
 import com.acme.scaffold.common.plugin.ExtensionDescriptor;
 import com.acme.scaffold.common.plugin.ExtensionPoint;
 import com.acme.scaffold.common.plugin.ExtensionRegistry;
+import com.acme.scaffold.plugin.event.PluginLifecycleEvent;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Modifier;
 import java.net.URL;
 import java.net.URLClassLoader;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,12 +47,16 @@ public class PluginManager {
 
     private final AutowireCapableBeanFactory beanFactory;
     private final ExtensionRegistry registry;
+    private final EventPublisher eventPublisher;
     private final Map<String, PluginHandle> loaded = new ConcurrentHashMap<>();
 
     public PluginManager(ApplicationContext applicationContext, ExtensionRegistry registry) {
         Objects.requireNonNull(applicationContext, "applicationContext");
         this.beanFactory = applicationContext.getAutowireCapableBeanFactory();
         this.registry = Objects.requireNonNull(registry, "registry");
+        // 容器未提供事件总线时降级为 no-op，保证独立测试/轻量装配可用
+        this.eventPublisher = applicationContext.getBeanProvider(EventPublisher.class)
+                .getIfAvailable(PluginManager::noOpEventPublisher);
     }
 
     /**
@@ -53,20 +66,44 @@ public class PluginManager {
      * @throws IOException 读取清单、实例化扩展或加载失败
      */
     public synchronized void loadPlugin(Path jar) throws IOException {
+        loadPlugin(jar, null);
+    }
+
+    /**
+     * 加载插件并可选校验 jar 的 SHA-256 摘要（小写十六进制，忽略大小写）。
+     * 摘要不匹配时在创建类加载器之前拒绝，并发布 {@code LOAD_FAILED} 生命周期事件。
+     *
+     * @param jar             插件 jar 路径
+     * @param expectedSha256  部署流水线下发的期望摘要；null/空白表示仅记录摘要不强制校验
+     * @throws IOException 摘要校验失败、读取清单、实例化扩展或加载失败
+     */
+    public synchronized void loadPlugin(Path jar, String expectedSha256) throws IOException {
         if (!Files.isRegularFile(jar)) {
             throw new IllegalArgumentException("插件路径不是常规文件: " + jar);
         }
         if (Files.size(jar) > MAX_JAR_BYTES) {
             throw new IOException("插件 jar 超过大小上限: " + MAX_JAR_BYTES + " bytes, jar=" + jar);
         }
+        String sha256 = sha256Of(jar);
+        if (expectedSha256 != null && !expectedSha256.isBlank()
+                && !MessageDigest.isEqual(sha256.getBytes(StandardCharsets.UTF_8),
+                        expectedSha256.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8))) {
+            String reason = "插件 SHA-256 校验失败: jar=" + jar;
+            log.warn(reason);
+            publish(new PluginLifecycleEvent(jar.getFileName().toString(),
+                    PluginLifecycleEvent.Phase.LOAD_FAILED, 0, sha256, reason));
+            throw new IOException(reason);
+        }
         URL url = jar.toUri().toURL();
         URLClassLoader cl = new URLClassLoader(new URL[]{url}, Thread.currentThread().getContextClassLoader());
         List<Object> created = new ArrayList<>();
         List<ExtensionDescriptor> registered = new ArrayList<>();
+        String pluginId = jar.getFileName().toString();
         try {
             ExtensionScanner.PluginManifest manifest = ExtensionScanner.scan(cl);
-            String pluginId = manifest.id != null && !manifest.id.isBlank()
-                    ? manifest.id.trim() : jar.getFileName().toString();
+            if (manifest.id != null && !manifest.id.isBlank()) {
+                pluginId = manifest.id.trim();
+            }
             if (loaded.containsKey(pluginId)) {
                 throw new IllegalStateException("插件已加载: " + pluginId);
             }
@@ -104,10 +141,14 @@ public class PluginManager {
                 registry.register(d);
                 registered.add(d);
             }
-            loaded.put(pluginId, new PluginHandle(pluginId, jar, cl, descriptors));
+            loaded.put(pluginId, new PluginHandle(pluginId, jar, cl, descriptors, sha256));
+            publish(new PluginLifecycleEvent(pluginId, PluginLifecycleEvent.Phase.LOADED,
+                    descriptors.size(), sha256, null));
             log.info("插件 {} 加载完成，注入扩展 {} 个", pluginId, descriptors.size());
         } catch (IOException | RuntimeException | ClassNotFoundException | LinkageError ex) {
             rollbackLoad(registered, created, cl, ex);
+            publish(new PluginLifecycleEvent(pluginId, PluginLifecycleEvent.Phase.LOAD_FAILED,
+                    registered.size(), sha256, reasonOf(ex)));
             throw new IOException("插件加载失败: " + jar, ex);
         }
     }
@@ -141,6 +182,8 @@ public class PluginManager {
         } catch (IOException ex) {
             failure = collectCleanupFailure(failure, "关闭插件类加载器失败: " + pluginId, ex);
         }
+        publish(new PluginLifecycleEvent(pluginId, PluginLifecycleEvent.Phase.UNLOADED,
+                handle.descriptors().size(), handle.sha256(), failure == null ? null : reasonOf(failure)));
         if (failure != null) {
             throw failure;
         }
@@ -154,6 +197,12 @@ public class PluginManager {
 
     public boolean isLoaded(String pluginId) {
         return pluginId != null && loaded.containsKey(pluginId);
+    }
+
+    /** 已加载插件 jar 的 SHA-256（小写十六进制）；未加载返回 null。 */
+    public String loadedPluginSha256(String pluginId) {
+        PluginHandle handle = pluginId == null ? null : loaded.get(pluginId);
+        return handle == null ? null : handle.sha256();
     }
 
     private void rollbackLoad(List<ExtensionDescriptor> registered, List<Object> created,
@@ -188,8 +237,50 @@ public class PluginManager {
         return next;
     }
 
+    private static String sha256Of(Path jar) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = Files.newInputStream(jar)) {
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    digest.update(buffer, 0, n);
+                }
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IOException("SHA-256 算法不可用", ex);
+        }
+    }
+
+    private static String reasonOf(Throwable ex) {
+        String raw = ex.getClass().getSimpleName() + ": " + ex.getMessage();
+        return raw.length() <= 500 ? raw : raw.substring(0, 500);
+    }
+
+    private void publish(DomainEvent event) {
+        try {
+            eventPublisher.publish(event);
+        } catch (RuntimeException ex) {
+            // 事件订阅故障不得影响插件生命周期一致性
+            log.warn("插件生命周期事件发布失败", ex);
+        }
+    }
+
+    private static EventPublisher noOpEventPublisher() {
+        return new EventPublisher() {
+            @Override
+            public void publish(DomainEvent event) {
+            }
+
+            @Override
+            public void publishAll(List<? extends DomainEvent> events) {
+            }
+        };
+    }
+
     private record PluginHandle(String id, Path jar, URLClassLoader classLoader,
-                                List<ExtensionDescriptor> descriptors) {
+                                List<ExtensionDescriptor> descriptors, String sha256) {
         PluginHandle {
             descriptors = List.copyOf(descriptors);
         }
