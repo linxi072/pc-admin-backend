@@ -14,7 +14,9 @@
   卸载撤销扩展并可重新加载；补充 `PluginManagerTest`（4 例）与 `ExtensionRegistryTest`（3 例）。
 - 补充 common 单测：XLSX 导出非法 XML/emoji、租户请求头越权重放、XFF 可信代理、脱敏嵌套容器/表单/Bearer
   （common 共 39 例）；framework 配置快照白名单与 fail-closed（1 例）；前端表单数值边界修正。
-- 新增 [扩展开发指南](java-admin-framework/docs/EXTENDING.md) 与
+- 新增 [通用系统基础框架设计说明书](java-admin-framework/docs/FRAMEWORK-DESIGN.md)
+  （整体架构与请求链路、基础功能实现、扩展机制、四类缺陷修复清单与 15 模块职责总表）、
+  [扩展开发指南](java-admin-framework/docs/EXTENDING.md) 与
   [代码库审查与优化建议](java-admin-framework/docs/CODE-REVIEW-2026-12.md)。
 
 ### Fixed
