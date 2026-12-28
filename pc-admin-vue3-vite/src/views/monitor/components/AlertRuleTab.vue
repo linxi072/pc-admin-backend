@@ -69,7 +69,7 @@
         width="560px"
         @closed="resetForm"
       >
-        <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+        <el-form ref="formRef" :model="form" :rules="rulesValidator" label-width="110px">
           <el-form-item :label="'规则名称'" prop="ruleName">
             <el-input v-model="form.ruleName" :placeholder="'如：CPU 持续高负载'" maxlength="128" />
           </el-form-item>

@@ -51,6 +51,9 @@
   映射，避免游标非法、上传文件结构损坏等调用方错误被兜底为 500；异常明细仅写日志。
 - 前端工程治理：`.eslintrc.cjs` 将 10 条纯格式化规则明确交由 Prettier 处理，
   ESLint 仅保留质量/正确性规则；告警由 6998 条降至 23 条真实质量问题。
+- 前端缺陷修复：`AlertRuleTab` 表单误把规则表格数组 `rules` 绑定为校验规则，改用
+  `rulesValidator` 恢复必填与 Webhook 地址校验；`connectivity.js` 接入
+  `OFFLINE_AFTER_FAILS` 连续失败计数，避免偶发抖动导致状态闪断，并补 3 例单测。
 
 ### Changed
 

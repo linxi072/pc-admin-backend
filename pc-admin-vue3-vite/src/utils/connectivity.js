@@ -30,6 +30,7 @@ const localeMismatch = ref(false)
 
 let timer = null
 let started = false
+let consecutiveFails = 0
 
 function formatTime(ts) {
   try {
@@ -64,15 +65,18 @@ async function probe() {
     const expected = 'zh_CN'
     localeMismatch.value = !!(data?.receivedLocale && !data.receivedLocale.startsWith(expected))
 
+    consecutiveFails = 0
     if (drift >= DRIFT_WARN_SECONDS || localeMismatch.value) {
       status.value = 'degraded'
     } else {
       status.value = 'ok'
     }
   } catch (e) {
+    consecutiveFails += 1
     lastProbeAt.value = Date.now()
     lastError.value = e?.message || 'ping failed'
-    status.value = 'offline'
+    // 达到连续失败阈值才判定离线，避免偶发抖动造成顶栏反复闪断
+    status.value = consecutiveFails >= OFFLINE_AFTER_FAILS ? 'offline' : 'degraded'
   }
 }
 
