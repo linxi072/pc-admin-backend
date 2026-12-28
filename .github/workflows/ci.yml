@@ -109,6 +109,10 @@ jobs:
         run: npm run build
         working-directory: pc-admin-vue3-vite
 
+      - name: 产物体积预算
+        run: npm run budget
+        working-directory: pc-admin-vue3-vite
+
   # ─── 4. 覆盖率门禁（解析全部 JaCoCo XML，按聚合口径低于阈值即红）──────────
   coverage-gate:
     name: coverage gate (INSTRUCTION≥0.10 / BRANCH≥0.05 起步线)

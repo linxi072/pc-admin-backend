@@ -56,6 +56,9 @@
   `OFFLINE_AFTER_FAILS` 连续失败计数，避免偶发抖动导致状态闪断，并补 3 例单测。
   `ReportPanel.vue` 移除无指令的孤立 `<template>` 包裹；清理 14 处未用导入/变量，
   8 处直接 `console` 收敛到 `src/utils/logger.js`；`npm run lint` 启用 `--max-warnings 0`。
+- 性能回归防护：新增 `scripts/check-bundle-budget.mjs` 与 `npm run budget`，
+  对首屏 JS（≤1.5 MiB）、最大单 chunk（≤1.0 MiB）、全量 JS（≤3.5 MiB）设预算，
+  并在 CI 前端生产构建后执行；当前实测 1201.0 KiB / 942.7 KiB / 2.53 MiB。
 
 ### Changed
 
