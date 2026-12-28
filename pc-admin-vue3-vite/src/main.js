@@ -12,6 +12,7 @@ import './styles/base.css'
 import './styles/theme-tokens.css'
 import './styles/element-theme.css'
 import { initTheme } from './utils/theme'
+import { logError } from './utils/logger'
 
 const app = createApp(App)
 
@@ -31,7 +32,7 @@ const app = createApp(App)
  */
 let lastErrorAt = 0
 function reportError(err, info) {
-  console.error('[全局错误捕获]', info || '', err)
+  logError('[全局错误捕获]', info || '', err)
   const now = Date.now()
   if (now - lastErrorAt > 800) {
     lastErrorAt = now
@@ -50,7 +51,7 @@ app.config.errorHandler = (err, instance, info) => reportError(err, info)
 // Promise 未捕获拒绝兜底：async setup / 未 await 的异常链若未被组件树捕获，
 // 同样不应导致静默白屏，统一汇聚到同一上报通道。
 window.addEventListener('unhandledrejection', (e) => {
-  console.error('[未处理的 Promise 拒绝]', e.reason)
+  logError('[未处理的 Promise 拒绝]', e.reason)
   reportError(e.reason instanceof Error ? e.reason : new Error(String(e.reason)), 'unhandledrejection')
 })
 

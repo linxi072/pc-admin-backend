@@ -123,7 +123,6 @@
 
 import { ref, onMounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
 import { listRoles, listRoleDataScopes, saveRoleDataScope } from '@/api/role'
 import { listDataScopeResources } from '@/api/dataScope'
 import { listColumnPermissionResources, listRoleColumnPermissions, saveRoleColumnPermissions } from '@/api/columnPermission'

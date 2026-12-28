@@ -54,6 +54,8 @@
 - 前端缺陷修复：`AlertRuleTab` 表单误把规则表格数组 `rules` 绑定为校验规则，改用
   `rulesValidator` 恢复必填与 Webhook 地址校验；`connectivity.js` 接入
   `OFFLINE_AFTER_FAILS` 连续失败计数，避免偶发抖动导致状态闪断，并补 3 例单测。
+  `ReportPanel.vue` 移除无指令的孤立 `<template>` 包裹；清理 14 处未用导入/变量，
+  8 处直接 `console` 收敛到 `src/utils/logger.js`；`npm run lint` 启用 `--max-warnings 0`。
 
 ### Changed
 

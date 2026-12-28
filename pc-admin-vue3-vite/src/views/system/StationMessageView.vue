@@ -336,6 +336,7 @@ import { pageUsers } from '@/api/user'
 // 部门树拍平统一到 utils/tree
 import { flattenTree } from '@/utils/tree'
 import { validateOrWarn } from '@/utils/validate'
+import { logWarn } from '@/utils/logger'
 
 const activeTab = ref('mine')
 const loading = ref(false)
@@ -607,7 +608,7 @@ async function loadOptions() {
     orgFlatOptions.value = flattenTree(tree, { nameKey: 'orgName', labelKey: 'orgName' })
     userOptions.value = users?.records || []
   } catch (e) {
-    console.warn('加载收件人选项失败', e)
+    logWarn('加载收件人选项失败', e)
   }
 }
 

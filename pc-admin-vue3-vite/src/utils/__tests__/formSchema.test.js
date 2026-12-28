@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import {
   FIELD_TYPES,
   defaultValueFor,
-  evalVisibility,
   visibleFields,
   buildRules,
   validateForm,

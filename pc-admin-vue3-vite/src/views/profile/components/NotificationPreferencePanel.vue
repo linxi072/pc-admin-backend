@@ -99,7 +99,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getMyNotificationPreference, updateMyNotificationPreference } from '@/api/notificationPreference'
 
-const props = defineProps({
+defineProps({
   profile: { type: Object, default: null }
 })
 

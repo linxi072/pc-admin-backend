@@ -76,8 +76,7 @@
         <BaseChart :option="trendOption" height="340px" @chart-click="onTrendClick" />
       </el-card>
 
-      <template>
-        <el-row :gutter="16" class="mt-16">
+      <el-row :gutter="16" class="mt-16">
           <!-- 分布分桶（耗时 / 响应时间 / 登录类型） -->
           <el-col :xs="24" :sm="24" :md="10" :lg="10" :xl="10">
             <el-card :header="distributionTitle">
@@ -106,7 +105,6 @@
             />
           </el-table>
         </el-card>
-      </template>
     </template>
 
     <!-- 下钻抽屉：点击趋势/分布/状态图元触发，复用通用 DrillDrawer（report 模式） -->

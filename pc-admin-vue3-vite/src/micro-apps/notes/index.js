@@ -27,12 +27,10 @@ function saveNotes(notes) {
   }
 }
 
-function render(container, ctx) {
+function render(container, _ctx) {
   root = document.createElement('div')
   root.className = 'micro-notes'
   root.setAttribute('data-micro-app', 'notes')
-
-  const notes = loadNotes()
   root.innerHTML = `
     <div style="padding:8px 4px;">
       <h3 style="margin:0 0 8px;">📝 Notes from micro-app「notes」</h3>

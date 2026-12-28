@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { isAuthenticated, authState } from '@/store/auth'
+import { logError } from '@/utils/logger'
 
 const routes = [
   {
@@ -555,7 +556,7 @@ router.beforeEach((to) => {
  * 将「白屏」转化为「可诊断、可恢复的错误」，与 main.js 的 app.config.errorHandler 协同。
  */
 router.onError((err) => {
-  console.error('[路由加载失败]', err)
+  logError('[路由加载失败]', err)
   const msg = (err && err.message) ? err.message : String(err)
   if (msg.includes('Failed to fetch dynamically imported module')) {
     ElMessage.error('页面资源加载失败，请刷新页面后重试')

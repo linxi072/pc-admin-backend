@@ -1,4 +1,4 @@
-import { request, requestRaw } from './http'
+import { request } from './http'
 import { downloadExport } from './export'
 import { saveBlobFromResponse } from '@/utils/download'
 

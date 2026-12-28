@@ -188,6 +188,7 @@
 import { ref, onMounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getTenantIsolationStatus, auditTenantIsolation } from '@/api/tenantIsolation'
+import { logError } from '@/utils/logger'
 
 const loading = ref(false)
 const error = ref('')
@@ -215,7 +216,7 @@ async function loadAudit() {
   } catch (e) {
     // 自检失败不影响配置态势展示，仅清空上一次结果
     audit.value = null
-    console.error('存量隔离自检失败', e)
+    logError('存量隔离自检失败', e)
   } finally {
     auditLoading.value = false
   }

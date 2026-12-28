@@ -189,6 +189,7 @@ import { listPostOptions } from '@/api/post'
 import { statusTag } from '@/utils/status'
 import { flattenTree } from '@/utils/tree'
 import { validateOrWarn } from '@/utils/validate'
+import { logError } from '@/utils/logger'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -259,19 +260,19 @@ async function ensureRoles() {
   try {
     if (roleOptions.value.length === 0) roleOptions.value = await listRoles()
   } catch (e) {
-    console.error('[UserView] load role options failed', e)
+    logError('[UserView] load role options failed', e)
   }
   try {
     if (orgOptions.value.length === 0) {
       orgOptions.value = flattenTree(await orgTree(), { nameKey: 'orgName', labelKey: 'orgName' })
     }
   } catch (e) {
-    console.error('[UserView] load org options failed', e)
+    logError('[UserView] load org options failed', e)
   }
   try {
     if (postOptions.value.length === 0) postOptions.value = await listPostOptions()
   } catch (e) {
-    console.error('[UserView] load post options failed', e)
+    logError('[UserView] load post options failed', e)
   }
 }
 
