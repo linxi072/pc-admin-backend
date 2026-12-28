@@ -131,6 +131,25 @@ class PluginManagerTest {
         assertTrue(manager.loadedPluginIds().isEmpty());
     }
 
+    @Test
+    void oversizedManifestOrTooManyExtensionsAreRejected() throws IOException {
+        String huge = "{\"id\":\"big\",\"description\":\"" + "x".repeat(1024 * 1024 + 1)
+                + "\",\"extensions\":[]}";
+        Path bigJar = writeJar("big.jar", huge);
+        assertThrows(IOException.class, () -> manager.loadPlugin(bigJar));
+        assertTrue(manager.loadedPluginIds().isEmpty());
+        assertTrue(registry.all().isEmpty());
+
+        String[] entries = new String[201];
+        for (int i = 0; i < entries.length; i++) {
+            entries[i] = entry("ext-" + i, "1.0.0", i);
+        }
+        Path manyJar = writeJar("many.jar", manifest("many", entries));
+        assertThrows(IOException.class, () -> manager.loadPlugin(manyJar));
+        assertTrue(manager.loadedPluginIds().isEmpty());
+        assertTrue(registry.all().isEmpty());
+    }
+
     public static class FakeExtension implements MenuContributor, ExtensionPoint {
         @Override
         public List<MenuDefinition> contributeMenus() {

@@ -35,6 +35,9 @@
 - 配置中心：快照敏感键脱敏升级为可配置正则（`app.config-center.sensitive-key-pattern`），
   覆盖 `pwd`/`accessKeyId`/`privateKey`/`authorization`/`license` 等键名，正则非法时 fail-closed 全量脱敏；
   补充自定义键与非法正则回归单测。
+- 插件运行时：增加 jar ≤64 MiB、清单 ≤1 MiB、单插件扩展条目 ≤200 的资源上限；
+  `Class.forName` 关闭初始化，避免未通过 `ExtensionPoint` 校验的类提前执行静态块；
+  补充清单超限回归单测。
 
 ### Changed
 

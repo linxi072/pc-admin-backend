@@ -33,6 +33,9 @@ import org.springframework.context.ApplicationContext;
 @Slf4j
 public class PluginManager {
 
+    /** 单个插件 jar 体积上限（64 MiB），防止超大归档拖垮宿主内存与启动耗时。 */
+    private static final long MAX_JAR_BYTES = 64L * 1024 * 1024;
+
     private final AutowireCapableBeanFactory beanFactory;
     private final ExtensionRegistry registry;
     private final Map<String, PluginHandle> loaded = new ConcurrentHashMap<>();
@@ -53,6 +56,9 @@ public class PluginManager {
         if (!Files.isRegularFile(jar)) {
             throw new IllegalArgumentException("插件路径不是常规文件: " + jar);
         }
+        if (Files.size(jar) > MAX_JAR_BYTES) {
+            throw new IOException("插件 jar 超过大小上限: " + MAX_JAR_BYTES + " bytes, jar=" + jar);
+        }
         URL url = jar.toUri().toURL();
         URLClassLoader cl = new URLClassLoader(new URL[]{url}, Thread.currentThread().getContextClassLoader());
         List<Object> created = new ArrayList<>();
@@ -71,7 +77,8 @@ public class PluginManager {
                 if (e == null || e.className == null || e.className.isBlank()) {
                     continue;
                 }
-                Class<?> clazz = Class.forName(e.className.trim(), true, cl);
+                // initialize=false：先做类型/可见性校验，避免任意非扩展类的静态初始化块在校验前执行
+                Class<?> clazz = Class.forName(e.className.trim(), false, cl);
                 if (!ExtensionPoint.class.isAssignableFrom(clazz)) {
                     throw new IllegalArgumentException("扩展类必须实现 ExtensionPoint: " + e.className);
                 }
