@@ -62,6 +62,9 @@
 - 插件完整性与审计：`PluginManager` 计算并记录 jar SHA-256，新增
   `loadPlugin(jar, expectedSha256)` 在加载前做常量时间摘要校验；加载/失败/卸载发布
   `PluginLifecycleEvent`（缺省 no-op，不破坏现有装配），补充生命周期回归单测并更新 `EXTENDING.md`。
+- 质量门禁：新增 `check-java-hygiene.py`（H10–H14，扫描 1021 个主源码文件），
+  守护 static SimpleDateFormat、printStackTrace/System.out、URLClassLoader 未关闭、
+  压缩/文件流未使用 try-with-resources 与安全模块弱随机源；`check-all.py` 升级为 9 步全硬性门禁。
 
 ### Changed
 

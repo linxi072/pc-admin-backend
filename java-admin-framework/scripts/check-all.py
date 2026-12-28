@@ -3,7 +3,7 @@
 """
 check-all.py：质量门禁统一入口（重刻版）。
 
-编排 8 个硬性检查步骤；任一硬性步骤失败即整体 EXIT=1（阻断）。
+编排 9 个硬性检查步骤；任一硬性步骤失败即整体 EXIT=1（阻断）。
 
 用法：
     python3 scripts/check-all.py
@@ -19,6 +19,7 @@ check-all.py：质量门禁统一入口（重刻版）。
   5 cluster-layout   硬性  scaffold-system 子域簇 ≡ 权威清单
   6 permission       硬性  菜单权限码 ⊆ Java 权限码 + 豁免
   7 api-contract     硬性  前后端契约差异（strict：frontend_only 阻断）
+  8 java-hygiene     硬性  Java 并发/资源泄漏/日志卫生（H10–H14）
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ STEPS = [
     ("cluster-layout", "check-cluster-layout.py", True),
     ("permission", "check-permission.py", True),
     ("api-contract", "check-api-contract.py", True),
+    ("java-hygiene", "check-java-hygiene.py", True),
 ]
 
 

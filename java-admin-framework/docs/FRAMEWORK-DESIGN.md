@@ -13,7 +13,7 @@
 | 可扩展、可插拔 | 15 个 Maven 模块组成无环 DAG；SPI 契约（`common.plugin`）与运行时（`scaffold-extension`）分离；特性协作经 Port 防腐层与领域事件 |
 | 默认安全（fail-closed） | 租户覆盖、数据权限、字段脱敏、配置快照、缓存白名单、限流均以「异常即拒绝」为默认口径 |
 | 并发与资源可控 | 写接口唯一约束 + 条件更新、一次性凭证原子抢占、熔断单探针、清单/上传体积上限、类加载器与 Bean 回滚回收 |
-| 易维护、易二开 | 分层与命名由 8 步静态门禁守护；模块边界由 Maven 依赖强制；对外契约由统一 `Result`/`ErrorCode` 与 OpenAPI 描述 |
+| 易维护、易二开 | 分层与命名由 9 步静态门禁守护；模块边界由 Maven 依赖强制；对外契约由统一 `Result`/`ErrorCode` 与 OpenAPI 描述 |
 
 技术基线：Java 17、Spring Boot 3.3.4、MyBatis（`common.mybatis.dsl` 统一 DSL）、Quartz（RAMJobStore）、Flowable 7.1.0、JWT（HS256/RS256）、WebSocket、Kafka 客户端；数据库通过 `scaffold-admin/src/main/resources/db/init/` 的 `ddl.sql` / `dml.sql` 初始化。
 
@@ -198,7 +198,7 @@ stateDiagram-v2
 - **发版前验证**（工具链：JDK 17 + Maven 3.9 + Python 3；前端 Node 20）：
 
 ```bash
-python3 java-admin-framework/scripts/check-all.py   # 8 步硬性门禁，失败即阻断
+python3 java-admin-framework/scripts/check-all.py   # 9 步硬性门禁，失败即阻断
 mvn -f java-admin-framework/pom.xml test
 mvn -f java-admin-framework/pom.xml -Pcoverage verify
 ```

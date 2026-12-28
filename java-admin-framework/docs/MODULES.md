@@ -48,7 +48,7 @@
 4. 包根 `com.acme.scaffold.xxx`，遵循 `controller → service → domain` 分层（H3 规则）；
 5. 若暴露 HTTP 端点，同步补：前端路由 + 静态文案 + 菜单/权限种子（`db/init/dml.sql`）+ API 客户端；
 6. 在 `scripts/gate_lib.py` 登记模块白名单与 DAG（若包根特殊，再同步 `check-conventions.py` 映射）；
-7. 跑统一门禁（`python3 scripts/check-all.py`，8 步全硬性）与后端 `mvn test`，确认无环、无违规，并同步更新本表与 `docs/DIRECTORY.md`。
+7. 跑统一门禁（`python3 scripts/check-all.py`，9 步全硬性）与后端 `mvn test`，确认无环、无违规，并同步更新本表与 `docs/DIRECTORY.md`。
 
 ---
 

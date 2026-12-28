@@ -29,7 +29,8 @@ from gate_lib import (  # noqa: E402
 GATE_SCRIPTS = [
     "check-all.py", "check-conventions.py", "check-naming.py", "check-directory.py",
     "check-cluster-layout.py", "check-permission.py", "check-api-contract.py",
-    "check-version.py", "gate_lib.py", "dependency-check-suppressions.xml",
+    "check-java-hygiene.py", "check-version.py", "gate_lib.py",
+    "dependency-check-suppressions.xml",
 ]
 
 DOC_INDEX_FILES = [
