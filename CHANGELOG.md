@@ -47,6 +47,8 @@
 - 存量库升级：新增 `db/upgrade/V1.1.0__idempotency_unique_key.sql`，提供冲突预检、
   可选去重与 `information_schema` 幂等守卫，补齐 `sys_idempotency_record` 唯一键；
   同步更新 `db/init/README.md` 升级说明。
+- 异常处理：`GlobalExceptionHandler` 增补 `IllegalArgumentException → 400 VALIDATION_ERROR`
+  映射，避免游标非法、上传文件结构损坏等调用方错误被兜底为 500；异常明细仅写日志。
 
 ### Changed
 

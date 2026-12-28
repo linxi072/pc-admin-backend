@@ -154,6 +154,18 @@ public class GlobalExceptionHandler {
                         i18n.getMessage("error.argument_type", ex.getName(), expected)));
     }
 
+    /**
+     * 领域/工具层参数非法（D5）：如游标非法、上传文件结构损坏、生成参数越界等。
+     * 此前无此映射，调用方错误会落到兜底 handler 变 500「系统内部错误」；
+     * 现归一为 400，异常明细只写服务端日志，不把内部实现细节回传客户端。
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Result<Void>> handleIllegalArgument(IllegalArgumentException ex) {
+        log.warn("请求参数非法: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.error(CommonErrorCode.VALIDATION_ERROR.code(), i18n.getMessage("error.validation")));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleUnexpected(Exception ex, HttpServletRequest request) {
         String traceId = org.slf4j.MDC.get("traceId");
