@@ -8,7 +8,9 @@ export const authState = reactive({
   username: localStorage.getItem(USER_KEY) || '',
   // 当前登录用户「按角色动态加载」的菜单树（来自 GET /api/system/menus/mine），
   // 驱动侧边栏渲染与路由守卫鉴权；非前端硬编码。
-  menus: []
+  menus: [],
+  // 区分「菜单未加载」与「已加载但无授权」：路由守卫据此 fail-closed
+  menusLoaded: false
 })
 
 export function isAuthenticated() {
@@ -19,6 +21,7 @@ export function setAuth(token, username) {
   authState.token = token
   authState.username = username || ''
   authState.menus = []
+  authState.menusLoaded = false
   localStorage.setItem(TOKEN_KEY, token)
   if (username) localStorage.setItem(USER_KEY, username)
 }
@@ -27,6 +30,7 @@ export function clearAuth() {
   authState.token = ''
   authState.username = ''
   authState.menus = []
+  authState.menusLoaded = false
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
 }
@@ -45,6 +49,8 @@ export async function loadMenus() {
   } catch (e) {
     // 拉取失败（如未登录 / 无菜单权限）降级为空菜单，不阻塞页面
     authState.menus = []
+  } finally {
+    authState.menusLoaded = true
   }
   return authState.menus
 }

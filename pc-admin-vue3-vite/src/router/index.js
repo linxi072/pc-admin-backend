@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { isAuthenticated, authState } from '@/store/auth'
 import { logError } from '@/utils/logger'
+import { isRouteAuthorized } from '@/utils/routeAccess'
 
 const routes = [
   {
@@ -504,19 +505,6 @@ const router = createRouter({
   routes
 })
 
-// 收集菜单树中所有可见叶子路由路径（用于在路由守卫中判断「是否在当前用户角色菜单范围内」）
-function collectAuthorizedPaths(menus) {
-  const set = new Set()
-  const walk = (nodes) => {
-    for (const n of nodes || []) {
-      if (n.routePath) set.add(n.routePath)
-      walk(n.children)
-    }
-  }
-  walk(menus)
-  return set
-}
-
 router.beforeEach((to) => {
   // 登录页对已登录用户不可达（直接重定向工作台）：public 分支需先处理该特例，
   // 否则下方 login 判断因 public 提前放行而成为死代码
@@ -531,18 +519,16 @@ router.beforeEach((to) => {
   }
   // OAuth2 同意页（#900）：已认证用户直达，不依赖后台菜单树（非后台功能页）
   if (to.path === '/oauth2/consent') return true
-  // 动态菜单范围鉴权：菜单尚未加载（首屏/刷新瞬间）时放行，避免误拦截；
-  // 菜单加载完成后，凡不在用户菜单树中的受保护路由，视为未授权，重定向到工作台。
-  // 带路径参数的详情页（如 /workflow/definition/:id）仅在其上级列表路由已授权时放行，
-  // 避免任意动态路由绕过菜单范围鉴权。
-  const menus = authState.menus
-  if (menus && menus.length) {
-    const authorized = collectAuthorizedPaths(menus)
-    const isDetail = to.matched.some((r) => r.path.includes(':'))
-      && Array.from(authorized).some((p) => p && p !== '/' && p !== '/dashboard' && to.path.startsWith(`${p}/`))
-    if (to.path !== '/' && to.path !== '/dashboard' && !authorized.has(to.path) && !isDetail) {
-      return { name: 'dashboard' }
-    }
+  // 动态菜单范围鉴权：仅在 menusLoaded 为 true（loadMenus 完成，含失败降级为空）后执行，
+  // 区分「尚未加载」与「已加载但无授权」，避免鉴权 fail-open；
+  // 设计器/详情等非菜单直挂路由依据同模块菜单权限前缀判定，修正 /workflow/designer/:id 死路由。
+  if (!isRouteAuthorized({
+    menus: authState.menus,
+    menusLoaded: authState.menusLoaded,
+    path: to.path,
+    permission: to.meta.permission
+  })) {
+    return { name: 'dashboard' }
   }
   return true
 })

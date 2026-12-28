@@ -65,6 +65,9 @@
 - 质量门禁：新增 `check-java-hygiene.py`（H10–H14，扫描 1021 个主源码文件），
   守护 static SimpleDateFormat、printStackTrace/System.out、URLClassLoader 未关闭、
   压缩/文件流未使用 try-with-resources 与安全模块弱随机源；`check-all.py` 升级为 9 步全硬性门禁。
+- 前端路由鉴权：`authState` 增加 `menusLoaded` 区分「未加载」与「已加载无授权」，修复菜单为空时
+  fail-open；抽出 `utils/routeAccess.js` 按同模块菜单权限前缀放行 `/workflow/designer/:id`，
+  修正设计器死路由并补 4 例单测。
 
 ### Changed
 

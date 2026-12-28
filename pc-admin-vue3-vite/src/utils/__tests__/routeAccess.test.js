@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { collectAuthorizedPaths, collectAuthorizedPermissions, isRouteAuthorized } from '../routeAccess.js'
+
+const menus = [
+  {
+    routePath: '/workflow/definition',
+    permissionCode: 'workflow:definition:read',
+    children: [{ routePath: '/workflow/definition/:id', permissionCode: 'workflow:definition:read' }]
+  },
+  { routePath: '/system/user', permissionCode: 'system:user:read' }
+]
+
+describe('routeAccess', () => {
+  it('菜单未加载时放行，已加载但为空时 fail-closed', () => {
+    expect(isRouteAuthorized({ menus: [], menusLoaded: false, path: '/system/user' })).toBe(true)
+    expect(isRouteAuthorized({ menus: [], menusLoaded: true, path: '/system/user' })).toBe(false)
+    expect(isRouteAuthorized({ menus: [], menusLoaded: true, path: '/dashboard' })).toBe(true)
+  })
+
+  it('已授权菜单路径放行，未授权模块拦截', () => {
+    expect(collectAuthorizedPaths(menus).has('/system/user')).toBe(true)
+    expect(collectAuthorizedPermissions(menus).has('workflow:definition:read')).toBe(true)
+    expect(isRouteAuthorized({ menus, menusLoaded: true, path: '/system/user' })).toBe(true)
+    expect(isRouteAuthorized({ menus, menusLoaded: true, path: '/cms/article' })).toBe(false)
+  })
+
+  it('流程设计器按同模块菜单权限前缀放行，未授权模块不借用', () => {
+    expect(isRouteAuthorized({
+      menus, menusLoaded: true, path: '/workflow/designer/123', permission: 'workflow:definition:update'
+    })).toBe(true)
+    expect(isRouteAuthorized({
+      menus, menusLoaded: true, path: '/cms/designer/123', permission: 'workflow:definition:update'
+    })).toBe(false)
+  })
+
+  it('参数详情页仅在上级列表已授权时放行', () => {
+    expect(isRouteAuthorized({ menus, menusLoaded: true, path: '/workflow/definition/123' })).toBe(true)
+    expect(isRouteAuthorized({ menus, menusLoaded: true, path: '/system/user/123' })).toBe(true)
+  })
+})
