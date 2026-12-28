@@ -23,6 +23,16 @@ module.exports = {
   rules: {
     // 风格类交由 Prettier 处理，ESLint 仅保留质量/正确性规则
     'vue/multi-word-component-names': 'off',
+    'vue/max-attributes-per-line': 'off',
+    'vue/singleline-html-element-content-newline': 'off',
+    'vue/multiline-html-element-content-newline': 'off',
+    'vue/attributes-order': 'off',
+    'vue/html-indent': 'off',
+    'vue/html-closing-bracket-newline': 'off',
+    'vue/first-attribute-linebreak': 'off',
+    'vue/html-self-closing': 'off',
+    'vue/html-quotes': 'off',
+    'vue/no-lone-template': 'warn',
     'vue/no-v-html': 'warn',
     'no-console': 'warn',
     'no-debugger': 'warn',

@@ -49,6 +49,8 @@
   同步更新 `db/init/README.md` 升级说明。
 - 异常处理：`GlobalExceptionHandler` 增补 `IllegalArgumentException → 400 VALIDATION_ERROR`
   映射，避免游标非法、上传文件结构损坏等调用方错误被兜底为 500；异常明细仅写日志。
+- 前端工程治理：`.eslintrc.cjs` 将 10 条纯格式化规则明确交由 Prettier 处理，
+  ESLint 仅保留质量/正确性规则；告警由 6998 条降至 23 条真实质量问题。
 
 ### Changed
 
