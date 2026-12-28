@@ -2,7 +2,7 @@
 
 > 适用范围：`java-admin-framework/`（15 个 Maven 模块）与 `pc-admin-vue3-vite/src/`。
 > 权威判据：根 `pom.xml` 的 `<modules>`、`scripts/check-conventions.py`（H 系列约定）、
-> `scripts/check-api-contract.py`（前后端契约，信息性）、
+> `scripts/check-api-contract.py`（前后端契约，硬性 strict）、
 > `scripts/check-directory.py`（模块白名单 / 启动类与配置归属 / 前端视图与路由 / 文档死链 / 门禁脚本齐备）、
 > `scripts/check-cluster-layout.py`（system 子域簇结构与本文档 §4 表一致性）；
 > 统一执行入口 `scripts/check-all.py`。
@@ -19,10 +19,10 @@ java-admin-framework/
 │   ├── check-directory.py      模块白名单、启动类与配置归属、前端视图/路由、文档死链、门禁脚本齐备
 │   ├── check-cluster-layout.py system 子域簇结构守护
 │   ├── check-permission.py     菜单权限码 ⊆ 接口权限码（注解 / sys_api_resource 种子）
-│   ├── check-api-contract.py   前后端接口契约静态扫描（信息性，待改进覆盖范围）
+│   ├── check-api-contract.py   前后端接口契约静态扫描（硬性，HTTP method + 路径常量）
 │   ├── check-version.py        POM / package.json / CHANGELOG / 文档 jar 版本一致性
 │   ├── check-naming.py         Java 命名与权限码格式
-│   ├── check-all.py            统一门禁入口，编排以上 7 步
+│   ├── check-all.py            统一门禁入口，编排以上 8 步（全硬性）
 │   ├── gate_lib.py             模块白名单与 DAG 白名单（新增模块须同步登记）
 │   └── check-sfc.mjs / i18n-leak-scan.mjs  前端 SFC 规范与 i18n 残留扫描
 ├── docs/                       架构与规范文档（本目录，全部须挂 docs/README.md 索引）
@@ -342,17 +342,16 @@ import 一律用 `@/` alias，无相对路径风险。2026-11-11 已把 4 个历
 | 目录结构约定 D1–D14 | `python3 scripts/check-directory.py`（EXIT=0），行为回归 `scripts/test_check_directory.py` 37 例 |
 | 子域簇结构与 §4 表一致 D12 | `python3 scripts/check-cluster-layout.py`（EXIT=0，多模块逐表校验），行为回归 `scripts/test_check_cluster_layout.py` 14 例 |
 | 菜单权限码 ↔ 接口权限码一致 P1 | `python3 scripts/check-permission.py`（EXIT=0），行为回归 `scripts/test_check_permission.py` 12 例；规则详见 `docs/NAMING.md` §6 |
-| 前后端接口契约静态对称 | `python3 scripts/check-api-contract.py`（信息性；`--strict` 才阻断），行为回归 `scripts/test_check_api_contract.py` 33 例 |
+| 前后端接口契约静态对称 | `python3 scripts/check-api-contract.py --strict`（硬性；扫描全部 `@RestController`，区分 HTTP method） |
 | 统一响应与错误码字段口径 | `scripts/api-contract.json`（唯一事实来源）+ `scripts/check-api-contract.py`（路由静态对称）；`ApiContractConsistencyTest` / `result.test.js` / `CommonConstantsTest` 均为已移除的历史测试资产 |
 | 前端目录与构建可解析 | `node scripts/check-sfc.mjs <file.vue>` + `node scripts/i18n-leak-scan.mjs src` + `npx vite build`（`npm test` 当前不可用） |
 | 全量编译与校验器回归 | `mvn -o -f pom.xml clean compile`（从根聚合 POM，禁止 `-f scaffold-admin/pom.xml`）+ `python3 -m unittest discover -s scripts -p "test_*.py"`（100 例） |
 
 **统一门禁入口**：`python3 scripts/check-all.py` 把 `check-conventions.py`（硬性）、
 `check-naming.py`（硬性）、`check-directory.py`（硬性）、`check-cluster-layout.py`（硬性）、
-`check-permission.py`（硬性）、`check-api-contract.py`（信息性，不阻断）与
-`scripts/test_*.py` 行为回归（硬性，当前 **100 例**）编排成一次运行，共 **7 步**，
-逐项打印 EXIT 与耗时；硬性项任一失败返回 `EXIT=1`，仅信息性项失败返回
-`EXIT=0` 但列出风险提示。常用参数：`--only conventions,directory`、`--skip-tests`、
+`check-permission.py`（硬性）、`check-api-contract.py`（硬性 strict）与
+`check-version.py`（硬性）编排成一次运行，共 **8 步**，
+逐项打印 EXIT 与耗时；硬性项任一失败返回 `EXIT=1`。常用参数：`--only conventions,directory`、`--skip-tests`、
 `--quiet`；受限环境（沙箱阻止 `tempfile` 默认目录探测）加 `--test-tmpdir <dir>`。
 新增 `scripts/test_*.py` 由 `unittest discover` 自动发现，无需改编排。
 各步骤仍可单独执行，本脚本只做编排、不改文件、不参与编译与运行时。

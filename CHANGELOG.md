@@ -40,6 +40,10 @@
 - 插件运行时：增加 jar ≤64 MiB、清单 ≤1 MiB、单插件扩展条目 ≤200 的资源上限；
   `Class.forName` 关闭初始化，避免未通过 `ExtensionPoint` 校验的类提前执行静态块；
   补充清单超限回归单测。
+- 质量门禁：重写 `check-api-contract.py`，扫描全部 `@RestController`（含 `*/api/`）、
+  按 HTTP method 区分重复注册、解析路径常量与代码生成器模板排除、剥离前端注释并归一化
+  `${id}` 与动态拼接路径；后端识别路由 56→370 条、frontend_only 140→0、duplicate 8→0；
+  `check-all.py` 将契约步升级为第 8 步硬性 strict 门禁，同步更新现行文档口径。
 
 ### Changed
 

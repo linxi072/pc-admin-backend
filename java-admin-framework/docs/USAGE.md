@@ -22,7 +22,7 @@ mvn -f pom.xml -Pcoverage verify
 # 运行（唯一可部署模块）
 java -jar scaffold-admin/target/scaffold-admin-1.1.0.jar
 
-# 统一门禁入口（7 步，硬性项全绿返回 EXIT=0）
+# 统一门禁入口（8 步硬性检查，全绿返回 EXIT=0）
 python3 scripts/check-all.py
 python3 scripts/check-all.py --only conventions,directory   # 只跑指定步骤
 python3 scripts/check-all.py --skip-tests                   # 跳过脚本行为回归
@@ -43,8 +43,8 @@ python3 scripts/check-all.py --test-tmpdir /tmp             # 兼容参数：受
 | 目录约定 | `python3 scripts/check-directory.py` | 退出码 0（15 模块白名单 / 启动类与配置归属 / 前端视图与路由 import / 文档死链 / 门禁脚本齐备） |
 | 子域簇结构 | `python3 scripts/check-cluster-layout.py` | 退出码 0（D12：§4 子域簇表 ≡ 磁盘现状） |
 | 菜单权限码一致性 | `python3 scripts/check-permission.py` | 退出码 0（P1：菜单权限码 − 豁免 ⊆ 接口权限码，规则见 `docs/NAMING.md` §6） |
-| 前后端契约（信息性） | `python3 scripts/check-api-contract.py` | 默认不阻断；`--strict` 且 `frontend_only` 非空时返回 1。当前扫描范围有已知盲区，见审查报告 |
-| **统一入口** | `python3 scripts/check-all.py` | 一次编排上述 **7 步**，硬性项全部 `EXIT=0`；契约步仅信息性、不阻断 |
+| 前后端契约（硬性） | `python3 scripts/check-api-contract.py --strict` | `frontend_only` 为空且无重复注册时返回 0；扫描全部 `@RestController`（含 `*/api/`）、区分 HTTP method、解析路径常量与前端动态拼接 |
+| **统一入口** | `python3 scripts/check-all.py` | 一次编排上述 **8 步**，全部为硬性项，`EXIT=0` 方可合入 |
 
 > 从根聚合 pom 用 `-pl <module> -am`，**禁止**直接 `-f scaffold-admin/pom.xml` 单独构建。
 > 受限环境执行 Maven/Vitest 如遇子进程或临时目录权限错误，须在具备写权限的环境运行，勿把沙箱限制误判为项目失败。

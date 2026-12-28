@@ -3,7 +3,7 @@
 """
 check-all.py：质量门禁统一入口（重刻版）。
 
-编排 7 个硬性检查步骤 + 1 个信息性契约步骤；任一硬性步骤失败即整体 EXIT=1（阻断）。
+编排 8 个硬性检查步骤；任一硬性步骤失败即整体 EXIT=1（阻断）。
 
 用法：
     python3 scripts/check-all.py
@@ -18,7 +18,7 @@ check-all.py：质量门禁统一入口（重刻版）。
   4 directory        硬性  目录约定（模块白名单/配置与视图归位/文档死链）
   5 cluster-layout   硬性  scaffold-system 子域簇 ≡ 权威清单
   6 permission       硬性  菜单权限码 ⊆ Java 权限码 + 豁免
-  7 api-contract     信息性 前后端契约差异（--strict 升级为阻断）
+  7 api-contract     硬性  前后端契约差异（strict：frontend_only 阻断）
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ STEPS = [
     ("directory", "check-directory.py", True),
     ("cluster-layout", "check-cluster-layout.py", True),
     ("permission", "check-permission.py", True),
-    ("api-contract", "check-api-contract.py", False),
+    ("api-contract", "check-api-contract.py", True),
 ]
 
 
@@ -46,7 +46,7 @@ def main() -> int:
     ap.add_argument("--skip", help="跳过指定步骤（逗号分隔）")
     ap.add_argument("--skip-tests", action="store_true", help="兼容旧参数：跳过脚本行为回归（当前为空集，恒可省略）")
     ap.add_argument("--test-tmpdir", help="兼容旧参数：钉定脚本单测临时目录")
-    ap.add_argument("--strict", action="store_true", help="api-contract 升级为阻断")
+    ap.add_argument("--strict", action="store_true", help="兼容旧参数：api-contract 已默认严格阻断")
     args = ap.parse_args()
 
     only = {s.strip() for s in args.only.split(",")} if args.only else None
@@ -60,7 +60,7 @@ def main() -> int:
             print(f"---- [skip] {name} ----")
             continue
         cmd = [sys.executable, os.path.join(SCRIPTS_DIR, script)]
-        if name == "api-contract" and args.strict:
+        if name == "api-contract":
             cmd.append("--strict")
         print(f"---- [{name}] {'(hard)' if hard else '(informational)'} {script} ----")
         r = subprocess.run(cmd)
