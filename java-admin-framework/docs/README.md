@@ -16,7 +16,7 @@
 - [代码审查与优化建议（2026-12）](CODE-REVIEW-2026-12.md) — 本轮缺陷、分批提交、遗留风险、优化优先级
 - [测试覆盖重建计划](TEST-COVERAGE-PLAN.md) — 当前测试基线与后续覆盖率收紧路线
 
-## 核对资料（历史口径）
+## 核对资料（历史口径，均标有「历史快照」说明）
 - [上线就绪评估整改核对说明（V1.0.7）](LAUNCH-READINESS-REMEDIATION-V1.0.7.md) — V1.0.7 上线就绪评估的整改核对台账
 
 > 当前权威事实以根 `pom.xml`、本目录核心文档与 `scaffold-admin/src/main/resources/db/init/`

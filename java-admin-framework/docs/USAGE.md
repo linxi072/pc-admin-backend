@@ -79,4 +79,5 @@ python3 scripts/check-all.py --test-tmpdir /tmp             # 兼容参数：受
 - **数据库变更同步**：新增表/列须同步登记 `scaffold-common` 的 `SqlTables.java` 与 `db/init/ddl.sql`；
   新增种子/权限码/菜单同步 `dml.sql`。已发布环境升级需由 DBA 评估后执行增量 SQL，并在变更记录中写明。
 - **本次新增幂等唯一索引**：`sys_idempotency_record` 增加 `(tenant_id, idempotency_key, api_scope)` 唯一键；
-  已部署环境升级时需先清理/归并重复历史行再创建唯一索引。
+  已部署环境按 [`db/upgrade/V1.1.0__idempotency_unique_key.sql`](../scaffold-admin/src/main/resources/db/upgrade/V1.1.0__idempotency_unique_key.sql)
+  先做冲突预检、清理/归并重复历史行，再幂等创建唯一索引；全新空库无需执行该增量脚本。
