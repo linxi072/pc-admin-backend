@@ -44,6 +44,9 @@
   按 HTTP method 区分重复注册、解析路径常量与代码生成器模板排除、剥离前端注释并归一化
   `${id}` 与动态拼接路径；后端识别路由 56→370 条、frontend_only 140→0、duplicate 8→0；
   `check-all.py` 将契约步升级为第 8 步硬性 strict 门禁，同步更新现行文档口径。
+- 存量库升级：新增 `db/upgrade/V1.1.0__idempotency_unique_key.sql`，提供冲突预检、
+  可选去重与 `information_schema` 幂等守卫，补齐 `sys_idempotency_record` 唯一键；
+  同步更新 `db/init/README.md` 升级说明。
 
 ### Changed
 
