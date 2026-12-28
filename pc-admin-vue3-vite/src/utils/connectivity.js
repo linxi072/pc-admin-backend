@@ -61,9 +61,11 @@ async function probe() {
     }
     driftSeconds.value = Math.round(drift * 100) / 100
 
-    // 语言协商一致性：后端实际解析到的 locale 应以前端上报的 backendLocale 为前缀
-    const expected = 'zh_CN'
-    localeMismatch.value = !!(data?.receivedLocale && !data.receivedLocale.startsWith(expected))
+    // 语言协商一致性：后端 ConnectivityController 返回 Locale.toLanguageTag()（如 zh-CN），
+    // 兼容下划线写法（zh_CN）；仅当后端确实回显了 locale 时才判定不一致
+    const expected = 'zh-cn'
+    const received = data?.receivedLocale ? String(data.receivedLocale).replace('_', '-').toLowerCase() : ''
+    localeMismatch.value = !!received && !received.startsWith(expected)
 
     consecutiveFails = 0
     if (drift >= DRIFT_WARN_SECONDS || localeMismatch.value) {

@@ -14,7 +14,7 @@ describe('useConnectivity', () => {
   it('探测成功且时钟/语言一致时状态为 ok', async () => {
     pingMock.mockResolvedValue({
       serverTime: new Date().toISOString(),
-      receivedLocale: 'zh_CN',
+      receivedLocale: 'zh-CN',
       framework: 'scaffold'
     })
     const c = useConnectivity()
@@ -24,10 +24,22 @@ describe('useConnectivity', () => {
     expect(c.localeMismatch.value).toBe(false)
   })
 
+  it('兼容下划线形式的 zh_CN 语言标签', async () => {
+    pingMock.mockResolvedValue({
+      serverTime: new Date().toISOString(),
+      receivedLocale: 'zh_CN',
+      framework: 'scaffold'
+    })
+    const c = useConnectivity()
+    await c.refresh()
+    expect(c.status.value).toBe('ok')
+    expect(c.localeMismatch.value).toBe(false)
+  })
+
   it('语言协商不一致时降级为 degraded', async () => {
     pingMock.mockResolvedValue({
       serverTime: new Date().toISOString(),
-      receivedLocale: 'en_US',
+      receivedLocale: 'en-US',
       framework: 'scaffold'
     })
     const c = useConnectivity()
@@ -45,7 +57,7 @@ describe('useConnectivity', () => {
 
     pingMock.mockResolvedValueOnce({
       serverTime: new Date().toISOString(),
-      receivedLocale: 'zh_CN',
+      receivedLocale: 'zh-CN',
       framework: 'scaffold'
     })
     await c.refresh()

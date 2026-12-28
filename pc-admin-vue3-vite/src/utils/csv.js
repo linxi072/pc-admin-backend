@@ -10,13 +10,20 @@
  *
  * 规则：含逗号、双引号或换行符的字段须用双引号包裹，内部双引号翻倍为两个双引号；
  * 空值（null/undefined）统一返回空串。与 RFC 4180 一致，可被 Excel / 文本编辑器正确解析。
+ * 另对以 = + - @ / 制表符 / 回车开头的外控字段前置单引号，中和 Excel CSV 公式注入（DDE）。
  *
  * @param {*} value 任意值
  * @returns {string}
  */
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/
+
 export function escapeCsvField(value) {
   if (value === null || value === undefined) return ''
-  const s = String(value)
+  let s = String(value)
+  if (FORMULA_PREFIX_RE.test(s)) {
+    s = "'" + s
+    return '"' + s.replace(/"/g, '""') + '"'
+  }
   if (/[",\r\n]/.test(s)) {
     return '"' + s.replace(/"/g, '""') + '"'
   }

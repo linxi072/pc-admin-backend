@@ -68,6 +68,9 @@
 - 前端路由鉴权：`authState` 增加 `menusLoaded` 区分「未加载」与「已加载无授权」，修复菜单为空时
   fail-open；抽出 `utils/routeAccess.js` 按同模块菜单权限前缀放行 `/workflow/designer/:id`，
   修正设计器死路由并补 4 例单测。
+- 前端数据与导出：`csv.js` 中和 `=+-@` 与前导控制字符的 Excel 公式注入；`connectivity.js`
+  对齐后端 `Locale.toLanguageTag()`（`zh-CN`/`zh_CN`）消除恒为 degraded 的误判；
+  抽出 `utils/httpError.js` 解析 blob 型错误响应中的 `Result.message`，补 10 例单测。
 
 ### Changed
 

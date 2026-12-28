@@ -5,6 +5,7 @@ import { clearAuth } from '../store/auth'
 import { closeRealtime } from './realtime'
 
 import { isSuccessResult, ResultError } from './result'
+import { resolveErrorMessage } from '../utils/httpError'
 
 const realAxios = axios.create({ baseURL: API_BASE, timeout: 15000 })
 
@@ -43,7 +44,7 @@ function injectAuthHeaders(cfg) {
  * 早期 rawAxios 漏配本拦截器，导致下载/导出/导入类请求的 HTTP 错误完全静默，
  * 且 401 不清理登录态（用户卡在死页）。
  */
-function handleHttpError(err) {
+async function handleHttpError(err) {
   const status = err.response?.status
   if (status === 401) {
     clearAuth()
@@ -54,7 +55,7 @@ function handleHttpError(err) {
     }))
     return Promise.reject(err)
   }
-  const msg = err.response?.data?.message || err.message || '网络错误'
+  const msg = await resolveErrorMessage(err)
   ElMessage.error(msg)
   return Promise.reject(err)
 }
