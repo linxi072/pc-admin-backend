@@ -1,4 +1,4 @@
-import { request } from './http'
+import { request, requestRaw } from './http'
 
 /**
  * GET /api/system/tenants/page -> PageResult<TenantView>
@@ -60,4 +60,4 @@ export const provisionTenant = (id, data) =>
  * 跨租户数据总览：按租户聚合各业务表行数（平台管理员跨租户旁路）。
  */
 export const tenantDataOverview = () =>
-  request({ method: 'GET', url: '/api/system/tenants/data-overview' })
+  requestRaw({ method: 'GET', url: '/api/system/tenants/data-overview' }).then((resp) => resp.data)

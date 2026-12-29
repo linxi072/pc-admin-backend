@@ -3,6 +3,9 @@ import { reactive } from 'vue'
 const TOKEN_KEY = 'pc_admin_token'
 const USER_KEY = 'pc_admin_user'
 
+// 菜单请求代次：登录 / 退出时递增，丢弃旧会话在途响应，防止覆盖新会话菜单
+let menusRequestSeq = 0
+
 export const authState = reactive({
   token: localStorage.getItem(TOKEN_KEY) || '',
   username: localStorage.getItem(USER_KEY) || '',
@@ -18,6 +21,7 @@ export function isAuthenticated() {
 }
 
 export function setAuth(token, username) {
+  menusRequestSeq++
   authState.token = token
   authState.username = username || ''
   authState.menus = []
@@ -27,6 +31,7 @@ export function setAuth(token, username) {
 }
 
 export function clearAuth() {
+  menusRequestSeq++
   authState.token = ''
   authState.username = ''
   authState.menus = []
@@ -42,15 +47,18 @@ export function clearAuth() {
  * @returns {Promise<Array>} 菜单树（可能为 [])
  */
 export async function loadMenus() {
+  const seq = ++menusRequestSeq
+  const tokenAtStart = authState.token
+  const current = () => seq === menusRequestSeq && tokenAtStart === authState.token
   try {
     const { myMenus } = await import('@/api/menu')
     const tree = await myMenus()
-    authState.menus = Array.isArray(tree) ? tree : []
+    if (current()) authState.menus = Array.isArray(tree) ? tree : []
   } catch (e) {
     // 拉取失败（如未登录 / 无菜单权限）降级为空菜单，不阻塞页面
-    authState.menus = []
+    if (current()) authState.menus = []
   } finally {
-    authState.menusLoaded = true
+    if (current()) authState.menusLoaded = true
   }
   return authState.menus
 }

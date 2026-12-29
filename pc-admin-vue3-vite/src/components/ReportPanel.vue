@@ -303,6 +303,14 @@ const statusOption = computed(() => {
   }
 })
 
+function onFilterChange() {
+  // 自定义区间须待起止日期均选定后再刷新，避免未选完即触发校验报错
+  if (rangeType.value !== 'CUSTOM'
+      || (Array.isArray(dateRange.value) && dateRange.value.length === 2)) {
+    load()
+  }
+}
+
 async function load() {
   // 类型白名单：防止路由/菜单误配传入不支持的报表类型时静默展示空页
   if (!statMeta.value) {

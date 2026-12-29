@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 前端契约与状态：`tenantGovernance.js` / `tenant.js` 对后端裸 List/Map 响应改用 `requestRaw`，
+  修复总览恒空与已执行的跨租户归位/迁移被误报失败；`ReportPanel.vue` 补上已绑定但未定义的
+  `onFilterChange`，恢复时间范围筛选即时刷新；`auth.loadMenus` 引入请求代次与 token 校验，
+  防止旧会话在途菜单覆盖新会话；新增 `auth.test.js`（2 例）
 - 审计事务：`AuditLogService` 将线程级审计缓冲升级为按事务同步器归属的缓冲栈，
   修复 `REQUIRES_NEW` 内层已提交审计并入外层缓冲、外层回滚时一并丢失的问题；
   新增 `AuditLogServiceTest` 嵌套事务回归
