@@ -311,7 +311,10 @@ function onFilterChange() {
   }
 }
 
+let reqSeq = 0
+
 async function load() {
+  const seq = ++reqSeq
   // 类型白名单：防止路由/菜单误配传入不支持的报表类型时静默展示空页
   if (!statMeta.value) {
     loading.value = false
@@ -333,12 +336,15 @@ async function load() {
         return
       }
     }
-    report.value = await reportData(params)
+    const data = await reportData(params)
+    if (seq !== reqSeq) return
+    report.value = data
   } catch (e) {
+    if (seq !== reqSeq) return
     report.value = null
     error.value = e.message || '报表加载失败'
   } finally {
-    loading.value = false
+    if (seq === reqSeq) loading.value = false
   }
 }
 

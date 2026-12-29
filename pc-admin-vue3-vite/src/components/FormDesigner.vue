@@ -322,7 +322,23 @@ watch(
   }
 )
 
+// 属性面板中标签/必填/正则/选项/显示条件等字段级编辑不经过结构性函数，
+// 深度同步监听确保任何属性修改都会 emit update:modelValue
+let parsing = false
+watch([fields, title], () => {
+  if (!parsing) sync()
+}, { deep: true, flush: 'sync' })
+
 function parse(val) {
+  parsing = true
+  try {
+    parseInner(val)
+  } finally {
+    parsing = false
+  }
+}
+
+function parseInner(val) {
   fields.splice(0, fields.length)
   title.value = ''
   previewModel.value = {}

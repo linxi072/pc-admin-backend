@@ -96,7 +96,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 
 import { buildRules, visibleFields, defaultValueFor } from '@/utils/formSchema'
 
@@ -116,22 +116,40 @@ const formRef = ref()
  * 可见字段清单：仅渲染通过条件可见性（visibleWhen）的字段，非法类型由模板显式降级提示。
  * 依赖 modelValue，因此条件字段变化会响应式刷新可见集合。
  */
-const fields = computed(() => visibleFields(props.schema, props.modelValue))
+const fields = computed(() => visibleFields(props.schema, model))
 
-/** 受控模型：写回时经 update:modelValue 通知父级，保持单一数据源。 */
-const model = computed({
-  get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val)
-})
+/**
+ * 内部响应式模型副本：模板中 v-model="model[f.key]" 原实现直接原地改写 props.modelValue，
+ * computed setter 永不触发，父级收不到 update:modelValue（且传入只读对象时输入失效）。
+ * 改为本地副本同步 props + 深监听 emit 新对象，保持单向数据流。
+ */
+const model = reactive({ ...(props.modelValue || {}) })
+let syncingFromProps = false
+
+watch(() => props.modelValue, (val) => {
+  syncingFromProps = true
+  try {
+    for (const k of Object.keys(model)) {
+      if (!val || !(k in val)) delete model[k]
+    }
+    if (val && typeof val === 'object') Object.assign(model, val)
+  } finally {
+    syncingFromProps = false
+  }
+}, { deep: true, immediate: true })
+
+watch(model, () => {
+  if (!syncingFromProps) emit('update:modelValue', { ...model })
+}, { deep: true, flush: 'sync' })
 
 /** Schema 变化时补齐缺失字段初始值（不覆盖已有值，支持父级预填）。 */
 watch(() => props.schema, (s) => {
   if (!s || !Array.isArray(s.fields)) return
   const patch = {}
   for (const f of s.fields) {
-    if (!(f.key in props.modelValue)) patch[f.key] = defaultValueFor(f.type)
+    if (!(f.key in model)) patch[f.key] = defaultValueFor(f.type)
   }
-  if (Object.keys(patch).length) emit('update:modelValue', { ...props.modelValue, ...patch })
+  if (Object.keys(patch).length) emit('update:modelValue', { ...model, ...patch })
 }, { immediate: true })
 
 /** Schema → element-plus 校验规则（required/长度/数字范围/正则；trigger 与控件交互对齐）。 */
@@ -147,8 +165,17 @@ async function validate() {
 function resetFields() {
   formRef.value?.clearValidate()
   const patch = {}
-  for (const f of fields.value) patch[f.key] = defaultValueFor(f.type)
-  emit('update:modelValue', patch)
+  // 遍历全量字段（含条件隐藏字段），避免隐藏字段旧值被静默保留或丢弃
+  const all = Array.isArray(props.schema?.fields) ? props.schema.fields : []
+  for (const f of all) patch[f.key] = defaultValueFor(f.type)
+  syncingFromProps = true
+  try {
+    for (const k of Object.keys(model)) delete model[k]
+    Object.assign(model, patch)
+  } finally {
+    syncingFromProps = false
+  }
+  emit('update:modelValue', { ...patch })
 }
 
 defineExpose({ validate, resetFields })

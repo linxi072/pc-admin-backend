@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 前端组件数据流与异步竞态：`FormDesigner` 深度同步监听 `fields`/`title`，修复属性面板修改
+  标签/必填/正则/选项/显示条件不 emit `update:modelValue` 导致 Schema 静默丢失；
+  `DynamicForm` 改用本地响应式模型副本 + 深监听 emit 新对象，消除原地改写 prop 与
+  `resetFields` 遗漏条件隐藏字段；`ReportPanel` / `DrillDrawer` 增加请求代次锁防旧响应覆盖；
+  `Topbar` 公告滚动暂停时停止 RAF、改用组件 ref 测量并同步清理
 - 前端安全与状态隔离：`notificationLink.parseNotificationLink` 拒绝反斜杠与控制字符，
   封堵 `/\evil.example.com` 经 WHATWG URL 归一化形成的开放重定向；`setAuth`/`clearAuth`
   动态复位实时通道单例并清理 `stateListeners`，防止旧 JWT 的 WebSocket 存活与新会话串台；

@@ -19,7 +19,7 @@
     >
       <el-icon class="notice-icon"><Bell /></el-icon>
       <el-tag v-if="notice.isTop" size="small" type="danger" effect="dark" class="top-tag">{{ '置顶' }}</el-tag>
-      <div class="notice-viewport">
+      <div ref="noticeViewportRef" class="notice-viewport">
         <div class="notice-track" :style="trackStyle">
           <!-- 仅在内容超出可视区时才滚动，否则静态展示，避免无意义位移 -->
           <span class="notice-item" @click="openAnnouncement">
@@ -82,7 +82,7 @@
 </template>
 
 <script setup>
-import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { computed, ref, nextTick, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { authState, clearAuth } from '@/store/auth'
@@ -109,6 +109,7 @@ const notice = ref(null)
 const paused = ref(false)
 const detailVisible = ref(false)
 const current = ref(null)
+const noticeViewportRef = ref(null)
 const overflowing = ref(false)
 const offset = ref(0)
 let raf = null
@@ -120,25 +121,34 @@ const trackStyle = computed(() => ({
 }))
 
 function startScroll() {
-  if (disposed || raf || !notice.value) return
+  if (disposed || raf || paused.value || !notice.value) return
   raf = requestAnimationFrame(step)
 }
+
+function stopScroll() {
+  if (raf) cancelAnimationFrame(raf)
+  raf = null
+}
+
+// 悬停暂停时立即停止 RAF，避免常驻 60fps 空转；移出后恢复调度
+watch(paused, (v) => {
+  if (v) stopScroll()
+  else startScroll()
+})
 
 /** 单条公告自身循环滚动：先滑出再滑入，超出部分由测量宽度决定；无公告或不溢出时停止循环 */
 function step() {
   raf = null
-  if (disposed || !notice.value) return
-  const viewport = document.querySelector('.notice-viewport')
+  if (disposed || paused.value || !notice.value) return
+  const viewport = noticeViewportRef.value
   const track = viewport?.querySelector('.notice-track')
   if (!viewport || !track) return
   const distance = track.scrollWidth - viewport.clientWidth
   if (distance > 2) {
     if (!overflowing.value) overflowing.value = true
-    if (!paused.value) {
-      // 右侧保留间隙，滚出后停顿再从头开始，形成循环
-      const cycle = distance + 40
-      offset.value = (offset.value + 0.5) % cycle
-    }
+    // 右侧保留间隙，滚出后停顿再从头开始，形成循环
+    const cycle = distance + 40
+    offset.value = (offset.value + 0.5) % cycle
     raf = requestAnimationFrame(step)
   } else {
     overflowing.value = false
@@ -218,8 +228,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   disposed = true
-  if (raf) cancelAnimationFrame(raf)
-  raf = null
+  stopScroll()
   window.removeEventListener('resize', startScroll)
   stopProbe()
 })

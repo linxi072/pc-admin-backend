@@ -93,7 +93,10 @@ const chartOption = computed(() => {
   }
 })
 
+let reqSeq = 0
+
 async function onOpen() {
+  const seq = ++reqSeq
   loading.value = true
   error.value = ''
   series.value = []
@@ -101,21 +104,24 @@ async function onOpen() {
   try {
     if (props.source === 'dashboard') {
       const vo = await dashboardDrill(props.drillMetric, props.drillDate)
+      if (seq !== reqSeq) return
       series.value = (vo.series || []).map((p) => ({
         label: String(p.hour).padStart(2, '0') + ':00',
         value: p.value
       }))
     } else {
       const vo = await reportDrill(props.reportParams || {})
+      if (seq !== reqSeq) return
       series.value = (vo.series || []).map((p) => ({ label: p.bucket, value: p.visits }))
       if (vo.details && vo.details.columns && vo.details.columns.length) {
         details.value = vo.details
       }
     }
   } catch (e) {
+    if (seq !== reqSeq) return
     error.value = e.message || '下钻加载失败'
   } finally {
-    loading.value = false
+    if (seq === reqSeq) loading.value = false
   }
 }
 </script>
