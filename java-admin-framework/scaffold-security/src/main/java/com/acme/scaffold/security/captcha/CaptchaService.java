@@ -1,11 +1,12 @@
 package com.acme.scaffold.security.captcha;
 
 import java.security.SecureRandom;
-
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Service;
 
 /**
@@ -23,9 +24,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class CaptchaService {
 
+    private static final int DEFAULT_MAX_PENDING = 10000;
+    private static final long PURGE_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30);
+
     private final CaptchaProperties props;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Entry> store = new ConcurrentHashMap<>();
+    private final AtomicLong lastPurgeNanos = new AtomicLong();
 
     public CaptchaService(CaptchaProperties props) {
         this.props = props;
@@ -40,11 +45,47 @@ public class CaptchaService {
     }
 
     public Captcha generate() {
+        purgeExpiredIfDue();
+        evictOldestIfFull();
         ArithmeticRules.Problem p = ArithmeticRules.draw(
                 random, props.getMaxNumber(), props.getMulMaxNumber(), props.getOperators());
         String token = UUID.randomUUID().toString().replace("-", "");
         store.put(token, new Entry(p.answer(), Instant.now().plusSeconds(props.getExpireSeconds())));
         return new Captcha(token, p.question(), p.answer(), p.op());
+    }
+
+    /** 清理已过期条目；匿名生成端点高频调用时按时间窗节流，避免每次全表扫描。 */
+    void purgeExpired() {
+        Instant now = Instant.now();
+        store.entrySet().removeIf(e -> !e.getValue().expireAt().isAfter(now));
+    }
+
+    private void purgeExpiredIfDue() {
+        long now = System.nanoTime();
+        long prev = lastPurgeNanos.get();
+        if (now - prev < PURGE_INTERVAL_NANOS || !lastPurgeNanos.compareAndSet(prev, now)) {
+            return;
+        }
+        purgeExpired();
+    }
+
+    /** 达上限时淘汰最早过期的条目，保证匿名端点无法无限占用堆内存。 */
+    private void evictOldestIfFull() {
+        int limit = props.getMaxPending() > 0 ? props.getMaxPending() : DEFAULT_MAX_PENDING;
+        if (store.size() < limit) {
+            return;
+        }
+        String oldest = null;
+        Instant oldestAt = null;
+        for (Map.Entry<String, Entry> e : store.entrySet()) {
+            if (oldestAt == null || e.getValue().expireAt().isBefore(oldestAt)) {
+                oldest = e.getKey();
+                oldestAt = e.getValue().expireAt();
+            }
+        }
+        if (oldest != null) {
+            store.remove(oldest);
+        }
     }
 
     /**
@@ -69,8 +110,9 @@ public class CaptchaService {
         }
     }
 
-    /** 当前未消费验证码数量（运维/测试观测用）。 */
+    /** 当前未过期、未消费验证码数量（运维/测试观测用）。 */
     public int pendingCount() {
+        purgeExpired();
         return store.size();
     }
 

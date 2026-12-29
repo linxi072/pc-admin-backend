@@ -34,6 +34,9 @@ public class CaptchaProperties {
     /** 允许的运算类型；空表示四则全集。配置示例：operators: ADD,SUB,MUL,DIV。 */
     private List<ArithmeticRules.Operator> operators = new ArrayList<>(List.of(ArithmeticRules.Operator.values()));
 
+    /** 内存待校验验证码条目上限（匿名端点防 OOM，默认 10000）。 */
+    private int maxPending = 10000;
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -72,5 +75,13 @@ public class CaptchaProperties {
 
     public void setOperators(List<ArithmeticRules.Operator> operators) {
         this.operators = operators;
+    }
+
+    public int getMaxPending() {
+        return maxPending;
+    }
+
+    public void setMaxPending(int maxPending) {
+        this.maxPending = maxPending;
     }
 }

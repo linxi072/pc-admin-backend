@@ -46,7 +46,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         String method = request.getMethod();
         boolean post = "POST".equals(method);
-        boolean authEndpoint = ("/api/auth/login".equals(uri) && post)
+        boolean captchaEndpoint = "/api/auth/captcha".equals(uri) && "GET".equals(method);
+        boolean authEndpoint = captchaEndpoint
+                || ("/api/auth/login".equals(uri) && post)
                 || ("/api/auth/refresh".equals(uri) && post)
                 // 忘记密码自助重置：按用户名+手机号/邮箱核验，与登录同阈值限流防撞库
                 || ("/api/auth/forgot-password".equals(uri) && post)
@@ -56,8 +58,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 // 否则可绕过登录侧的验证码与登录限流策略
                 || ("/oauth2/token".equals(uri) && post);
         if (authEndpoint) {
-            // OAuth2 端点按 client_id + IP 双维度限流，避免多客户端共用同一 IP 配额互相挤占
-            String key = "/oauth2/token".equals(uri) ? "oauth2:" + clientId(request) + ":" + clientIp(request)
+            // OAuth2 端点按 client_id + IP 双维度限流，避免多客户端共用同一 IP 配额互相挤占；
+            // 匿名验证码端点单独按 IP 计数，避免与登录共享配额
+            String key = captchaEndpoint ? "captcha:" + clientIp(request)
+                    : "/oauth2/token".equals(uri) ? "oauth2:" + clientId(request) + ":" + clientIp(request)
                     : "login:" + clientIp(request);
             if (!rateLimiter.tryAcquire(key, MAX_PER_WINDOW, WINDOW_SECONDS)) {
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
