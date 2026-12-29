@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 质量门禁：`check-permission.py` 剥离注释/文本块、限定主源码并支持 `hasAnyAuthority` 多值；
+  `check-naming.py` N4 覆盖双引号与 `hasAnyAuthority`，`_line_of` 修正末行无换行时的截断
 - 质量门禁：`check-api-contract.py` 补齐反引号模板字符串 URL（前端引用 184→273 条）与
   `request({method,url})` 对象式调用的 HTTP 方法推断，frontend_only 判定由「路径命中」收紧为
   「逐方法核对」，消除 GET/POST 同路径假阴性；同步更新脚本口径文案

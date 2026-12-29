@@ -36,7 +36,8 @@ FIELD_DECL_RE = re.compile(
 METHOD_DECL_RE = re.compile(
     r"^\s*(?:@[\w.]+\s+)*(?:public|private|protected)\s+(?:static\s+)?(?:final\s+)?(?:synchronized\s+)?"
     r"[\w<>\[\].,?\s]+?\s+(\w+)\s*\([^;]*?\)\s*(?:\{|throws)", re.M)
-PERM_CODE_RE = re.compile(r"hasAuthority\(\s*'([^']+)'\s*\)")
+PERM_CODE_RE = re.compile(r"has(?:Any)?Authority\s*\(([^)]*)\)")
+QUOTED_PERM_RE = re.compile(r"['\"]([^'\"]+)['\"]")
 
 # 命名豁免：确有外部约定/平台要求的标识符（含评审记录）
 NAMING_ALLOWLIST_FIELDS = {
@@ -54,7 +55,8 @@ PERMISSION_CODE_RE = re.compile(r"^[a-z][a-z0-9]*((\.[a-z0-9-]+)|:[a-z][a-z0-9-]
 
 def _line_of(text: str, pos: int) -> str:
     start = text.rfind("\n", 0, pos) + 1
-    return text[start: text.find("\n", pos)]
+    end = text.find("\n", pos)
+    return text[start: end if end != -1 else len(text)]
 
 
 def main() -> int:
@@ -114,11 +116,11 @@ def main() -> int:
 
         # N4 权限码格式（SCOPE_ 前缀为 OAuth2 scope authority，非业务权限码，豁免）
         for pm in PERM_CODE_RE.finditer(code):
-            perm = pm.group(1)
-            if perm.startswith("SCOPE_"):
-                continue
-            if not PERMISSION_CODE_RE.match(perm):
-                fail(f"{rpath}：权限码格式非法（{perm}）")
+            for perm in QUOTED_PERM_RE.findall(pm.group(1)):
+                if perm.startswith("SCOPE_"):
+                    continue
+                if not PERMISSION_CODE_RE.match(perm):
+                    fail(f"{rpath}：权限码格式非法（{perm}）")
 
     info(f"扫描 Java 文件 {n_files} 个")
     return finish("check-naming")

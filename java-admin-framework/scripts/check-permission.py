@@ -17,7 +17,10 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_lib import BACKEND_ROOT, fail, finish, info, read_text, rel, walk_files  # noqa: E402
+from gate_lib import (  # noqa: E402
+    BACKEND_ROOT, fail, finish, info, read_text, rel, walk_files,
+    strip_java_comments_and_textblocks,
+)
 
 DML_PATH = os.path.join(BACKEND_ROOT, "scaffold-admin", "src", "main", "resources", "db", "init", "dml.sql")
 
@@ -105,12 +108,20 @@ def menu_permission_codes(sql_text: str) -> set:
     return codes
 
 
+AUTH_ANNO_RE = re.compile(r"has(?:Any)?Authority\s*\(([^)]*)\)")
+QUOTED_CODE_RE = re.compile(r"['\"]([a-z0-9:._-]+)['\"]")
+
+
 def java_permission_codes() -> set:
+    """仅收集主源码中真实声明的权限码，剥离注释与文本块且支持 hasAnyAuthority 多值。"""
     codes = set()
-    pat = re.compile(r"hasAuthority\(\s*['\"]([^'\"]+)['\"]\s*\)")
     for path in walk_files(BACKEND_ROOT, (".java",)):
-        for m in pat.finditer(read_text(path)):
-            codes.add(m.group(1))
+        if "/src/main/java/" not in path.replace("\\", "/"):
+            continue
+        code = strip_java_comments_and_textblocks(read_text(path))
+        for m in AUTH_ANNO_RE.finditer(code):
+            for c in QUOTED_CODE_RE.findall(m.group(1)):
+                codes.add(c)
     return codes
 
 
