@@ -20,8 +20,14 @@ export function isAuthenticated() {
   return !!authState.token
 }
 
+// 会话切换/退出时复位实时通道单例：动态 import 避免与 api/realtime 形成静态循环依赖
+function resetRealtime() {
+  import('@/api/realtime').then((m) => m.closeRealtime()).catch(() => {})
+}
+
 export function setAuth(token, username) {
   menusRequestSeq++
+  resetRealtime()
   authState.token = token
   authState.username = username || ''
   authState.menus = []
@@ -32,6 +38,7 @@ export function setAuth(token, username) {
 
 export function clearAuth() {
   menusRequestSeq++
+  resetRealtime()
   authState.token = ''
   authState.username = ''
   authState.menus = []

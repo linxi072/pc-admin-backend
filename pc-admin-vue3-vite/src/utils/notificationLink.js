@@ -19,8 +19,9 @@ export function parseNotificationLink(raw) {
   }
   const qIdx = raw.indexOf('?')
   const path = (qIdx < 0 ? raw : raw.slice(0, qIdx)).trim()
-  // 仅允许站内绝对路径，拒绝 //example.com 等协议相对地址与相对路径
-  if (!path.startsWith('/') || path.startsWith('//')) {
+  // 仅允许站内绝对路径：拒绝 //、相对路径、反斜杠（WHATWG URL 将 /\evil.com 归一化为 //evil.com）
+  // 及控制字符，防止开放重定向
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || hasControlChar(raw)) {
     return { path: FALLBACK_PATH, query: {} }
   }
   const query = {}
@@ -34,6 +35,14 @@ export function parseNotificationLink(raw) {
     }
   }
   return { path, query }
+}
+
+function hasControlChar(value) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1F || code === 0x7F) return true
+  }
+  return false
 }
 
 function safeDecode(value) {

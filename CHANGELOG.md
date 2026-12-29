@@ -24,6 +24,12 @@
 
 ### Fixed
 
+- 前端安全与状态隔离：`notificationLink.parseNotificationLink` 拒绝反斜杠与控制字符，
+  封堵 `/\evil.example.com` 经 WHATWG URL 归一化形成的开放重定向；`setAuth`/`clearAuth`
+  动态复位实时通道单例并清理 `stateListeners`，防止旧 JWT 的 WebSocket 存活与新会话串台；
+  `formSchema` 数值条件比较前判空、正则拒绝嵌套量词与超长模式（ReDoS 防护）并限制校验输入长度；
+  `MenuTree` 目录 index 改为路径唯一值、递归传递祖先集合与深度上限防环防重复；
+  扩充 `notificationLink.test.js` 与 `formSchema.test.js`（4 例）
 - 可观测性与并发安全：`OtlpSpanExporter` 改为有界队列（512 批）+ 单一守护线程异步导出，
   消除 Collector 故障时每个请求在过滤器 finally 中同步等待至超时打满 Tomcat 线程池的风险；
   队列满计数丢弃、连续失败指数退避（上限 5s）、`@PreDestroy` 中断线程；

@@ -413,6 +413,7 @@ export function closeRealtime() {
   retryAttempt = RESET_ATTEMPT
   setState(nextState('stop'))
   listeners.clear()
+  stateListeners.clear()
 }
 
 // ---- 实时推送管理（M29）：运维侧只读查询 + 手动推送 REST 入口 ----

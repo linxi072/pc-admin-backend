@@ -5,7 +5,8 @@ import {
   visibleFields,
   buildRules,
   validateForm,
-  numericBound
+  numericBound,
+  safeRegExp
 } from '../formSchema'
 
 describe('defaultValueFor', () => {
@@ -127,6 +128,29 @@ describe('validateForm', () => {
     const emptyMin = { fields: [{ key: 'qty', label: '数量', type: 'NUMBER', min: '' }] }
     expect(buildRules(emptyMin.fields).qty).toBeUndefined()
     expect(numericBound('abc')).toBeUndefined()
+  })
+})
+
+describe('条件数值比较与正则复杂度护栏', () => {
+  it('依赖字段为空时 gt/gte 条件不误命中', () => {
+    const schema = {
+      fields: [
+        { key: 'score', label: '分数', type: 'NUMBER' },
+        { key: 'detail', label: '详情', type: 'INPUT', visibleWhen: { field: 'score', op: 'gte', value: -1 } }
+      ]
+    }
+    expect(visibleFields(schema, {})).toHaveLength(1)
+    expect(visibleFields(schema, { score: null })).toHaveLength(1)
+    expect(visibleFields(schema, { score: 0 })).toHaveLength(2)
+  })
+
+  it('拒绝灾难性回溯正则与超长模式，允许常规模式', () => {
+    expect(safeRegExp('^(a+)+$')).toBeNull()
+    expect(safeRegExp('a++')).toBeNull()
+    expect(safeRegExp('x'.repeat(201))).toBeNull()
+    expect(safeRegExp('^[A-Za-z0-9_-]{3,20}$')).not.toBeNull()
+    const schema = { fields: [{ key: 'name', label: '名称', type: 'INPUT', pattern: '^(a+)+$' }] }
+    expect(validateForm({ name: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!' }, schema).valid).toBe(true)
   })
 })
 

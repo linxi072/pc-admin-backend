@@ -11,6 +11,22 @@ export const FIELD_TYPES = ['INPUT', 'TEXTAREA', 'NUMBER', 'SELECT', 'RADIO', 'S
 /** 条件可见性支持的运算符。 */
 export const VISIBILITY_OPS = ['eq', 'ne', 'in', 'gt', 'lt', 'gte', 'lte', 'truthy', 'falsy']
 
+const MAX_PATTERN_LENGTH = 200
+const MAX_PATTERN_INPUT_LENGTH = 2048
+// 常见灾难性回溯形态：嵌套量词（如 (a+)+）与连续量词（如 a++ / a*+）
+const NESTED_QUANTIFIER = /(\([^)]*[+*][^)]*\))[+*{]/
+
+/** 构造安全的字段正则：拒绝超长与嵌套量词模式（ReDoS），非法返回 null。 */
+export function safeRegExp(pattern) {
+  if (typeof pattern !== 'string' || !pattern || pattern.length > MAX_PATTERN_LENGTH) return null
+  if (NESTED_QUANTIFIER.test(pattern) || /[+*][+*]/.test(pattern)) return null
+  try {
+    return new RegExp(pattern)
+  } catch (e) {
+    return null
+  }
+}
+
 /**
  * 字段默认初始值（与 DynamicForm 既有规则一致）。
  * @param {string} type
@@ -70,19 +86,31 @@ export function evalVisibility(field, model) {
       return arr.includes(String(actual))
     }
     case 'gt':
-      return Number(actual) > Number(expect)
     case 'lt':
-      return Number(actual) < Number(expect)
     case 'gte':
-      return Number(actual) >= Number(expect)
     case 'lte':
-      return Number(actual) <= Number(expect)
+      return numericCompare(actual, expect, cond.op)
     case 'truthy':
       return isTruthy(actual)
     case 'falsy':
       return !isTruthy(actual)
     default:
       return true
+  }
+}
+
+/** 数值比较前判空并要求有限数字，避免 Number(null)===0 使空值误命中 gt/gte 条件 */
+function numericCompare(actual, expect, op) {
+  if (actual == null || actual === '' || expect == null || expect === '') return false
+  const a = Number(actual)
+  const b = Number(expect)
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false
+  switch (op) {
+    case 'gt': return a > b
+    case 'lt': return a < b
+    case 'gte': return a >= b
+    case 'lte': return a <= b
+    default: return false
   }
 }
 
@@ -124,16 +152,12 @@ export function buildRules(fields) {
       list.push({ validator: makeNumberRangeValidator(f, nmin, nmax), trigger: 'blur' })
     }
     if (f.pattern && (f.type === 'INPUT' || f.type === 'TEXTAREA')) {
-      let re = null
-      try {
-        re = new RegExp(f.pattern)
-      } catch (e) {
-        re = null
-      }
+      const re = safeRegExp(f.pattern)
       if (re) {
         list.push({
           validator: (rule, value, cb) => {
             if (value == null || value === '') return cb()
+            if (String(value).length > MAX_PATTERN_INPUT_LENGTH) return cb()
             if (re.test(String(value))) return cb()
             cb(new Error(`${f.label}格式不正确`))
           },
@@ -214,13 +238,8 @@ export function validateForm(model, schema) {
       }
     }
     if ((f.type === 'INPUT' || f.type === 'TEXTAREA') && f.pattern) {
-      let re = null
-      try {
-        re = new RegExp(f.pattern)
-      } catch (e) {
-        re = null
-      }
-      if (re && !re.test(String(value))) {
+      const re = safeRegExp(f.pattern)
+      if (re && String(value).length <= MAX_PATTERN_INPUT_LENGTH && !re.test(String(value))) {
         errors[f.key] = `${label}格式不正确`
         continue
       }

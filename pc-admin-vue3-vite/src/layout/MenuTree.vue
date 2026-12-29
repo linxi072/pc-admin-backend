@@ -1,16 +1,22 @@
 <template>
-  <!-- 有子节点：渲染为可折叠的分组（分类），index 用 menuCode 仅作唯一标识，不导航 -->
-  <el-sub-menu v-if="item.children && item.children.length" :index="item.menuCode">
+  <!-- 有子节点：渲染为可折叠的分组（分类），index 用完整路径保证唯一，不导航 -->
+  <el-sub-menu v-if="safeChildren.length" :index="subMenuIndex">
     <template #title>
       <el-icon v-if="safeIcon"><component :is="safeIcon" /></el-icon>
       <span>{{ item.menuName }}</span>
     </template>
-    <!-- 递归渲染子节点，天然支持任意层级 -->
-    <MenuTree v-for="child in item.children" :key="child.id ?? child.menuCode" :item="child" />
+    <!-- 递归渲染子节点：传递祖先路径与深度防环、防重复 index -->
+    <MenuTree
+      v-for="child in safeChildren"
+      :key="childKey(child)"
+      :item="child"
+      :ancestors="selfAncestors"
+      :depth="depth + 1"
+    />
   </el-sub-menu>
 
-  <!-- 叶子节点：index 用 routePath，配合 el-menu 的 router 模式完成导航 -->
-  <el-menu-item v-else :index="item.routePath || item.menuCode">
+  <!-- 叶子节点：index 用 routePath 配合 el-menu 的 router 模式完成导航 -->
+  <el-menu-item v-else :index="item.routePath || item.menuCode || childKey(item)">
     <el-icon v-if="safeIcon"><component :is="safeIcon" /></el-icon>
     <template #title>{{ item.menuName }}</template>
   </el-menu-item>
@@ -21,8 +27,33 @@
 import { computed } from 'vue'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 
+const MAX_DEPTH = 16
+
 const props = defineProps({
-  item: { type: Object, required: true }
+  item: { type: Object, required: true },
+  ancestors: { type: Array, default: () => [] },
+  depth: { type: Number, default: 0 }
+})
+
+function childKey(node) {
+  return String(node?.id ?? node?.menuCode ?? node?.routePath ?? '')
+}
+
+const selfAncestors = computed(() => [...props.ancestors, childKey(props.item)])
+const subMenuIndex = computed(() => `sub:${selfAncestors.value.join('/')}`)
+
+/** 过滤祖先环、重复节点与超深层级，避免 Element Plus index 冲突与递归爆栈。 */
+const safeChildren = computed(() => {
+  if (props.depth >= MAX_DEPTH || !Array.isArray(props.item.children)) return []
+  const seen = new Set(props.ancestors)
+  const out = []
+  for (const child of props.item.children) {
+    const key = childKey(child)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(child)
+  }
+  return out
 })
 
 /**

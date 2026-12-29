@@ -15,7 +15,8 @@ describe('parseNotificationLink', () => {
   })
 
   it('空值、相对路径与协议相对地址回落为消息中心', () => {
-    for (const bad of [null, undefined, '', 'system/notice', '//evil.example.com/x', 'https://evil.example.com', '   ']) {
+    for (const bad of [null, undefined, '', 'system/notice', '//evil.example.com/x',
+      '/\\evil.example.com/x', '/system/\tnotice', 'https://evil.example.com', '   ']) {
       expect(parseNotificationLink(bad)).toEqual({ path: '/system/notice', query: {} })
     }
   })
