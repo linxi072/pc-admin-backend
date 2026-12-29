@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 有序 Kafka 消费内存边界：`OrderedKafkaConsumer` 的版本去重表（10 万）、位点失败计数表（2 万）
+  与内存死信表（500）由无界 `ConcurrentHashMap` 改为有界访问序 LRU 淘汰，
+  复合读写在同一锁内完成，避免长跑 key 基数或毒消息堆积引发 OOM；
+  新增 `OrderedKafkaConsumerTest`（1 例）
 - 告警评估引擎：`MetricSampler` 新增 `sampleAll()` 供一轮规则评估复用单次 CPU 快照
   （含 200ms 睡眠）与错误日志聚合查询，消除 R 条规则串行阻塞 200ms×R；
   `AlertRuleService` 一轮评估只采样一次并将 `BreachState` 改为不可变 record + `compute`

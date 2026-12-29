@@ -6,12 +6,12 @@ import com.acme.scaffold.kafka.consumer.domain.model.PoisonMessage;
 import com.acme.scaffold.kafka.consumer.domain.repository.RecordSource;
 import com.acme.scaffold.kafka.support.OrderingRules;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +38,8 @@ import org.springframework.context.SmartLifecycle;
  *
  * <p>生命周期：随 Spring 容器启动/停止；停止时中断 worker 线程并关闭 {@link RecordSource}。
  * 内存版本表在重启后清零——依赖「重启后首次全量重投 + 版本严格大于」恢复一致性
- * （首次见到该 key 一律处理）。
+ * （首次见到该 key 一律处理）。版本表、失败位点数与死信表均为有界 LRU（上限见常量），
+ * 避免长时间运行 key 基数或无界毒消息导致 OOM；被淘汰的 key 再次出现按首次处理。
  *
  * <p>装配：由 {@code com.acme.scaffold.kafka.consumer.config.KafkaOrderedConsumerConfig} 以
  * {@code @Bean} 创建并受 {@code kafka.ordered-consumer.enabled=true} 门禁
@@ -50,12 +51,19 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     /** poll 默认阻塞时长（属性未配置时） */
     private static final Duration DEFAULT_POLL_TIMEOUT = Duration.ofMillis(100);
 
+    /** 版本去重表最大 key 数（LRU 淘汰，避免长跑 key 基数增长导致 OOM）。 */
+    static final int MAX_PROCESSED_VERSIONS = 100_000;
+    /** 位点失败计数表最大条目数（LRU 淘汰）。 */
+    static final int MAX_DELIVERY_ATTEMPT_ENTRIES = 20_000;
+    /** 内存死信存储最大条目数（LRU 淘汰最旧毒消息，避免长跑 OOM）。 */
+    static final int MAX_POISON_ENTRIES = 500;
+
     private final RecordSource recordSource;
     private final OrderedRecordHandler recordHandler;
     private final KafkaOrderedConsumerProperties properties;
 
     /** key -> 已处理的最大业务版本（仅记录有版本号的消息；无版本 key 不占位） */
-    private final Map<String, Long> processedVersions = new ConcurrentHashMap<>();
+    private final BoundedLruMap<String, Long> processedVersions;
 
     /**
      * 单条记录的最大投递次数。
@@ -68,7 +76,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     private static final int MAX_DELIVERY_ATTEMPTS = 3;
 
     /** 位点（topic-partition-offset）-> 已投递失败次数 */
-    private final Map<String, Integer> deliveryAttempts = new ConcurrentHashMap<>();
+    private final BoundedLruMap<String, Integer> deliveryAttempts;
     /** 被判定为毒消息而跳过的记录数（观测用）。 */
     private final LongAdder poisonCount = new LongAdder();
 
@@ -77,7 +85,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     private final LongAdder commitFailureCount = new LongAdder();
     private final AtomicLong lastCommitFailureLogAt = new AtomicLong(0L);
     /** 毒消息（死信）存储：被判定为毒消息而跳过的记录在此留痕，供运维经 REST 查看/补偿。内存态，重启清零。 */
-    private final Map<String, PoisonMessage> poisonStore = new ConcurrentHashMap<>();
+    private final BoundedLruMap<String, PoisonMessage> poisonStore;
 
     private volatile boolean running = false;
     private volatile Thread worker;
@@ -92,9 +100,21 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     public OrderedKafkaConsumer(RecordSource recordSource,
                                 OrderedRecordHandler recordHandler,
                                 KafkaOrderedConsumerProperties properties) {
+        this(recordSource, recordHandler, properties,
+                MAX_PROCESSED_VERSIONS, MAX_DELIVERY_ATTEMPT_ENTRIES, MAX_POISON_ENTRIES);
+    }
+
+    /** 可注入表容量的包内构造，便于离线单测有界淘汰语义。 */
+    OrderedKafkaConsumer(RecordSource recordSource,
+                         OrderedRecordHandler recordHandler,
+                         KafkaOrderedConsumerProperties properties,
+                         int maxProcessedVersions, int maxDeliveryAttempts, int maxPoisonEntries) {
         this.recordSource = Objects.requireNonNull(recordSource, "recordSource");
         this.recordHandler = Objects.requireNonNull(recordHandler, "recordHandler");
         this.properties = Objects.requireNonNull(properties, "properties");
+        this.processedVersions = new BoundedLruMap<>(maxProcessedVersions);
+        this.deliveryAttempts = new BoundedLruMap<>(maxDeliveryAttempts);
+        this.poisonStore = new BoundedLruMap<>(maxPoisonEntries);
     }
 
     @Override
@@ -196,10 +216,11 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
 
     /**
      * 单条分发：版本规则判定 -> 业务处理 -> 版本表推进。
+     * 包可见，便于离线单测直接驱动有界表淘汰语义。
      *
      * @param record 待处理记录
      */
-    private void dispatch(OrderedRecord record) {
+    void dispatch(OrderedRecord record) {
         Long processed = record.key() == null ? null : processedVersions.get(record.key());
         if (!OrderingRules.shouldProcess(processed, record.version())) {
             staleCount.increment();
@@ -216,7 +237,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
         try {
             recordHandler.handle(record);
         } catch (RuntimeException ex) {
-            int attempts = deliveryAttempts.merge(site, 1, Integer::sum);
+            int attempts = deliveryAttempts.increment(site);
             if (attempts >= MAX_DELIVERY_ATTEMPTS) {
                 poisonCount.increment();
                 String pid = UUID.randomUUID().toString();
@@ -312,7 +333,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
      * @return 毒消息列表；无则空列表
      */
     public List<PoisonMessage> poisonEntries() {
-        return List.copyOf(poisonStore.values());
+        return poisonStore.valuesSnapshot();
     }
 
     /** @return 内存死信存储当前条目数 */
@@ -359,5 +380,60 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
             return "";
         }
         return payload.length() <= 200 ? payload : payload.substring(0, 200) + "...(truncated)";
+    }
+
+    /**
+     * 有界 LRU 内存表：容量硬上限 + 访问序淘汰最久未用条目。
+     *
+     * <p>用于版本去重、位点失败计数与内存死信三张长期运行的表；
+     * 所有复合读写在同一实例锁内完成，避免 get-then-put 竞态与遍历时并发修改。</p>
+     */
+    private static final class BoundedLruMap<K, V> {
+        private final int maxEntries;
+        private final LinkedHashMap<K, V> delegate;
+
+        BoundedLruMap(int maxEntries) {
+            this.maxEntries = Math.max(1, maxEntries);
+            this.delegate = new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                    return size() > BoundedLruMap.this.maxEntries;
+                }
+            };
+        }
+
+        synchronized V get(K key) {
+            return delegate.get(key);
+        }
+
+        synchronized V getOrDefault(K key, V fallback) {
+            return delegate.getOrDefault(key, fallback);
+        }
+
+        synchronized V put(K key, V value) {
+            return delegate.put(key, value);
+        }
+
+        synchronized V remove(K key) {
+            return delegate.remove(key);
+        }
+
+        synchronized int increment(K key) {
+            int next = delegate.getOrDefault(key, 0) + 1;
+            delegate.put(key, next);
+            return next;
+        }
+
+        synchronized int size() {
+            return delegate.size();
+        }
+
+        synchronized void clear() {
+            delegate.clear();
+        }
+
+        synchronized List<V> valuesSnapshot() {
+            return List.copyOf(delegate.values());
+        }
     }
 }
