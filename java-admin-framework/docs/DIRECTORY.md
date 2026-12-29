@@ -4,7 +4,7 @@
 > 权威判据：根 `pom.xml` 的 `<modules>`、`scripts/check-conventions.py`（H 系列约定）、
 > `scripts/check-api-contract.py`（前后端契约，硬性 strict）、
 > `scripts/check-directory.py`（模块白名单 / 启动类与配置归属 / 前端视图与路由 / 文档死链 / 门禁脚本齐备）、
-> `scripts/check-cluster-layout.py`（system 子域簇结构与本文档 §4 表一致性）；
+> `scripts/check-cluster-layout.py`（六模块 56 簇结构与本文档 §4 六张表实时一致性）；
 > 统一执行入口 `scripts/check-all.py`。
 > 本文档只描述**目录与包的归属约定**，模块职责见 [MODULES.md](MODULES.md)，
 > 与若依约定的差异见 [RUOYI-ALIGNMENT.md](RUOYI-ALIGNMENT.md)。

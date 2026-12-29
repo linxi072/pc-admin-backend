@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 质量门禁：`check-cluster-layout.py` 移除 36 簇硬编码快照，改为实时解析
+  `docs/DIRECTORY.md` §4 六张簇表并校验 6 模块 56 簇的磁盘一致性；同步修正文档说明
 - 质量门禁：`check-java-hygiene.py` 将 H12/H13 由文件级放行改为逐处构造点校验
   （URLClassLoader 创建后须 close、压缩/文件流/Reader/ZipFile 须位于 try-with-resources），
   H10 豁免 docstring 推荐的 `ThreadLocal<SimpleDateFormat>`
