@@ -258,12 +258,22 @@ public class JobService {
         SysJobDO patch = new SysJobDO();
         patch.setStatus(JobStatus.RUNNING.name());
         patch.setSchedulerRef(ref);
-        if (nextFire != null) {
-            patch.setNextFireTime(LocalDateTime.ofInstant(nextFire, ZONE));
-            SqlWriters.updateById(dsl, SYS_JOB, id, patch);
-        } else {
-            SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch,
-                    Set.of("next_fire_time"));
+        try {
+            if (nextFire != null) {
+                patch.setNextFireTime(LocalDateTime.ofInstant(nextFire, ZONE));
+                SqlWriters.updateById(dsl, SYS_JOB, id, patch);
+            } else {
+                SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch,
+                        Set.of("next_fire_time"));
+            }
+        } catch (RuntimeException ex) {
+            // 调度器已注册但数据库落库失败：撤销本次注册，避免残留仍会触发的孤儿调度
+            try {
+                cancelRegisteredRef(type, ref);
+            } catch (RuntimeException cleanup) {
+                ex.addSuppressed(cleanup);
+            }
+            throw ex;
         }
         log.info("启动定时任务 id={} name={} type={} ref={} nextFire={}",
                 id, job.getJobName(), type, ref, nextFire);
@@ -314,7 +324,13 @@ public class JobService {
         if (ref == null || ref.isBlank()) {
             return;
         }
-        JobTriggerType type = triggerTypeOrNull(job.getTriggerType());
+        cancelRegisteredRef(triggerTypeOrNull(job.getTriggerType()), ref);
+    }
+
+    private void cancelRegisteredRef(JobTriggerType type, String ref) {
+        if (ref == null || ref.isBlank()) {
+            return;
+        }
         if (type == JobTriggerType.ONE_TIME) {
             schedulerPort.cancelOneTime(ref);
         } else {

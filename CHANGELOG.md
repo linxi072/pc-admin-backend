@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 调度一致性：`JobService.start` 在 Quartz 注册成功但数据库状态落库失败时撤销本次调度注册，
+  避免残留仍会触发的孤儿任务；抽出 `cancelRegisteredRef` 复用取消逻辑
 - 并发安全：`OrderedKafkaConsumer.start/stop` 加实例锁消除重复 worker 与仅中断最后一个 worker 的泄漏；
   `GatewayNode` 握手注册以 `handshakeLock` 序列化 `registry.register`、旧会话摘除与 `sessions.put`，
   消除同用户并发重连产生幽灵会话与通道泄漏
