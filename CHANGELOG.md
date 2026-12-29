@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 路由鉴权：路由守卫改为 async，在菜单未加载时先 `await loadMenus()` 再判定，
+  `isRouteAuthorized` 对未加载状态亦 fail-closed（公共页除外），消除硬刷新/直达深链
+  在 AppLayout 挂载前绕过菜单鉴权；同步更新 `routeAccess.test.js`
 - 前端并发与生命周期：`FormPilotView` 表单 Schema/提交列表增加当前 code 校验，
   `MicroFrontendHost` 增加挂载代次锁与过期子应用卸载；`MaskStrategyView` 预览防抖定时器在卸载时清理；
   `Topbar` 公告滚动 rAF 仅在有溢出公告时运行并在卸载时取消；`IconPicker` 补齐中文关键字搜索

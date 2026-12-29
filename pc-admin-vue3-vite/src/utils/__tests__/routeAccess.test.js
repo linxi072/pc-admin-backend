@@ -11,9 +11,10 @@ const menus = [
 ]
 
 describe('routeAccess', () => {
-  it('菜单未加载时放行，已加载但为空时 fail-closed', () => {
-    expect(isRouteAuthorized({ menus: [], menusLoaded: false, path: '/system/user' })).toBe(true)
+  it('菜单未加载与已加载为空均 fail-closed，公共页放行', () => {
+    expect(isRouteAuthorized({ menus: [], menusLoaded: false, path: '/system/user' })).toBe(false)
     expect(isRouteAuthorized({ menus: [], menusLoaded: true, path: '/system/user' })).toBe(false)
+    expect(isRouteAuthorized({ menus: [], menusLoaded: false, path: '/dashboard' })).toBe(true)
     expect(isRouteAuthorized({ menus: [], menusLoaded: true, path: '/dashboard' })).toBe(true)
   })
 

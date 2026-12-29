@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { isAuthenticated, authState } from '@/store/auth'
+import { isAuthenticated, authState, loadMenus } from '@/store/auth'
 import { logError } from '@/utils/logger'
 import { isRouteAuthorized } from '@/utils/routeAccess'
 
@@ -505,7 +505,7 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   // 登录页对已登录用户不可达（直接重定向工作台）：public 分支需先处理该特例，
   // 否则下方 login 判断因 public 提前放行而成为死代码
   if (to.meta.public) {
@@ -519,9 +519,12 @@ router.beforeEach((to) => {
   }
   // OAuth2 同意页（#900）：已认证用户直达，不依赖后台菜单树（非后台功能页）
   if (to.path === '/oauth2/consent') return true
-  // 动态菜单范围鉴权：仅在 menusLoaded 为 true（loadMenus 完成，含失败降级为空）后执行，
-  // 区分「尚未加载」与「已加载但无授权」，避免鉴权 fail-open；
+  // 动态菜单范围鉴权：硬刷新/直达深链时守卫先等待菜单加载完成（含失败降级为空），
+  // 不再依赖 AppLayout 挂载时机，避免首屏绕过菜单鉴权 fail-open；
   // 设计器/详情等非菜单直挂路由依据同模块菜单权限前缀判定，修正 /workflow/designer/:id 死路由。
+  if (!authState.menusLoaded) {
+    await loadMenus()
+  }
   if (!isRouteAuthorized({
     menus: authState.menus,
     menusLoaded: authState.menusLoaded,

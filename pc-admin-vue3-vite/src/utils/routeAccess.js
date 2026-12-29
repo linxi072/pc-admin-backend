@@ -1,8 +1,8 @@
 /**
  * 前端路由菜单范围鉴权（纯函数，可离线单测）。
  *
- * 区分「菜单尚未加载」与「菜单已加载但为空」：前者放行首屏以避免误拦截，
- * 后者按 fail-closed 拒绝所有受保护业务路由，避免鉴权失效。
+ * 一律 fail-closed：菜单尚未加载或已加载但为空时均拒绝受保护业务路由，
+ * 由路由守卫先 await loadMenus() 再调用本函数，避免首屏/硬刷新绕过鉴权。
  */
 
 export function collectAuthorizedPaths(menus) {
@@ -46,9 +46,9 @@ const moduleOf = (path) => (path ? String(path).split('/').filter(Boolean)[0] ||
  * @returns {boolean}
  */
 export function isRouteAuthorized({ menus, menusLoaded, path, permission }) {
-  // 菜单尚未加载完成（首屏/刷新瞬间）时不拦截，避免误跳工作台
-  if (!menusLoaded) return true
   if (ALWAYS_ALLOWED.has(path)) return true
+  // 菜单未加载时 fail-closed：由守卫等待 loadMenus 完成后再判定
+  if (!menusLoaded) return false
 
   const paths = collectAuthorizedPaths(menus)
   const perms = collectAuthorizedPermissions(menus)
