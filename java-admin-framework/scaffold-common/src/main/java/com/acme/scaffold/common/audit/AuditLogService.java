@@ -19,7 +19,9 @@ import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -71,9 +73,15 @@ public class AuditLogService {
     /** 摘要截断的 JSON 合法性校验（两个摘要列均为 JSON 类型，截断不得破坏语法）。 */
     private final ObjectMapper objectMapper;
 
-    /** 事务内审计缓冲：同一业务事务内的多次 {@code saveAsync} 先入此缓冲，
-     *  事务提交后合并为单次批量插入（{@link SqlWriters#batchInsert}），消除 N+1 同构 INSERT 告警。 */
-    private static final ThreadLocal<List<AuditRecord>> TX_BUFFER = ThreadLocal.withInitial(ArrayList::new);
+    /**
+     * 事务内审计缓冲栈：按当前事务注册的同步器归属，支持 {@code REQUIRES_NEW} 嵌套事务。
+     * 同一事务内多次 {@code saveAsync} 先入缓冲，提交后合并为单次批量插入
+     * （{@link SqlWriters#batchInsert}）；内层事务提交独立冲刷，不随外层回滚丢失。
+     */
+    private static final ThreadLocal<Deque<TxBuffer>> TX_BUFFERS = ThreadLocal.withInitial(ArrayDeque::new);
+
+    private record TxBuffer(TransactionSynchronization sync, List<AuditRecord> records) {
+    }
 
     /**
      * 显式构造器：{@code Executor} 在容器中存在多个实现，需按 Bean 名精确注入审计线程池。
@@ -99,16 +107,18 @@ public class AuditLogService {
      */
     public void saveAsync(AuditRecord record) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            // 同一业务事务内的多条审计记录先缓冲到线程局部，事务提交后<b>合并为单次批量插入</b>，
-            // 消除 N+1（同一事务内多次 @AuditOperation 各注册 afterCommit 会触发同构 INSERT 告警）。
-            List<AuditRecord> buffer = TX_BUFFER.get();
-            boolean first = buffer.isEmpty();
-            buffer.add(record);
-            if (first) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            // 同一事务内的多条审计记录先缓冲，提交后合并为单次批量插入；
+            // 嵌套 REQUIRES_NEW 事务拥有独立的同步器集合，须切换至该事务自己的缓冲，
+            // 避免内层已提交的审计记录被并入外层缓冲并在外层回滚时一并丢失。
+            Deque<TxBuffer> stack = TX_BUFFERS.get();
+            TxBuffer buffer = stack.peek();
+            if (buffer == null
+                    || !TransactionSynchronizationManager.getSynchronizations().contains(buffer.sync())) {
+                TxBuffer[] holder = new TxBuffer[1];
+                TransactionSynchronization sync = new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
-                        flushBuffer();
+                        flushBuffer(holder[0]);
                     }
 
                     @Override
@@ -117,29 +127,38 @@ public class AuditLogService {
                             log.debug("业务事务未提交(status={})，跳过审计落库: module={} type={}",
                                     status, record.getModuleCode(), record.getOperationType());
                         }
-                        TX_BUFFER.remove();
+                        removeBuffer(holder[0]);
                     }
-                });
+                };
+                buffer = new TxBuffer(sync, new ArrayList<>());
+                holder[0] = buffer;
+                stack.push(buffer);
+                TransactionSynchronizationManager.registerSynchronization(sync);
             }
+            buffer.records().add(record);
         } else {
             submit(List.of(record));
         }
     }
 
     /**
-     * 事务提交后：把缓冲的审计记录合并为单次批量插入并投递给审计线程池。
+     * 事务提交后：把该事务缓冲的审计记录合并为单次批量插入并投递给审计线程池。
      * 线程池拒绝时退化为同步写入——审计属于合规留痕，宁可占用调用方线程也不能整条丢失。
      */
-    private void flushBuffer() {
-        try {
-            List<AuditRecord> buffer = TX_BUFFER.get();
-            if (buffer.isEmpty()) {
-                return;
-            }
-            List<AuditRecord> snapshot = new ArrayList<>(buffer);
+    private void flushBuffer(TxBuffer buffer) {
+        List<AuditRecord> snapshot = new ArrayList<>(buffer.records());
+        buffer.records().clear();
+        removeBuffer(buffer);
+        if (!snapshot.isEmpty()) {
             submit(snapshot);
-        } finally {
-            TX_BUFFER.remove();
+        }
+    }
+
+    private void removeBuffer(TxBuffer buffer) {
+        Deque<TxBuffer> stack = TX_BUFFERS.get();
+        stack.remove(buffer);
+        if (stack.isEmpty()) {
+            TX_BUFFERS.remove();
         }
     }
 

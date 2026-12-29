@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 审计事务：`AuditLogService` 将线程级审计缓冲升级为按事务同步器归属的缓冲栈，
+  修复 `REQUIRES_NEW` 内层已提交审计并入外层缓冲、外层回滚时一并丢失的问题；
+  新增 `AuditLogServiceTest` 嵌套事务回归
 - 可观测性：`TenantInterceptor` 将租户 ID 写入请求属性，`OtlpTracingFilter` 在
   `TenantContext` 被 afterCompletion 清空后仍可读取，修复 HTTP span / 租户指标恒无租户维度；
   `SpanRecorder` 将缓冲与状态计数纳入同一锁，消除 `clear` 与并发 `record` 的计数不一致；
