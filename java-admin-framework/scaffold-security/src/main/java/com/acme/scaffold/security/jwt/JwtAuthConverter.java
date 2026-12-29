@@ -71,8 +71,20 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
         Object tokenVersionClaim = jwt.getClaim("tokenVersion");
         Integer tokenVersion = tokenVersionClaim instanceof Number n ? n.intValue() : 1;
 
+        // 租户声明 tid（与 TenantProperties.claimName 一致）：旧令牌缺失时回落平台租户 0，
+        // 新令牌由 JwtProvider 签发时写入登录主体的 tenantId，避免租户隔离对全部 JWT 失效
+        Object tenantClaim = jwt.getClaim("tid");
+        Long tenantId;
+        if (tenantClaim instanceof Number n) {
+            tenantId = n.longValue();
+        } else if (tenantClaim instanceof String s && s.matches("\\d+")) {
+            tenantId = Long.valueOf(s);
+        } else {
+            tenantId = 0L;
+        }
+
         CurrentPrincipal principal = new CurrentPrincipal(
-                userId, username, username, 0L, clientId, tokenVersion, roles, authorities);
+                userId, username, username, tenantId, clientId, tokenVersion, roles, authorities);
         List<GrantedAuthority> auths = authorities.stream()
                 .map(SimpleGrantedAuthority::new)
                 .collect(Collectors.toList());

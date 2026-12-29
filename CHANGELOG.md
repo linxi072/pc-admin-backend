@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 多租户隔离：`JwtProvider.generateAccessToken` 补签 `tid` 声明（与 `TenantProperties.claimName`
+  对齐），`JwtAuthConverter` 按数值/数字字符串解析 `tid` 写入 `CurrentPrincipal.tenantId`
+  （旧令牌缺失回落 0），修复租户隔离开启时所有 JWT 均落入平台租户 0 的问题；新增 3 例单测
 - 编译与门禁：`SqlStatement.seek` 的 `"(?i)\s+(ASC|DESC)$"` 单反斜杠非法 Java 转义修正为
   `"\\s+"`（否则 `scaffold-common` 无法 javac 编译）；`check-java-hygiene.py` 新增 H15
   静态检查拦截同类字符串非法正则转义

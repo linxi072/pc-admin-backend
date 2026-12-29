@@ -43,6 +43,8 @@ public class JwtProvider {
                 .claim("authorities", authorities)
                 .claim("roles", roles)
                 .claim("tokenVersion", principal.tokenVersion() == null ? 1 : principal.tokenVersion())
+                // 与 TenantProperties.claimName=tid 对齐：租户隔离开启时由该声明恢复登录主体租户作用域
+                .claim("tid", principal.tenantId() == null ? 0L : principal.tenantId())
                 .claim("clientId", principal.clientId())
                 .claim("aud", properties.getAudience())
                 .id(UUID.randomUUID().toString())
