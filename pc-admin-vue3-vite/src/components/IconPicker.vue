@@ -48,6 +48,7 @@ import { ref, computed } from 'vue'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { Close, Picture, Search } from '@element-plus/icons-vue'
 import { tx } from '@/locales/zh-cn'
+import { matchIconNames } from '@/utils/iconSearch'
 
 /**
  * 图标选择器（菜单管理「图标」字段）。
@@ -129,7 +130,7 @@ const filteredGroups = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return GROUPS
   return GROUPS
-    .map((g) => ({ i18nKey: g.i18nKey, icons: g.icons.filter((n) => n.toLowerCase().includes(q)) }))
+    .map((g) => ({ i18nKey: g.i18nKey, icons: matchIconNames(g.icons, q) }))
     .filter((g) => g.icons.length)
 })
 

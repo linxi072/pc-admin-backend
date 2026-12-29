@@ -187,7 +187,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Delete, Edit, Search, RefreshLeft, Refresh, View, Right } from '@element-plus/icons-vue'
 import {
@@ -402,6 +402,11 @@ let previewTimer = null
 watch([() => form.sensitiveType, previewSample], () => {
   if (previewTimer) clearTimeout(previewTimer)
   previewTimer = setTimeout(runPreview, 300)
+})
+
+onBeforeUnmount(() => {
+  if (previewTimer) clearTimeout(previewTimer)
+  previewTimer = null
 })
 
 function openCreate() {

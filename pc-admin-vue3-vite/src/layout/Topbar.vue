@@ -82,7 +82,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { authState, clearAuth } from '@/store/auth'
@@ -112,31 +112,38 @@ const current = ref(null)
 const overflowing = ref(false)
 const offset = ref(0)
 let raf = null
+let disposed = false
 
 const trackStyle = computed(() => ({
   // 仅在溢出且未暂停时位移；否则回到起点
   transform: overflowing.value && !paused.value ? `translateX(${-offset.value}px)` : 'translateX(0)'
 }))
 
-/** 单条公告自身循环滚动：先滑出再滑入，超出部分由测量宽度决定 */
+function startScroll() {
+  if (disposed || raf || !notice.value) return
+  raf = requestAnimationFrame(step)
+}
+
+/** 单条公告自身循环滚动：先滑出再滑入，超出部分由测量宽度决定；无公告或不溢出时停止循环 */
 function step() {
+  raf = null
+  if (disposed || !notice.value) return
   const viewport = document.querySelector('.notice-viewport')
   const track = viewport?.querySelector('.notice-track')
-  if (viewport && track) {
-    const distance = track.scrollWidth - viewport.clientWidth
-    if (distance > 2) {
-      if (!overflowing.value) overflowing.value = true
-      if (!paused.value) {
-        // 右侧保留间隙，滚出后停顿再从头开始，形成循环
-        const cycle = distance + 40
-        offset.value = (offset.value + 0.5) % cycle
-      }
-    } else {
-      overflowing.value = false
-      offset.value = 0
+  if (!viewport || !track) return
+  const distance = track.scrollWidth - viewport.clientWidth
+  if (distance > 2) {
+    if (!overflowing.value) overflowing.value = true
+    if (!paused.value) {
+      // 右侧保留间隙，滚出后停顿再从头开始，形成循环
+      const cycle = distance + 40
+      offset.value = (offset.value + 0.5) % cycle
     }
+    raf = requestAnimationFrame(step)
+  } else {
+    overflowing.value = false
+    offset.value = 0
   }
-  raf = requestAnimationFrame(step)
 }
 
 async function loadNotice() {
@@ -149,6 +156,8 @@ async function loadNotice() {
     // 公告加载失败不阻塞顶栏，静默降级为不展示
     notice.value = null
   }
+  await nextTick()
+  startScroll()
 }
 
 async function openAnnouncement() {
@@ -200,14 +209,18 @@ async function onCmd(cmd) {
   }
 }
 
-onMounted(async () => {
-  await loadNotice()
-  raf = requestAnimationFrame(step)
+onMounted(() => {
+  disposed = false
+  loadNotice()
   startProbe()
+  window.addEventListener('resize', startScroll)
 })
 
 onUnmounted(() => {
+  disposed = true
   if (raf) cancelAnimationFrame(raf)
+  raf = null
+  window.removeEventListener('resize', startScroll)
   stopProbe()
 })
 </script>

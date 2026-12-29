@@ -54,6 +54,7 @@ const router = useRouter()
 const mountContainer = ref(null)
 const activeAppName = ref('')
 let mountedApp = null // 当前已挂载的子应用模块（用于调用 unmount）
+let mountSeq = 0 // 挂载代次：快速切换时丢弃旧 loader/mount 结果，避免并发挂载到同一容器
 
 const apps = Object.entries(modules).map(([path, loader]) => {
   // 路径形如 ../../micro-apps/hello/index.js → 提取目录名 hello
@@ -64,7 +65,7 @@ const apps = Object.entries(modules).map(([path, loader]) => {
 const activeTitle = computed(() => apps.find((app) => app.name === activeAppName.value)?.title || '')
 
 async function selectApp(name) {
-  if (name === activeAppName.value) return
+  if (name === activeAppName.value && mountedApp) return
   await mountApp(name)
 }
 
@@ -74,10 +75,13 @@ async function mountApp(name) {
     ElMessage.warning(`子应用不存在：${name}`)
     return
   }
+  const seq = ++mountSeq
   // 先卸载当前子应用，保证容器独占与生命周期对称
-  await unmountCurrent()
+  await unmountCurrent(false)
+  if (seq !== mountSeq) return
   try {
     const mod = await app.loader()
+    if (seq !== mountSeq) return
     const definition = mod.default || mod
     if (typeof definition?.mount !== 'function') {
       ElMessage.error(`子应用「${name}」缺少 mount 契约，无法挂载`)
@@ -89,15 +93,26 @@ async function mountApp(name) {
     router.replace({ path: route.path, query: { app: name } })
     // 先让 v-if 的空态占位刷新移除，再挂载子应用 DOM，避免同容器冲突
     await nextTick()
+    if (seq !== mountSeq) return
     await definition.mount(mountContainer.value, { locale: navigator.language || 'zh-CN' })
+    // 挂载期间又发生切换：立即卸载已过期的子应用并清理其 DOM/事件监听
+    if (seq !== mountSeq) {
+      try {
+        await definition.unmount?.()
+      } finally {
+        if (mountContainer.value) mountContainer.value.innerHTML = ''
+      }
+    }
   } catch (e) {
+    if (seq !== mountSeq) return
     ElMessage.error(`子应用挂载失败：${e?.message || e}`)
     mountedApp = null
     activeAppName.value = ''
   }
 }
 
-async function unmountCurrent() {
+async function unmountCurrent(invalidate = true) {
+  if (invalidate) mountSeq++
   if (!mountedApp) return
   const app = mountedApp
   mountedApp = null

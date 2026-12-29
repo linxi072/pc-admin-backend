@@ -153,6 +153,8 @@ async function onFormChange(code) {
   submissionPage.value = 1
   try {
     const view = await getFormSchema(code)
+    // 快速切换表单时丢弃旧响应，避免 A 的 schema 覆盖 B 后按 B 的 code 提交 A 的字段
+    if (selectedCode.value !== code) return
     schema.value = JSON.parse(view.schemaJson)
     schemaText.value = JSON.stringify(schema.value, null, 2)
     await loadSubmissions()
@@ -197,13 +199,15 @@ async function onSubmit() {
 }
 
 async function loadSubmissions() {
-  if (!selectedCode.value) return
+  const code = selectedCode.value
+  if (!code) return
   submissionsLoading.value = true
   try {
-    const res = await listSubmissions(selectedCode.value, {
+    const res = await listSubmissions(code, {
       page: submissionPage.value,
       size: submissionPageSize.value
     })
+    if (selectedCode.value !== code) return
     submissions.value = res.records || []
     submissionTotal.value = res.total || 0
   } catch (e) {

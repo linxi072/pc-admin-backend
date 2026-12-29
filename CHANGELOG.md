@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 前端并发与生命周期：`FormPilotView` 表单 Schema/提交列表增加当前 code 校验，
+  `MicroFrontendHost` 增加挂载代次锁与过期子应用卸载；`MaskStrategyView` 预览防抖定时器在卸载时清理；
+  `Topbar` 公告滚动 rAF 仅在有溢出公告时运行并在卸载时取消；`IconPicker` 补齐中文关键字搜索
+  （抽出 `utils/iconSearch.js`）；新增 `iconSearch.test.js`（2 例）
 - 前端契约与状态：`tenantGovernance.js` / `tenant.js` 对后端裸 List/Map 响应改用 `requestRaw`，
   修复总览恒空与已执行的跨租户归位/迁移被误报失败；`ReportPanel.vue` 补上已绑定但未定义的
   `onFilterChange`，恢复时间范围筛选即时刷新；`auth.loadMenus` 引入请求代次与 token 校验，
