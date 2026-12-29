@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 框架资源与故障注入：`DataSourceRegistry.destroy` 补 `@PreDestroy`（此前 destroy 无任何调用方，
+  Hikari 连接池在容器关闭时泄漏），构造中途失败时关闭已创建的连接池；`ChaosFilter` ERROR 响应
+  对 `description` 做 JSON 字符串转义，避免引号/反斜杠/控制字符生成非法 JSON；
+  `ChaosService.arm` 限制 `latencyMillis` 0~60000 与 `errorStatus` 400~599；
+  新增 `DataSourceRegistryTest` / `ChaosFilterTest`（4 例）
 - 安全限流与内存边界：`HeartbeatThrottle.tryAcquire` 改用 `ConcurrentHashMap.compute` 原子判定与
   更新，消除 check-then-act 并发重复心跳写库；`InMemoryRateLimiter` 增加 `MAX_BUCKETS=20000`
   桶数上限与过期窗口/最旧桶淘汰（保护当前 key），防止随机 IP 请求造成无界增长；

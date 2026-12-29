@@ -73,12 +73,38 @@ public class ChaosFilter extends OncePerRequestFilter {
                 response.setCharacterEncoding("UTF-8");
                 response.getWriter().write(
                         "{\"code\":\"CHAOS_ERROR\",\"message\":\"injected chaos error: "
-                                + fault.description() + "\"}");
+                                + jsonString(fault.description()) + "\"}");
                 // 不调用 filterChain：短路请求，模拟依赖故障
             }
             case EXCEPTION -> {
                 throw new RuntimeException("chaos injected exception: " + fault.description());
             }
         }
+    }
+
+    /** 将任意说明文本安全编码为 JSON 字符串内容，避免引号/反斜杠/控制字符破坏响应体。 */
+    private static String jsonString(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(value.length() + 16);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 }

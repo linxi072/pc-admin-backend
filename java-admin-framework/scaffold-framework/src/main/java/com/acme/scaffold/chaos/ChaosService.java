@@ -48,8 +48,12 @@ public class ChaosService {
         if (probability < 0.0 || probability > 1.0) {
             throw BusinessException.badRequest("probability 须在 0~1 之间");
         }
-        if (request.type() == ChaosFaultType.LATENCY && request.latencyMillisOrDefault() < 0) {
-            throw BusinessException.badRequest("LATENCY 的 latencyMillis 不能为负");
+        if (request.latencyMillisOrDefault() < 0 || request.latencyMillisOrDefault() > 60_000) {
+            throw BusinessException.badRequest("latencyMillis 须在 0~60000 之间");
+        }
+        int errorStatus = request.errorStatusOrDefault();
+        if (errorStatus < 400 || errorStatus > 599) {
+            throw BusinessException.badRequest("errorStatus 须在 400~599 之间");
         }
         ChaosFault fault = new ChaosFault(
                 UUID.randomUUID().toString(),

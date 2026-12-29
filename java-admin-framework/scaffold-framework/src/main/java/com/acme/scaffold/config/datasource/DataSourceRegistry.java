@@ -1,6 +1,7 @@
 package com.acme.scaffold.config.datasource;
 
 import com.zaxxer.hikari.HikariDataSource;
+import jakarta.annotation.PreDestroy;
 import java.util.Collection;
 
 import java.util.LinkedHashMap;
@@ -27,10 +28,16 @@ public class DataSourceRegistry {
                     "多数据源配置缺失主数据源：app.datasources.primary=" + primaryName
                             + " 但在 entries 中未找到对应项");
         }
-        properties.getEntries().forEach((name, p) -> sources.put(name, build(name, p)));
+        try {
+            properties.getEntries().forEach((name, p) -> sources.put(name, build(name, p)));
+        } catch (RuntimeException e) {
+            // fail-fast 构建阶段若中途失败，关闭已初始化的连接池，避免启动失败后残留后台线程与连接
+            destroy();
+            throw e;
+        }
     }
 
-    private HikariDataSource build(String name, MultiDataSourceProperties.DataSourceProperties p) {
+    HikariDataSource build(String name, MultiDataSourceProperties.DataSourceProperties p) {
         if (p.getUrl() == null || p.getUrl().isBlank()) {
             throw new IllegalStateException("数据源 [" + name + "] 缺少 url，"
                     + "请通过环境变量注入（约定：DB_" + name.toUpperCase().replace('-', '_') + "_URL）");
@@ -79,7 +86,8 @@ public class DataSourceRegistry {
         return sources.keySet();
     }
 
-    /** 应用关闭时释放所有连接池。 */
+    /** 应用关闭时由 Spring 容器回调，释放所有连接池（Hikari close 幂等）。 */
+    @PreDestroy
     public void destroy() {
         sources.values().forEach(ds -> {
             if (ds instanceof HikariDataSource hikari) {
