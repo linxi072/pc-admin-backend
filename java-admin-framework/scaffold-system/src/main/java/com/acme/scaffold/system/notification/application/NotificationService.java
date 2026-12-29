@@ -33,6 +33,9 @@ import java.util.concurrent.ExecutionException;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -373,21 +376,39 @@ public class NotificationService {
     }
 
     public CompletableFuture<Integer> dispatchAsync(NotificationMessage message, String templateCode) {
+        AtomicReference<Thread> workerThread = new AtomicReference<>();
+        AtomicBoolean timedOut = new AtomicBoolean(false);
         CompletableFuture<Integer> work = CompletableFuture.supplyAsync(() -> {
-            if (dispatchBreaker != null) {
-                // 熔断开启时 execute 直接抛 CircuitBreakerOpenException 快速失败，不占用下游
-                return dispatchBreaker.execute(() -> dispatch(message, templateCode));
+            workerThread.set(Thread.currentThread());
+            if (timedOut.get()) {
+                // 超时发生在任务排队期间：不再启动投递，避免调用方重试造成重复发送
+                return 0;
             }
-            return dispatch(message, templateCode);
+            try {
+                if (dispatchBreaker != null) {
+                    // 熔断开启时 execute 直接抛 CircuitBreakerOpenException 快速失败，不占用下游
+                    return dispatchBreaker.execute(() -> dispatch(message, templateCode));
+                }
+                return dispatch(message, templateCode);
+            } finally {
+                // 清除可能由超时守卫设置的中断标志，避免污染线程池中的复用线程
+                Thread.interrupted();
+                workerThread.compareAndSet(Thread.currentThread(), null);
+            }
         }, notificationExecutor);
         long timeoutMs = retryProperties.getTimeoutMs();
         if (timeoutMs > 0) {
             CompletableFuture<Integer> timed = work.orTimeout(timeoutMs, TimeUnit.MILLISECONDS);
-            // orTimeout 仅让外层 future 超时，不取消底层任务；调用方超时重试时若后台投递仍继续，
-            // 会造成重复发送。超时后主动 interrupt 底层投递任务以收敛副作用窗口。
+            // orTimeout 仅让外层 future 超时，CompletableFuture.cancel(true) 也不会中断正在运行的
+            // supplyAsync 任务；超时时显式中断工作线程，使 awaitBackoff 尽快退出并收敛重复投递窗口。
             timed.whenComplete((v, ex) -> {
-                if (ex instanceof java.util.concurrent.TimeoutException) {
+                if (ex instanceof TimeoutException) {
+                    timedOut.set(true);
                     work.cancel(true);
+                    Thread worker = workerThread.get();
+                    if (worker != null) {
+                        worker.interrupt();
+                    }
                 }
             });
             return timed;

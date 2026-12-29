@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 文件去重与异步通知一致性：`FileService.deleteOne` 在提交后回调中复核最新引用数再删物理文件，
+  封堵秒传并发插入与删除的事务竞态导致新记录指向已删文件，并吞掉清理异常避免影响主流程；
+  `NotificationService.dispatchAsync` 超时时显式中断后台投递线程并标记超时，使退避等待尽快退出、
+  排队任务不再启动投递，避免调用方重试造成重复发送
 - 缓存回填与心跳内存边界：`TokenVersionCache` / `ConfigService` 增加失效代次屏障，
   拒绝「回源旧读」在 bump/写失效后回填覆盖新值；`HeartbeatThrottle` 在 2 周期陈旧清理
   后仍超 `MAX_ENTRIES` 时按最早心跳时间强制淘汰，封堵突发新 deviceId 的内存无界增长；

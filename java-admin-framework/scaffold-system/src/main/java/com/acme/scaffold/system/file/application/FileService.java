@@ -248,9 +248,24 @@ public class FileService {
                 SqlWriters.notDeleted(FILE),
                 SqlTables.SYS_FILE.field("stored_name", String.class).eq(record.getStoredName())));
         if (FileDedupRules.shouldDeletePhysical(refCount)) {
-            // 物理删除延至事务提交后：事务回滚或秒传并发插入时不会删掉仍被引用的磁盘文件
+            // 物理删除延至事务提交后并在回调中复核最新引用数：
+            // 事务回滚或秒传并发插入新引用时，不会删掉仍被引用的磁盘文件
             String storedName = record.getStoredName();
-            EventPublishers.runAfterCommit(() -> fileStorageService.delete(storedName));
+            EventPublishers.runAfterCommit(() -> {
+                long latestRefCount = SqlWriters.count(dsl, FILE, DSL.and(
+                        SqlWriters.notDeleted(FILE),
+                        SqlTables.SYS_FILE.field("stored_name", String.class).eq(storedName)));
+                if (!FileDedupRules.shouldDeletePhysical(latestRefCount)) {
+                    log.info("提交后复核物理文件被 {} 条记录共享，保留磁盘文件 storedName={}",
+                            latestRefCount, storedName);
+                    return;
+                }
+                try {
+                    fileStorageService.delete(storedName);
+                } catch (RuntimeException e) {
+                    log.warn("提交后物理文件清理失败（记录已逻辑删除，不影响业务结果）storedName={}", storedName, e);
+                }
+            });
         } else {
             log.info("物理文件被 {} 条记录共享，保留磁盘文件 storedName={}", refCount, record.getStoredName());
         }
