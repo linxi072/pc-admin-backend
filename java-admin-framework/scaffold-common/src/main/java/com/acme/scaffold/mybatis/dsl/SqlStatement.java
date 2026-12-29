@@ -238,7 +238,7 @@ public class SqlStatement<R extends Record> implements Select<R>, SelectConditio
         for (OrderField<?> o : orderBy) {
             String s = o.sql();
             boolean a = !s.toUpperCase().endsWith(" DESC");
-            cols.add(s.replaceAll("(?i)\s+(ASC|DESC)$", "").trim());
+            cols.add(s.replaceAll("(?i)\\s+(ASC|DESC)$", "").trim());
             asc.add(a);
         }
         int n = Math.min(values.length, cols.size());

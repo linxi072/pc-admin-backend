@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 编译与门禁：`SqlStatement.seek` 的 `"(?i)\s+(ASC|DESC)$"` 单反斜杠非法 Java 转义修正为
+  `"\\s+"`（否则 `scaffold-common` 无法 javac 编译）；`check-java-hygiene.py` 新增 H15
+  静态检查拦截同类字符串非法正则转义
 - 通知异步投递：`NotificationService.dispatchAsync` 超时后同步取消底层 `supplyAsync` 任务
   （`orTimeout` 原本只结束外层 future），减少调用方超时重试与后台继续投递叠加导致的重复发送
 - 通知聚合并发：`ddl.sql` 补齐 `sys_notification_digest` 的 `uk_user_channel_type(user_id, channel, msg_type)`
