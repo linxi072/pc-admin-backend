@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gate_lib import (  # noqa: E402
     BACKEND_ROOT, FRONTEND_ROOT, MODULES_EXPECTED, REPO_ROOT,
     fail, finish, info, list_modules_on_disk, read_text, rel, walk_files,
+    strip_java_comments_and_textblocks,
 )
 
 GATE_SCRIPTS = [
@@ -37,10 +38,17 @@ DOC_INDEX_FILES = [
     os.path.join(BACKEND_ROOT, "docs", "README.md"),
     os.path.join(BACKEND_ROOT, "README.md"),
     os.path.join(FRONTEND_ROOT, "README.md"),
+    os.path.join(REPO_ROOT, "CHANGELOG.md"),
 ]
 
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)#\s]+)(?:#[^)]*)?\)")
 APPL_RE = re.compile(r"^application.*\.(yml|yaml|properties)$")
+ROUTER_IMPORT_RE = re.compile(r"import\(\s*['\"`]([^'\"`]+)['\"`]\s*\)")
+
+
+def module_of(path: str) -> str:
+    """取相对 backend 根目录的一级模块名（避免路径中出现同名目录子串造成误判）。"""
+    return os.path.relpath(path, BACKEND_ROOT).replace("\\", "/").split("/", 1)[0]
 
 
 def check_md_links(doc_path: str) -> None:
@@ -72,43 +80,59 @@ def main() -> int:
     # D2/D3 启动类与配置归属
     spring_boot_files = []
     for path in walk_files(BACKEND_ROOT, (".java",)):
-        text = read_text(path)
-        if "@SpringBootApplication" in text and "/src/main/" in path.replace("\\", "/"):
+        if "/src/main/" not in path.replace("\\", "/"):
+            continue
+        code = strip_java_comments_and_textblocks(read_text(path))
+        if "@SpringBootApplication" in code:
             spring_boot_files.append(path)
+    if not spring_boot_files:
+        fail("未找到 @SpringBootApplication 启动类（D2）")
     for path in spring_boot_files:
-        if "scaffold-admin" not in path.replace("\\", "/"):
+        if module_of(path) != "scaffold-admin":
             fail(f"{rel(path)}：启动类只允许位于 scaffold-admin")
 
     for path in walk_files(BACKEND_ROOT, (".yml", ".yaml", ".properties")):
         fname = os.path.basename(path)
         if APPL_RE.match(fname) and "/src/main/resources/" in path.replace("\\", "/"):
-            if "scaffold-admin" not in path.replace("\\", "/"):
+            if module_of(path) != "scaffold-admin":
                 fail(f"{rel(path)}：application 配置只允许位于 scaffold-admin（D3）")
 
     # D4 前端视图归位（视图必须位于 views/；layout 壳、根 App.vue 与 components/micro-apps 除外）
     views_root = os.path.join(FRONTEND_ROOT, "src", "views")
+    views_prefix = views_root.replace("\\", "/").rstrip("/") + "/"
     for path in walk_files(FRONTEND_ROOT, (".vue",), skip_dirs=(".git", "node_modules", "dist")):
         norm = path.replace("\\", "/")
         if "/src/components/" in norm or "/src/micro-apps/" in norm or "/src/layout/" in norm:
             continue
         if norm.endswith("src/App.vue"):
             continue
-        if not norm.startswith(views_root.replace("\\", "/")):
+        if not norm.startswith(views_prefix):
             fail(f"{rel(path)}：视图 .vue 必须位于 src/views/ 下（D4）")
 
-    # D5 路由动态 import 目标
+    # D5 路由动态 import 目标：必须真实存在且位于 src/views 或 src/layout 下
     router_path = os.path.join(FRONTEND_ROOT, "src", "router", "index.js")
+    allowed_prefix = (
+        os.path.join(FRONTEND_ROOT, "src", "views").replace("\\", "/").rstrip("/") + "/",
+        os.path.join(FRONTEND_ROOT, "src", "layout").replace("\\", "/").rstrip("/") + "/",
+    )
     if os.path.isfile(router_path):
         router_text = read_text(router_path)
-        for m in re.finditer(r"import\(\s*['\"]([^'\"]+)['\"]\s*\)", router_text):
+        for m in ROUTER_IMPORT_RE.finditer(router_text):
             target = m.group(1)
             if target.startswith("@/"):
-                rel_target = target[2:]
-                resolved = os.path.join(FRONTEND_ROOT, "src", rel_target)
-                if not os.path.exists(resolved):
-                    fail(f"src/router/index.js：动态 import 目标不存在（{target}）")
-            elif not target.startswith(("views/", "layout/", "../")):
+                resolved = os.path.normpath(os.path.join(FRONTEND_ROOT, "src", target[2:]))
+            elif target.startswith(("views/", "layout/")):
+                resolved = os.path.normpath(os.path.join(FRONTEND_ROOT, "src", target))
+            elif target.startswith("../"):
+                resolved = os.path.normpath(os.path.join(os.path.dirname(router_path), target))
+            else:
                 fail(f"src/router/index.js：动态 import 未指向 views/layout（{target}）")
+                continue
+            norm_resolved = resolved.replace("\\", "/")
+            if not norm_resolved.startswith(allowed_prefix):
+                fail(f"src/router/index.js：动态 import 越出 views/layout（{target}）")
+            elif not os.path.isfile(resolved):
+                fail(f"src/router/index.js：动态 import 目标不存在（{target}）")
     else:
         fail("前端路由文件缺失：src/router/index.js")
 

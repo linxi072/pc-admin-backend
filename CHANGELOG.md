@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 质量门禁：`check-directory.py` 收紧 D2/D3（按一级模块归属、剥离注释、校验启动类存在）、
+  D4（views 前缀带尾斜杠）、D5（动态 import 解析至真实文件且限于 views/layout、支持反引号）、
+  D6（根 CHANGELOG.md 纳入死链扫描）
 - 质量门禁：`check-permission.py` 剥离注释/文本块、限定主源码并支持 `hasAnyAuthority` 多值；
   `check-naming.py` N4 覆盖双引号与 `hasAnyAuthority`，`_line_of` 修正末行无换行时的截断
 - 质量门禁：`check-api-contract.py` 补齐反引号模板字符串 URL（前端引用 184→273 条）与
