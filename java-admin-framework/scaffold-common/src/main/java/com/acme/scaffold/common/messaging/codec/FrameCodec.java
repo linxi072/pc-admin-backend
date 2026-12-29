@@ -88,8 +88,11 @@ public final class FrameCodec {
         return out;
     }
 
-    /** 帧解码：byte[] → Envelope；协议错误抛 {@link CorruptFrameException}。 */
+    /** 帧解码：byte[] → Envelope；协议错误（含空帧）抛 {@link CorruptFrameException}。 */
     public static Envelope decode(byte[] frame) {
+        if (frame == null) {
+            throw new CorruptFrameException("帧内容为空");
+        }
         Varint.Reader reader = new Varint.Reader(frame);
         return decode(reader);
     }
@@ -130,7 +133,13 @@ public final class FrameCodec {
         }
         byte[] payload = reader.readBytes((int) payloadLen);
         reader.expectEnd();
-        return new Envelope(seq, msgId, type, key, payload, timestamp, traceId);
+        try {
+            return new Envelope(seq, msgId, type, key, payload, timestamp, traceId);
+        } catch (IllegalArgumentException ex) {
+            // Envelope 构造期强校验失败亦属协议错误，统一转为 CorruptFrameException，
+            // 保证网关按 4003 拒绝协议并清理会话，而非穿透为未处理异常
+            throw new CorruptFrameException("帧字段非法: " + ex.getMessage(), ex);
+        }
     }
 
     /** 快速判定是否为完整可解码帧（长度前缀已知时用于预检）。 */

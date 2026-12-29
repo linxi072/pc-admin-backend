@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 实时协议：`FrameCodec.decode` 将 `Envelope` 构造期字段校验异常与空帧统一转为
+  `CorruptFrameException`，避免非法 timestamp / 空白 msgId / 空白 key 穿透
+  `GatewayNode.onFrame` 的 4003 协议拒绝与会话清理；新增 `FrameCodecTest`（1 例）
 - 导入安全：`XlsxDataReader.unzip` 增加压缩输入 16 MiB / 单条目解压 32 MiB / 累计解压 64 MiB /
   2000 条目上限，消除 ZIP 炸弹堆 OOM；`parseSheet` 修正内联富文本多个 `<r><t>` 仅保留末段的问题
   （与共享字符串拼接语义对齐）；新增 `XlsxDataReaderTest`（2 例）
