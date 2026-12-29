@@ -1,5 +1,7 @@
 package com.acme.scaffold.security.online;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -12,8 +14,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 节流为「每 key 每间隔最多一次」，把写量压到 {@code 在线设备数 / 间隔}。
  *
  * <p><b>内存边界</b>：key 为 {@code userId|deviceId}，条目数上限
- * {@link #MAX_ENTRIES}，超出时清理「超过 2 个周期未出现」的陈旧条目，
- * 保证长期运行下 Map 不会无限增长。清理失败不丢正确性（仅多写一次库）。
+ * {@link #MAX_ENTRIES}；超出时先清理「超过 2 个周期未出现」的陈旧条目，
+ * 若 2 个周期内突发大量新设备仍超限，则按最早心跳时间强制淘汰至上限
+ * （排除本次写入 key），保证 Map 在任意突发下都不会无界增长。
+ * 淘汰仅导致对应 key 多写一次库，不影响正确性。
  *
  * <p>线程安全：按 key 使用 {@link ConcurrentHashMap#compute} 原子判定并更新时间戳，
  * 避免「先查后写」竞态导致同间隔内并发请求重复写库。
@@ -45,6 +49,9 @@ public final class HeartbeatThrottle {
         });
         if (acquired.get() && lastBeat.size() > MAX_ENTRIES) {
             purge(nowMillis);
+            if (lastBeat.size() > MAX_ENTRIES) {
+                evictOldest(key);
+            }
         }
         return acquired.get();
     }
@@ -54,6 +61,20 @@ public final class HeartbeatThrottle {
         int before = lastBeat.size();
         lastBeat.entrySet().removeIf(e -> nowMillis - e.getValue() >= intervalMillis * 2);
         return before - lastBeat.size();
+    }
+
+    /** 突发新 key 场景下按最早心跳时间强制淘汰至容量上限（保留本次写入 key）。 */
+    private void evictOldest(String currentKey) {
+        int excess = lastBeat.size() - MAX_ENTRIES;
+        if (excess <= 0) {
+            return;
+        }
+        List<Map.Entry<String, Long>> candidates = new ArrayList<>(lastBeat.entrySet());
+        candidates.removeIf(e -> currentKey.equals(e.getKey()));
+        candidates.sort(Map.Entry.comparingByValue());
+        for (int i = 0; i < excess && i < candidates.size(); i++) {
+            lastBeat.remove(candidates.get(i).getKey(), candidates.get(i).getValue());
+        }
     }
 
     /** 当前跟踪的 key 数（测试与监控用）。 */

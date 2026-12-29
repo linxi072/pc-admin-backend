@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -41,6 +42,8 @@ public class ConfigService {
     private final DSLContext dsl;
     /** 整体引用替换实现原子重建，避免 forceRefresh 期间读线程命中空/半重建缓存。 */
     private volatile ConcurrentHashMap<String, ConfigVO> cache = new ConcurrentHashMap<>();
+    /** 缓存失效代次：回源读回填时比对，防止旧读覆盖写后失效。 */
+    private final AtomicLong cacheGeneration = new AtomicLong();
 
     /** 桥接自代码生成层 {@code Tables.SYS_CONFIG} 的类型安全表引用（B14）。 */
     private static final SqlTables.TableRef CONFIG = SqlTables.SYS_CONFIG;
@@ -74,6 +77,7 @@ public class ConfigService {
         List<ConfigVO> all = list();
         ConcurrentHashMap<String, ConfigVO> fresh = new ConcurrentHashMap<>();
         all.forEach(vo -> fresh.put(vo.configKey(), vo));
+        cacheGeneration.incrementAndGet();
         cache = fresh;
     }
 
@@ -90,6 +94,7 @@ public class ConfigService {
      * 按配置键动态读取：命中缓存直接返回；未命中则从库加载并回填缓存。
      */
     public ConfigVO getByKey(String key) {
+        long generation = cacheGeneration.get();
         ConcurrentHashMap<String, ConfigVO> snapshot = cache;
         ConfigVO cached = snapshot.get(key);
         if (cached != null) {
@@ -102,7 +107,10 @@ public class ConfigService {
             return null;
         }
         ConfigVO vo = toVO(c);
-        snapshot.putIfAbsent(key, vo);
+        // 期间若发生写失效或整体刷新，不得把旧值回填进任何代次的缓存
+        if (cacheGeneration.get() == generation) {
+            snapshot.putIfAbsent(key, vo);
+        }
         return vo;
     }
 
@@ -121,7 +129,10 @@ public class ConfigService {
         c.setEditable(req.editable() == null ? 1 : req.editable());
         c.setStatus(RecordStatus.normalize(req.status()));
         SqlWriters.insert(dsl, CONFIG, c);
-        EventPublishers.runAfterCommit(() -> cache.remove(req.configKey()));
+        EventPublishers.runAfterCommit(() -> {
+            cacheGeneration.incrementAndGet();
+            cache.remove(req.configKey());
+        });
         return c.getId();
     }
 
@@ -143,6 +154,7 @@ public class ConfigService {
         c.setStatus(RecordStatus.mergeOrKeep(req.status(), existing.getStatus()));
         SqlWriters.updateById(dsl, CONFIG, id, c);
         EventPublishers.runAfterCommit(() -> {
+            cacheGeneration.incrementAndGet();
             cache.remove(oldKey);
             cache.remove(req.configKey());
         });
@@ -152,7 +164,10 @@ public class ConfigService {
     public void delete(Long id) {
         SysConfigDO existing = FetchSupport.requirePresent(SqlWriters.fetchById(dsl, CONFIG, SysConfigDO.class, id), "配置不存在");
         SqlWriters.delete(dsl, CONFIG, id, true);
-        EventPublishers.runAfterCommit(() -> cache.remove(existing.getConfigKey()));
+        EventPublishers.runAfterCommit(() -> {
+            cacheGeneration.incrementAndGet();
+            cache.remove(existing.getConfigKey());
+        });
     }
 
     private ConfigVO toVO(SysConfigDO c) {

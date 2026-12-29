@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 心跳节流的间隔语义与并发独占配额回归。 */
+/** 心跳节流的间隔语义、并发独占配额与硬容量上限回归。 */
 class HeartbeatThrottleTest {
 
     @Test
@@ -48,5 +48,17 @@ class HeartbeatThrottleTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void capsEntriesDuringBurstOfNewDeviceIds() {
+        HeartbeatThrottle throttle = new HeartbeatThrottle(60_000L);
+        long now = 1_700_000_000_000L;
+        for (int i = 0; i < HeartbeatThrottle.MAX_ENTRIES + 250; i++) {
+            assertTrue(throttle.tryAcquire("u1|device-" + i, now));
+        }
+        assertTrue(throttle.size() <= HeartbeatThrottle.MAX_ENTRIES,
+                "突发新 deviceId 不得突破硬上限，实际=" + throttle.size());
+        assertEquals(0, throttle.purge(now), "同一心跳周期内不应有过期条目");
     }
 }

@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 缓存回填与心跳内存边界：`TokenVersionCache` / `ConfigService` 增加失效代次屏障，
+  拒绝「回源旧读」在 bump/写失效后回填覆盖新值；`HeartbeatThrottle` 在 2 周期陈旧清理
+  后仍超 `MAX_ENTRIES` 时按最早心跳时间强制淘汰，封堵突发新 deviceId 的内存无界增长；
+  扩充 `HeartbeatThrottleTest`（1 例）并新增 `TokenVersionCacheTest`（1 例）
 - 出站安全边界与 OAuth2 防滥用：抽出 `common.net.OutboundUrlRules`（静态协议/主机/私网 IP 校验 +
   DNS 全记录公网校验），告警分发与通知机器人适配器（Webhook/钉钉/企微）复用并禁用 HTTP 重定向，
   封堵消息自带 `webhookUrl` 的 SSRF；`RateLimitFilter` 的 `/oauth2/token` 限流键移除客户端可控

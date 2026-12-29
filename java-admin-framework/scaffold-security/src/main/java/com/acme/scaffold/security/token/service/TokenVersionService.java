@@ -48,6 +48,7 @@ public class TokenVersionService {
         if (userId == null) {
             return null;
         }
+        long generation = cache.generation();
         Integer cached = cache.get(userId);
         if (cached != null) {
             return cached;
@@ -59,7 +60,8 @@ public class TokenVersionService {
                 .fetchOne();
         Integer version = row == null ? null : row.value1();
         if (version != null) {
-            cache.put(userId, version);
+            // 仅当期间未发生 bump/clear 才回填，避免旧读覆盖新版本
+            cache.putIfGeneration(userId, version, generation);
         }
         return version;
     }

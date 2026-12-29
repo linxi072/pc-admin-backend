@@ -24,6 +24,8 @@ public class TokenVersionCache {
 
     private final long ttlMillis;
     private final ConcurrentHashMap<Long, Entry> entries = new ConcurrentHashMap<>();
+    /** 失效代次：回源读-old 版本回填时须比对代次，避免覆盖写后失效。 */
+    private final AtomicLong generation = new AtomicLong();
     private final AtomicLong hitCount = new AtomicLong();
     private final AtomicLong missCount = new AtomicLong();
     private final AtomicLong evictCount = new AtomicLong();
@@ -59,11 +61,29 @@ public class TokenVersionCache {
         entries.put(userId, new Entry(version, System.currentTimeMillis()));
     }
 
+    /** 当前失效代次（供回源读回填时做乐观屏障）。 */
+    public long generation() {
+        return generation.get();
+    }
+
+    /**
+     * 仅当缓存未被失效（代次未变）时才回填回源读到的版本，
+     * 防止「旧读慢返回」在 bump 之后把旧版本写回缓存。
+     */
+    public boolean putIfGeneration(Long userId, Integer version, long expectedGeneration) {
+        if (userId == null || version == null || generation.get() != expectedGeneration) {
+            return false;
+        }
+        return entries.putIfAbsent(userId, new Entry(version, System.currentTimeMillis())) == null;
+    }
+
     /** 版本递增后主动失效，保证下一次读取拿到新值。 */
     public void invalidate(Collection<Long> userIds) {
         if (userIds == null) {
             return;
         }
+        // 先推进代次再移除条目：此后任何旧代次的回源回填都会被拒绝
+        generation.incrementAndGet();
         userIds.forEach(entries::remove);
     }
 
@@ -73,6 +93,7 @@ public class TokenVersionCache {
 
     /** 清空全部条目（缓存监控页「清理」操作，清理后下次读取回源 DB）。 */
     public void clear() {
+        generation.incrementAndGet();
         evictCount.addAndGet(entries.size());
         entries.clear();
     }
