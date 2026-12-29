@@ -98,7 +98,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     }
 
     @Override
-    public void start() {
+    public synchronized void start() {
         if (running) {
             return;
         }
@@ -111,7 +111,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
     }
 
     @Override
-    public void stop() {
+    public synchronized void stop() {
         if (!running) {
             return;
         }

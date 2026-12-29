@@ -41,6 +41,8 @@ public final class GatewayNode {
     private final String gatewayId;
 
     private final ConnectionRegistry registry = new ConnectionRegistry();
+    /** 序列化同用户并发握手的路由注册、被踢连接摘除与 sessions.put，避免幽灵会话。 */
+    private final Object handshakeLock = new Object();
     private final BackpressureCounter backpressure = new BackpressureCounter();
     private final DrainState drain;
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
@@ -125,18 +127,21 @@ public final class GatewayNode {
         }
 
         String userId = authResult.userId();
-        String evicted = registry.register(channel.connId(), userId, gatewayId, now);
-        if (evicted != null) {
-            Session old = sessions.remove(evicted);
-            if (old != null) {
-                old.markClosed();
-                old.channel().close(settings.closeCodeSessionReplaced(), "session replaced by reconnect");
+        final Session session;
+        synchronized (handshakeLock) {
+            String evicted = registry.register(channel.connId(), userId, gatewayId, now);
+            if (evicted != null) {
+                Session old = sessions.remove(evicted);
+                if (old != null) {
+                    old.markClosed();
+                    old.channel().close(settings.closeCodeSessionReplaced(), "session replaced by reconnect");
+                }
             }
+            session = new Session(channel.connId(), userId, registry.findConn(userId)
+                    .map(RouteEntry::epoch).orElse(0L), now, channel,
+                    new RateLimiter(settings.ratePerConnPerSec(), settings.burstPerConn(), clock));
+            sessions.put(channel.connId(), session);
         }
-        Session session = new Session(channel.connId(), userId, registry.findConn(userId)
-                .map(RouteEntry::epoch).orElse(0L), now, channel,
-                new RateLimiter(settings.ratePerConnPerSec(), settings.burstPerConn(), clock));
-        sessions.put(channel.connId(), session);
         return HandshakeOutcome.ok(session);
     }
 

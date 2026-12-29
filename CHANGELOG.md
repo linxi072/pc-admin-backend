@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 并发安全：`OrderedKafkaConsumer.start/stop` 加实例锁消除重复 worker 与仅中断最后一个 worker 的泄漏；
+  `GatewayNode` 握手注册以 `handshakeLock` 序列化 `registry.register`、旧会话摘除与 `sessions.put`，
+  消除同用户并发重连产生幽灵会话与通道泄漏
 - 事务事件一致性：新增 `common.event.EventPublishers.publishAfterCommit`，`UserService` 禁用事件
   调整至角色/部门校验之后且事务提交后发布，`CmsArticleService` 发布事件改为提交后广播，
   消除回滚后仍踢下线或下游消费未落库文章的问题；新增 `EventPublishersTest`（2 例）
