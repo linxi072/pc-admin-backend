@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 通知聚合并发：`ddl.sql` 补齐 `sys_notification_digest` 的 `uk_user_channel_type(user_id, channel, msg_type)`
+  唯一键（代码注释早已声明但 DDL 缺失），新增 `db/upgrade/V1.1.0__notification_digest_unique_key.sql`
+  存量库幂等升级脚本；`NotificationDigestService.enqueue` 增加 64 条按聚合键分条锁防止同 JVM
+  并发「先查后插」重复建行；同步更新 `db/init/README.md`
 - 调度一致性：`JobService.start` 在 Quartz 注册成功但数据库状态落库失败时撤销本次调度注册，
   避免残留仍会触发的孤儿任务；抽出 `cancelRegisteredRef` 复用取消逻辑
 - 并发安全：`OrderedKafkaConsumer.start/stop` 加实例锁消除重复 worker 与仅中断最后一个 worker 的泄漏；

@@ -24,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +77,16 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class NotificationDigestService {
     private static final SqlTables.TableRef USER = SqlTables.SYS_USER;
+
+    /** 同 JVM 内按聚合键分条的锁：避免「先查后插」并发重复建行；跨实例由 DB 唯一键兜底。 */
+    private static final int ENQUEUE_STRIPES = 64;
+    private static final Object[] ENQUEUE_LOCKS = new Object[ENQUEUE_STRIPES];
+
+    static {
+        for (int i = 0; i < ENQUEUE_STRIPES; i++) {
+            ENQUEUE_LOCKS[i] = new Object();
+        }
+    }
 
     /** 统计截止时刻格式（摘要正文 {@code ${date}}）。 */
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN);
@@ -151,37 +162,39 @@ public class NotificationDigestService {
         int maxItems = properties.getMaxItems();
         List<SysNotificationDigestDO> flushRows = new ArrayList<>(userIds.size());
         for (Long userId : userIds) {
-            SysNotificationDigestDO exist = fetchRow(userId, channel, msgType);
-            int newCount = (exist != null && exist.getItemCount() != null ? exist.getItemCount() : 0) + 1;
-            List<String> items = exist != null ? readItems(exist.getItemsJson()) : new ArrayList<>();
-            if (!item.isEmpty()) {
-                items = NotificationDigestRules.appendItem(items, item, maxItems);
-            }
-            String itemsJson = writeItems(items);
-            if (exist != null) {
-                SysNotificationDigestDO patch = new SysNotificationDigestDO();
-                patch.setItemCount(newCount);
-                patch.setItemsJson(itemsJson);
-                patch.setLastAt(now);
-                SqlWriters.updateById(dsl, DIGEST, exist.getId(), patch);
-                exist.setItemCount(newCount);
-                exist.setItemsJson(itemsJson);
-                exist.setLastAt(now);
-                if (newCount >= threshold) {
-                    flushRows.add(exist);
+            synchronized (enqueueLock(userId, channel, msgType)) {
+                SysNotificationDigestDO exist = fetchRow(userId, channel, msgType);
+                int newCount = (exist != null && exist.getItemCount() != null ? exist.getItemCount() : 0) + 1;
+                List<String> items = exist != null ? readItems(exist.getItemsJson()) : new ArrayList<>();
+                if (!item.isEmpty()) {
+                    items = NotificationDigestRules.appendItem(items, item, maxItems);
                 }
-            } else {
-                SysNotificationDigestDO row = new SysNotificationDigestDO();
-                row.setUserId(userId);
-                row.setChannel(channel.name());
-                row.setMsgType(msgType);
-                row.setItemCount(newCount);
-                row.setItemsJson(itemsJson);
-                row.setFirstAt(now);
-                row.setLastAt(now);
-                SqlWriters.insert(dsl, DIGEST, row);
-                if (newCount >= threshold) {
-                    flushRows.add(row);
+                String itemsJson = writeItems(items);
+                if (exist != null) {
+                    SysNotificationDigestDO patch = new SysNotificationDigestDO();
+                    patch.setItemCount(newCount);
+                    patch.setItemsJson(itemsJson);
+                    patch.setLastAt(now);
+                    SqlWriters.updateById(dsl, DIGEST, exist.getId(), patch);
+                    exist.setItemCount(newCount);
+                    exist.setItemsJson(itemsJson);
+                    exist.setLastAt(now);
+                    if (newCount >= threshold) {
+                        flushRows.add(exist);
+                    }
+                } else {
+                    SysNotificationDigestDO row = new SysNotificationDigestDO();
+                    row.setUserId(userId);
+                    row.setChannel(channel.name());
+                    row.setMsgType(msgType);
+                    row.setItemCount(newCount);
+                    row.setItemsJson(itemsJson);
+                    row.setFirstAt(now);
+                    row.setLastAt(now);
+                    SqlWriters.insert(dsl, DIGEST, row);
+                    if (newCount >= threshold) {
+                        flushRows.add(row);
+                    }
                 }
             }
         }
@@ -327,6 +340,11 @@ public class NotificationDigestService {
         Set<Long> unique = new LinkedHashSet<>(ids);
         unique.remove(null);
         return new ArrayList<>(unique);
+    }
+
+    private static Object enqueueLock(Long userId, Channel channel, String msgType) {
+        int idx = Math.floorMod(Objects.hash(userId, channel, msgType), ENQUEUE_STRIPES);
+        return ENQUEUE_LOCKS[idx];
     }
 
     private SysNotificationDigestDO fetchRow(Long userId, Channel channel, String msgType) {

@@ -49,9 +49,12 @@ DDL / DML 各自的语句**保持原版本链的相对执行顺序**，绝大多
 
 - **仅空库一次执行**：内含非幂等的 `CREATE TABLE` / `ALTER TABLE` / `CREATE INDEX`，
   重复执行会报「表/列已存在」。存量库升级须由 DBA 逐项评估差异。
-- **存量库增量升级**：`../upgrade/V1.1.0__idempotency_unique_key.sql` 为已部署环境补齐
-  `sys_idempotency_record` 的 `(tenant_id, idempotency_key, api_scope)` 唯一键（含冲突预检、
-  可选去重语句与 `information_schema` 幂等守卫）；全新空库已由 `ddl.sql` 内联该约束，无需执行。
+- **存量库增量升级**：`../upgrade/` 提供两份幂等补齐脚本（均含冲突预检、可选去重/合并语句与
+  `information_schema` 守卫，全新空库已由 `ddl.sql` 内联约束，无需执行）：
+  - `V1.1.0__idempotency_unique_key.sql`：`sys_idempotency_record` 的
+    `(tenant_id, idempotency_key, api_scope)` 唯一键；
+  - `V1.1.0__notification_digest_unique_key.sql`：`sys_notification_digest` 的
+    `(user_id, channel, msg_type)` 唯一键 `uk_user_channel_type`（防并发重复摘要）。
 - **字符集**：`utf8mb4_0900_ai_ci`（MySQL 8）。若服务端不支持 0900 排序规则，
   把两个文件中的建库 / 显式 `COLLATE` 改为 `utf8mb4_general_ci`。
 - **库名**：`scaffold` 须与 `application-*.yml` 的 `DB_PRIMARY_URL` 一致，
