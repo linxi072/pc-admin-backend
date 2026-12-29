@@ -28,8 +28,11 @@ from gate_lib import (  # noqa: E402
 # 手工运维版本豁免：允许出现在文档/代码中但不受 V5 管控的版本串
 DOC_JAR_FILES = [
     os.path.join(BACKEND_ROOT, "README.md"),
-    os.path.join(BACKEND_ROOT, "docs", "USAGE.md"),
-]
+] + sorted(
+    os.path.join(BACKEND_ROOT, "docs", f)
+    for f in os.listdir(os.path.join(BACKEND_ROOT, "docs"))
+    if f.endswith(".md")
+)
 
 CHANGELOG_PATH = os.path.join(REPO_ROOT, "CHANGELOG.md")
 
@@ -55,14 +58,21 @@ def main() -> int:
             fail(f"{name}/pom.xml 自身 project version={p['project_version']} 与根 POM 不一致（应省略以继承）")
 
     # V2 模块间依赖不得硬编码错误版本（允许省略 version / ${project.version}；若写死必须等于根版本）
-    dep_ver_re = re.compile(
-        r"<dependency>\s*<groupId>com\.acme\.scaffold</groupId>\s*"
-        r"<artifactId>(scaffold-[a-z]+)</artifactId>\s*<version>([^<]+)</version>", re.S)
+    # 按 <dependency> 块独立提取子元素，不依赖 groupId/artifactId/version 的书写顺序
+    dep_block_re = re.compile(r"<dependency>(.*?)</dependency>", re.S)
+
+    def tag_value(block: str, tag: str) -> str | None:
+        m = re.search(rf"<{tag}>\s*([^<]+?)\s*</{tag}>", block)
+        return m.group(1) if m else None
+
     for name, pom_path in module_poms().items():
         text = read_text(pom_path)
-        for m in dep_ver_re.finditer(text):
-            aid, ver = m.group(1), m.group(2)
-            if ver not in INHERIT and ver != version:
+        for block in dep_block_re.findall(text):
+            if tag_value(block, "groupId") != "com.acme.scaffold":
+                continue
+            aid = tag_value(block, "artifactId")
+            ver = tag_value(block, "version")
+            if aid and ver and ver not in INHERIT and ver != version:
                 fail(f"{name}/pom.xml 内部依赖 {aid} 硬编码 version={ver} ≠ {version}（建议省略 version）")
 
     # V3 前端版本一致

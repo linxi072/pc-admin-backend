@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- CI 与版本门禁：CI 的 SFC 扫描改用 `find -print0 | xargs -0`，消除含空格路径分词；
+  `check-version.py` V2 按 `<dependency>` 块独立提取字段（与元素顺序无关），
+  V5  jar 版本扫描扩展至 `docs/*.md` 全量文档
 - 质量门禁：`check-cluster-layout.py` 移除 36 簇硬编码快照，改为实时解析
   `docs/DIRECTORY.md` §4 六张簇表并校验 6 模块 56 簇的磁盘一致性；同步修正文档说明
 - 质量门禁：`check-java-hygiene.py` 将 H12/H13 由文件级放行改为逐处构造点校验

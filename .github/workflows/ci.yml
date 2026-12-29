@@ -40,9 +40,7 @@ jobs:
         run: node java-admin-framework/scripts/i18n-leak-scan.mjs pc-admin-vue3-vite/src
 
       - name: 前端 SFC 单文件规范扫描（views 全量）
-        run: |
-          FILES=$(find pc-admin-vue3-vite/src -name "*.vue" | tr '\n' ' ')
-          node java-admin-framework/scripts/check-sfc.mjs $FILES
+        run: find pc-admin-vue3-vite/src -name "*.vue" -print0 | xargs -0 node java-admin-framework/scripts/check-sfc.mjs
 
   # ─── 2. 后端构建 + 测试（含 JaCoCo 覆盖率产出）──────────────────────────
   backend:
