@@ -58,10 +58,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 // 否则可绕过登录侧的验证码与登录限流策略
                 || ("/oauth2/token".equals(uri) && post);
         if (authEndpoint) {
-            // OAuth2 端点按 client_id + IP 双维度限流，避免多客户端共用同一 IP 配额互相挤占；
-            // 匿名验证码端点单独按 IP 计数，避免与登录共享配额
+            // 认证前限流键不得包含客户端可控的 client_id：否则攻击者不断更换 client_id
+            // 即可为每个值获取独立配额，绕过登录/令牌端点的防爆破阈值并放大 Redis 键基数；
+            // 故 /oauth2/token 与登录端点统一按可信代理解析出的 IP 计数。
             String key = captchaEndpoint ? "captcha:" + clientIp(request)
-                    : "/oauth2/token".equals(uri) ? "oauth2:" + clientId(request) + ":" + clientIp(request)
+                    : "/oauth2/token".equals(uri) ? "oauth2:" + clientIp(request)
                     : "login:" + clientIp(request);
             if (!rateLimiter.tryAcquire(key, MAX_PER_WINDOW, WINDOW_SECONDS)) {
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
@@ -71,31 +72,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
-    }
-
-    /**
-     * 取 OAuth2 客户端标识（优先表单参数 {@code client_id}，其次 Basic 认证头的前半段），
-     * 用于把令牌端点的限流键细化到客户端维度。
-     */
-    private String clientId(HttpServletRequest request) {
-        String clientId = request.getParameter("client_id");
-        if (clientId != null && !clientId.isBlank()) {
-            return clientId;
-        }
-        String authorization = request.getHeader("Authorization");
-        if (authorization != null && authorization.startsWith("Basic ")) {
-            try {
-                String decoded = new String(java.util.Base64.getDecoder().decode(authorization.substring(6)),
-                        java.nio.charset.StandardCharsets.UTF_8);
-                int idx = decoded.indexOf(':');
-                if (idx > 0) {
-                    return decoded.substring(0, idx);
-                }
-            } catch (IllegalArgumentException ignored) {
-                // 畸形 Basic 头：退化为匿名键，由令牌端点自身返回 invalid_client
-            }
-        }
-        return "anonymous";
     }
 
     /**

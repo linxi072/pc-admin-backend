@@ -1,14 +1,13 @@
 package com.acme.scaffold.monitor.alert.service;
 
+import com.acme.scaffold.common.net.OutboundUrlRules;
 import com.acme.scaffold.monitor.alert.AlertInboxEntry;
 import com.acme.scaffold.monitor.alert.rules.AlertRuleRules;
 import com.acme.scaffold.monitor.entity.AlertRuleDO;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
 import java.net.URI;
-import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -65,7 +64,7 @@ public class AlertDispatchService {
             return;
         }
         try {
-            if (!isPublicHost(URI.create(url.trim()).getHost())) {
+            if (!OutboundUrlRules.isPublicHost(URI.create(url.trim()).getHost())) {
                 log.warn("告警规则[{}]出站 Webhook 目标解析为非公网地址，已拒绝分发", rule.getRuleName());
                 return;
             }
@@ -86,21 +85,4 @@ public class AlertDispatchService {
         }
     }
 
-    /** 出站前解析全部 DNS A/AAAA 记录：任一记录指向非公网地址即拒绝，抑制 DNS 重绑定。 */
-    private boolean isPublicHost(String host) {
-        try {
-            InetAddress[] addresses = InetAddress.getAllByName(host);
-            if (addresses.length == 0) {
-                return false;
-            }
-            for (InetAddress addr : addresses) {
-                if (!AlertRuleRules.isPublicAddress(addr)) {
-                    return false;
-                }
-            }
-            return true;
-        } catch (UnknownHostException e) {
-            return false;
-        }
-    }
 }

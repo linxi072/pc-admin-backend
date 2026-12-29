@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 出站安全边界与 OAuth2 防滥用：抽出 `common.net.OutboundUrlRules`（静态协议/主机/私网 IP 校验 +
+  DNS 全记录公网校验），告警分发与通知机器人适配器（Webhook/钉钉/企微）复用并禁用 HTTP 重定向，
+  封堵消息自带 `webhookUrl` 的 SSRF；`RateLimitFilter` 的 `/oauth2/token` 限流键移除客户端可控
+  `client_id` 防配额放大；`OAuth2ConsentEndpoint` 按 `jti` 一次性消费 consent_token 防有效期内重放；
+  新增 `OutboundUrlRulesTest`（2 例）
 - 定时任务并发与终态一致性：`JobService` 的 `update/start/pause/delete` 串行化，
   消除并发启动 ONE_TIME 任务生成随机引用导致旧触发器成为孤儿、重复执行的问题；
   `JobExecutor` 在 ONE_TIME 成功置 `COMPLETED` 时同步清空过期 `scheduler_ref`

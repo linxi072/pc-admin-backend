@@ -6,6 +6,7 @@ import com.acme.scaffold.security.oauth2.dto.ConsentRequest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,12 +26,17 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code consent_token} 回传 allow/deny 决策。允许后记录同意（支持「记住授权」），并签发一次性授权码
  * （code 绑定 consent_token 中的 PKCE 挑战、scope 与 redirect_uri），由调用方继续走令牌端点兑换。</p>
  *
- * <p>端点要求已认证（Bearer）；且 consent_token 的 subject 须与当前登录用户一致，杜绝跨用户授权。</p>
+ * <p>端点要求已认证（Bearer）；且 consent_token 的 subject 须与当前登录用户一致，杜绝跨用户授权。
+ * consent_token 的 {@code jti} 在签发授权码前一次性消费，防止有效期内重放换取多个授权码/令牌。</p>
  */
 @RestController
 @RequestMapping("/oauth2")
 public class OAuth2ConsentEndpoint {
 
+    /** 已消费 consent_token jti 的最大保留数（有界，按过期时间淘汰）。 */
+    private static final int MAX_CONSUMED_JTIS = 10_000;
+
+    private final Map<String, Long> consumedJtis = new ConcurrentHashMap<>();
     private final OAuth2AuthorizationCodeService codeService;
     private final OAuth2ConsentService consentService;
     private final NimbusJwtDecoder rs256Decoder;
@@ -64,6 +70,13 @@ public class OAuth2ConsentEndpoint {
             return error(HttpStatus.BAD_REQUEST, "access_denied", "用户拒绝授权");
         }
 
+        String jti = jwt.getId();
+        if (jti == null || jti.isBlank()
+                || !consumeJti(jti, jwt.getExpiresAt() == null
+                        ? System.currentTimeMillis() + 60_000L : jwt.getExpiresAt().toEpochMilli())) {
+            return error(HttpStatus.BAD_REQUEST, "invalid_grant", "consent_token 无效、缺少 jti 或已被使用");
+        }
+
         String clientId = jwt.getClaimAsString("client_id");
         String scope = jwt.getClaimAsString("scope");
         String redirectUri = jwt.getClaimAsString("redirect_uri");
@@ -93,6 +106,19 @@ public class OAuth2ConsentEndpoint {
             resp.put("state", state);
         }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(resp);
+    }
+
+    /** 原子消费 jti（首次返回 true），按过期时间清理并限制内存上限。 */
+    private boolean consumeJti(String jti, long expiresAt) {
+        long now = System.currentTimeMillis();
+        consumedJtis.entrySet().removeIf(e -> e.getValue() <= now);
+        if (consumedJtis.putIfAbsent(jti, expiresAt) != null) {
+            return false;
+        }
+        if (consumedJtis.size() > MAX_CONSUMED_JTIS) {
+            consumedJtis.remove(jti, expiresAt);
+        }
+        return true;
     }
 
     private static CurrentPrincipal currentPrincipal() {

@@ -1,10 +1,15 @@
 package com.acme.scaffold.system.notification.adapter;
 
+import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.exception.BusinessException;
+import com.acme.scaffold.common.net.OutboundUrlRules;
 import com.acme.scaffold.system.notification.config.WebhookProperties;
 import com.acme.scaffold.system.notification.domain.repository.WebhookClient;
 import com.acme.scaffold.system.notification.domain.rule.WebhookSignatureRules;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -12,6 +17,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
@@ -34,16 +40,28 @@ public class RestTemplateWebhookClient implements WebhookClient {
 
     public RestTemplateWebhookClient(RestTemplateBuilder builder, WebhookProperties properties,
                                      ObjectMapper objectMapper) {
-        this.restTemplate = builder
-                .setConnectTimeout(Duration.ofMillis(properties.getConnectTimeoutMs()))
-                .setReadTimeout(Duration.ofMillis(properties.getTimeoutMs()))
-                .build();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(HttpURLConnection connection, String httpMethod) throws IOException {
+                super.prepareConnection(connection, httpMethod);
+                // 禁止 302 跟随跳转，避免合法公网地址重定向至内网（SSRF）
+                connection.setInstanceFollowRedirects(false);
+            }
+        };
+        factory.setConnectTimeout(Duration.ofMillis(properties.getConnectTimeoutMs()));
+        factory.setReadTimeout(Duration.ofMillis(properties.getTimeoutMs()));
+        this.restTemplate = builder.requestFactory(() -> factory).build();
         this.properties = properties;
         this.objectMapper = objectMapper;
     }
 
     @Override
     public void post(String url, Map<String, Object> body) {
+        // 出站前做静态 + DNS 公网校验，抑制用户可控 webhookUrl 的 SSRF 与 DNS 重绑定
+        if (!OutboundUrlRules.isSafeToPost(url)) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    "Webhook 目标地址非法或解析为非公网地址，已拒绝出站");
+        }
         String json;
         try {
             json = objectMapper.writeValueAsString(body);

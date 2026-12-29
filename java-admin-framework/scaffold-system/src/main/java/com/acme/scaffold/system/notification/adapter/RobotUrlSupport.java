@@ -2,6 +2,7 @@ package com.acme.scaffold.system.notification.adapter;
 
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
+import com.acme.scaffold.common.net.OutboundUrlRules;
 import com.acme.scaffold.common.notification.NotificationMessage;
 
 /**
@@ -26,6 +27,11 @@ final class RobotUrlSupport {
         }
         if (url == null || url.isBlank()) {
             throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, missingMessage);
+        }
+        // 消息可携带自定义 webhookUrl：必须做 SSRF 边界校验（复用公共出站 URL 规则）
+        if (!OutboundUrlRules.isValidWebhookUrl(url)) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    "Webhook 地址非法或指向内网，仅允许公网 http/https URL");
         }
         return url;
     }
