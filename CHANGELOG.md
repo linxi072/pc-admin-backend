@@ -24,6 +24,12 @@
 
 ### Fixed
 
+- 前端门禁脚本：新增共享词法工具 `gate-js-lib.mjs`（等长空白替换、字符串感知的
+  `stripJsComments` / 分块 `stripVueComments`），修复 `i18n-leak-scan.mjs` 与 `check-sfc.mjs`
+  因字符串内 `//`、`/*` 提前截断注释状态而静默放行、注释文案误报的问题；
+  `i18n-leak-scan.mjs` 校验目标目录存在性；`check-bundle-budget.mjs` 对 index.html
+  引用但缺失的首屏 JS 产物直接失败（原按 0 字节计入导致静默通过），并对引用去重；
+  修正 `check-java-hygiene.py` 文档字符串转义告警与 `check-all.py` H10–H15 说明
 - 前端分页查询：`FileManagementView` / `IdempotencyRecordView` / `LoginLogView` /
   `NotificationRecordView` / `NotificationTemplateView` / `SmsLogView` 的筛选框回车事件由
   `load` 改为已有的 `onSearch`（重置 `page=1`）；`UserView` / `PostView` / `TenantView` /

@@ -14,6 +14,7 @@
  * 退出码：0 通过；1 存在违规（阻断）。
  */
 import { readFileSync } from "node:fs";
+import { stripVueComments } from "./gate-js-lib.mjs";
 
 const files = process.argv.slice(2);
 if (files.length === 0) {
@@ -32,15 +33,16 @@ for (const file of files) {
     continue;
   }
   const rel = file;
+  const stripped = stripVueComments(text);
   if (!/<template[\s>]/.test(text)) { console.error(`[FAIL] ${rel}: S1 缺少 <template> 块`); failures++; }
   if (!/<script[\s>]/.test(text)) { console.error(`[FAIL] ${rel}: S1 缺少 <script> 块`); failures++; }
   else if (!/<script\s+setup[\s>]/.test(text)) { console.error(`[FAIL] ${rel}: S2 script 块未使用 <script setup>`); failures++; }
-  if (/from\s+['"]vue-i18n['"]/.test(text) || /useI18n\s*\(/.test(text)) {
+  if (/from\s+['"]vue-i18n['"]/.test(stripped) || /useI18n\s*\(/.test(stripped)) {
     console.error(`[FAIL] ${rel}: S3 引用已移除的 vue-i18n/useI18n`);
     failures++;
   }
   // 独立 t('...')：\bt\( 且不匹配 tx(
-  const tCall = /(^|[^\w$.])t\(\s*['"][^'"]+['"]/.test(text);
+  const tCall = /(^|[^\w$.])t\(\s*['"][^'"]+['"]/.test(stripped);
   if (tCall) { console.error(`[FAIL] ${rel}: S4 遗留独立 t('...') 调用（应内联中文或改 tx 静态字典）`); failures++; }
   const template = text.match(/<template[\s>][\s\S]*?<\/template>/)?.[0] || "";
   if (/v-model:current-page/.test(template)) {

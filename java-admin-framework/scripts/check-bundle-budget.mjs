@@ -37,11 +37,18 @@ if (!fs.existsSync(htmlPath) || !fs.existsSync(ASSETS_DIR)) {
 }
 
 const html = fs.readFileSync(htmlPath, 'utf8')
-const initialFiles = [...html.matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((m) => path.basename(m[1]))
+const initialFiles = [...new Set([...html.matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((m) => path.basename(m[1])))]
+let missingInitial = false
 const initialBytes = initialFiles.reduce((sum, name) => {
   const file = path.join(ASSETS_DIR, name)
-  return sum + (fs.existsSync(file) ? fs.statSync(file).size : 0)
+  if (!fs.existsSync(file)) {
+    fail(`index.html 引用的首屏 JS 产物缺失：${name}`)
+    missingInitial = true
+    return sum
+  }
+  return sum + fs.statSync(file).size
 }, 0)
+if (missingInitial) process.exit(1)
 
 const allJs = fs.readdirSync(ASSETS_DIR).filter((name) => name.endsWith('.js'))
 const sizes = allJs.map((name) => ({ name, bytes: fs.statSync(path.join(ASSETS_DIR, name)).size }))

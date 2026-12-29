@@ -14,10 +14,17 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { stripJsComments, stripVueComments } from "./gate-js-lib.mjs";
 
 const target = process.argv[2];
 if (!target) {
   console.error("[i18n-leak-scan] 未指定目录。用法：node scripts/i18n-leak-scan.mjs <src 目录>");
+  process.exit(1);
+}
+try {
+  if (!statSync(target).isDirectory()) throw new Error("不是目录");
+} catch (e) {
+  console.error(`[i18n-leak-scan] 目标目录不可用：${target}（${e.message}）`);
   process.exit(1);
 }
 
@@ -36,10 +43,9 @@ function walk(dir) {
     if (!/\.(vue|js)$/.test(name) || name === "i18n-leak-scan.mjs") continue;
     scanned++;
     const text = readFileSync(p, "utf8");
-    // 剔除注释内容（// 行注释、/* */ 块注释），避免注释文案中的 "t('key')" 误报
-    const stripped = text
-      .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-      .replace(/(^|\n)(\s*\/\/[^\n]*)/g, (m, nl) => nl + m.slice(nl.length).replace(/[^\n]/g, " "));
+    // 词法感知的等长注释剥离：保留字符串字面量、避免注释文案中的 "t('key')" 误报，
+    // 同时避免字符串中的 // 或 /* 把后续代码整体吞掉造成漏报
+    const stripped = name.endsWith(".vue") ? stripVueComments(text) : stripJsComments(text);
     const lines = stripped.split("\n");
     lines.forEach((line, i) => {
       if (/from\s+['"]vue-i18n['"]/.test(line) || /useI18n\s*\(/.test(line)) {

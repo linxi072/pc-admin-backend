@@ -20,7 +20,7 @@ check-all.py：质量门禁统一入口（重刻版）。
   5 cluster-layout   硬性  scaffold-system 子域簇 ≡ 权威清单
   6 permission       硬性  菜单权限码 ⊆ Java 权限码 + 豁免
   7 api-contract     硬性  前后端契约差异（strict：frontend_only 阻断）
-  8 java-hygiene     硬性  Java 并发/资源泄漏/日志卫生（H10–H14）
+  8 java-hygiene     硬性  Java 并发/资源泄漏/日志卫生（H10–H15）
 
 运行各步骤前默认执行门禁脚本自身的行为回归（--skip-tests 可跳过）。
 """

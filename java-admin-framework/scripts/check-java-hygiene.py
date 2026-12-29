@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-check-java-hygiene.py：Java 常见并发/资源泄漏/日志卫生静态门禁（H10–H14）。
+r"""
+check-java-hygiene.py：Java 常见并发/资源泄漏/日志卫生静态门禁（H10–H15）。
 
 检查项（仅扫描各模块 src/main/java，剥离注释与文本块后匹配）：
   H10 禁止 static SimpleDateFormat（线程不安全，改用 DateTimeFormatter / ThreadLocal）
