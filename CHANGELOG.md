@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 可观测性：`TenantInterceptor` 将租户 ID 写入请求属性，`OtlpTracingFilter` 在
+  `TenantContext` 被 afterCompletion 清空后仍可读取，修复 HTTP span / 租户指标恒无租户维度；
+  `SpanRecorder` 将缓冲与状态计数纳入同一锁，消除 `clear` 与并发 `record` 的计数不一致；
+  新增 `SpanRecorderTest`（1 例并发回归）
 - 实时协议：`FrameCodec.decode` 将 `Envelope` 构造期字段校验异常与空帧统一转为
   `CorruptFrameException`，避免非法 timestamp / 空白 msgId / 空白 key 穿透
   `GatewayNode.onFrame` 的 4003 协议拒绝与会话清理；新增 `FrameCodecTest`（1 例）

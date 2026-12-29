@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
-import java.util.concurrent.atomic.LongAdder;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,11 +29,11 @@ public class SpanRecorder implements SpanExporter {
     private final boolean enabled;
     private final int capacity;
 
-    /** 入队序（旧 → 新）的 span 环形缓冲；由锁保护。 */
+    /** 入队序（旧 → 新）的 span 环形缓冲与状态计数；全部由同一锁保护，保证 clear 与 record 原子一致。 */
     private final Deque<OtlpSpan> buffer = new ArrayDeque<>();
-    private final LongAdder okCount = new LongAdder();
-    private final LongAdder errorCount = new LongAdder();
-    private final LongAdder unsetCount = new LongAdder();
+    private long okCount;
+    private long errorCount;
+    private long unsetCount;
 
     public SpanRecorder(ObservabilityProperties properties) {
         ObservabilityProperties.Recorder recorder = properties.getRecorder();
@@ -85,11 +84,11 @@ public class SpanRecorder implements SpanExporter {
             while (buffer.size() > capacity) {
                 buffer.pollFirst();
             }
-        }
-        switch (span.status) {
-            case OK -> okCount.increment();
-            case ERROR -> errorCount.increment();
-            default -> unsetCount.increment();
+            switch (span.status) {
+                case OK -> okCount++;
+                case ERROR -> errorCount++;
+                default -> unsetCount++;
+            }
         }
     }
 
@@ -138,9 +137,9 @@ public class SpanRecorder implements SpanExporter {
         synchronized (buffer) {
             int size = buffer.size();
             buffer.clear();
-            okCount.reset();
-            errorCount.reset();
-            unsetCount.reset();
+            okCount = 0;
+            errorCount = 0;
+            unsetCount = 0;
             return size;
         }
     }
@@ -149,7 +148,7 @@ public class SpanRecorder implements SpanExporter {
     public RecorderStats stats() {
         synchronized (buffer) {
             return new RecorderStats(enabled, capacity, buffer.size(),
-                    okCount.sum(), errorCount.sum(), unsetCount.sum());
+                    okCount, errorCount, unsetCount);
         }
     }
 

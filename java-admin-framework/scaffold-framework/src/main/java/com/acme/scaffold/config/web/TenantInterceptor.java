@@ -52,6 +52,8 @@ public class TenantInterceptor implements HandlerInterceptor {
         long tenantId = TenantResolver.resolveTenantId(headerValue, claims, tenantProperties, platformAdmin);
 
         TenantContext.set(tenantId, platformAdmin);
+        // 在 HandlerInterceptor.afterCompletion 清空 ThreadLocal 后，过滤器仍可从请求属性读取租户维度
+        request.setAttribute(TenantContext.REQUEST_ATTRIBUTE_TENANT_ID, tenantId);
         return true;
     }
 

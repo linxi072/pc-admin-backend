@@ -63,8 +63,9 @@ public class OtlpTracingFilter extends OncePerRequestFilter {
             long endEpochNanos = startEpochNanos + (t1 - t0);
             int status = response.getStatus();
             OtlpSpan.StatusCode statusCode = status >= 500 ? OtlpSpan.StatusCode.ERROR : OtlpSpan.StatusCode.OK;
-            // R14：解析当前租户上下文（无设置时为 null，归入「无租户」维度，不污染租户视图）
-            Long tenantId = resolveTenantId();
+            // R14：TenantInterceptor.afterCompletion 在过滤器链返回前已清空 TenantContext，
+            // 故优先读取拦截器留在请求属性上的租户 ID，避免 HTTP span 的 tenantId 恒为 null
+            Long tenantId = resolveTenantId(request);
             OtlpSpan span = new OtlpSpan(
                     traceId, spanId, null,
                     request.getMethod() + " " + safePath(request),
@@ -90,8 +91,12 @@ public class OtlpTracingFilter extends OncePerRequestFilter {
         return uri == null ? "/" : uri;
     }
 
-    /** 当前租户 ID（无租户上下文时返回 null）。 */
-    private static Long resolveTenantId() {
+    /** 当前租户 ID：优先取拦截器请求属性，回落 ThreadLocal；无租户上下文时返回 null。 */
+    private static Long resolveTenantId(HttpServletRequest request) {
+        Object attr = request.getAttribute(TenantContext.REQUEST_ATTRIBUTE_TENANT_ID);
+        if (attr instanceof Long id) {
+            return id;
+        }
         TenantContext.TenantScope scope = TenantContext.current();
         return scope == null ? null : scope.tenantId();
     }

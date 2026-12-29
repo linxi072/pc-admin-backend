@@ -19,6 +19,9 @@ import java.util.function.Supplier;
  */
 public final class TenantContext {
 
+    /** Servlet 请求属性名：供拦截器在清理 ThreadLocal 后仍可为过滤器/观测链路提供租户维度。 */
+    public static final String REQUEST_ATTRIBUTE_TENANT_ID = "scaffold.request.tenantId";
+
     private static final ThreadLocal<TenantScope> HOLDER = new ThreadLocal<>();
 
     private TenantContext() {
