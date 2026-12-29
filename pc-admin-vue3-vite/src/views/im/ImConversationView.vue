@@ -176,10 +176,13 @@ async function loadConversations() {
   }
 }
 
+let messageSeq = 0
+
 async function selectConversation(conv) {
   activeConversationId.value = conv.id
   msgPage.value = 1
   await loadMessages()
+  if (conv.id !== activeConversationId.value) return
   // 打开会话即标记已读，并同步列表未读数
   try {
     await markConversationRead(conv.id)
@@ -190,20 +193,24 @@ async function selectConversation(conv) {
 }
 
 async function loadMessages() {
-  if (!activeConversationId.value) return
+  // 分页事件会传入页码，因此统一在函数内部递增代次，不接受外部序号参数
+  const seq = ++messageSeq
+  const convId = activeConversationId.value
+  if (!convId) return
   loadingMessages.value = true
   try {
-    const data = await listConversationMessages(activeConversationId.value, {
+    const data = await listConversationMessages(convId, {
       page: msgPage.value,
       size: msgSize.value
     })
+    if (seq !== messageSeq || convId !== activeConversationId.value) return
     messages.value = data.records || []
     msgTotal.value = data.total ?? 0
     await nextTick()
     // 消息按时间正序，滚动到底部展示最新
     msgScrollbar.value?.setScrollTop(999999)
   } finally {
-    loadingMessages.value = false
+    if (seq === messageSeq) loadingMessages.value = false
   }
 }
 
@@ -228,7 +235,11 @@ async function onRecall(msg) {
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
-  await recallMessage(msg.id)
+  try {
+    await recallMessage(msg.id)
+  } catch (e) {
+    return // 拦截器已统一提示
+  }
   ElMessage.success('已撤回')
   await loadMessages()
 }

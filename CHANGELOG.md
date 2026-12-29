@@ -24,6 +24,13 @@
 
 ### Fixed
 
+- 前端异步与生命周期：`http.js` 401 处理改为单次幂等守卫，避免并发 401 造成
+  `/login?redirect=/login?...` 嵌套跳转与重复清理会话，登录接口 401 不触发会话过期流程；
+  `requestRaw` 改为透传完整 axios 配置（signal/timeout/validateStatus/onUploadProgress）；
+  `FormDefinitionView` 与 `ImConversationView` 增加请求代次防旧响应错配，撤回失败不产生未处理拒绝；
+  `MaskStrategyView` 预览加代次锁与卸载失效；`BaseChart` 增加 disposed 守卫与 ResizeObserver 可用性检查；
+  `RuntimeMonitorView` 手动采样后刷新趋势图；`CodegenView` 复用 `saveBlobFromResponse` 统一下载；
+  新增 `http.test.js`（3 例）
 - 文件存储与日志/路由安全：`FileStorageService.resolve` 增加符号链接真实路径校验、
   `store` 使用 `NOFOLLOW_LINKS` 防越界读写；`FileService.deleteOne` 将物理删除延至事务提交后，
   避免回滚/秒传竞态删除仍被引用的文件；`MultiRegionRouter` 切换租户时保留

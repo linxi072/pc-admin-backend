@@ -95,21 +95,28 @@ function handleResize() {
   if (chart) chart.resize()
 }
 
+let disposed = false
+
 onMounted(async () => {
   await nextTick()
+  // async 挂载期间可能已卸载：避免 init(null) 抛错与卸载后创建无人 dispose 的图表
+  if (disposed || !el.value) return
   chart = init(el.value)
   render()
   // 点击下钻：把 ECharts 的点击参数（含坐标轴类目 name / 系列值）透传出去，
   // 由父组件判断是否触发下钻（向后兼容：旧调用方不监听 chart-click 时无任何副作用）。
   chart.on('click', (params) => emit('chart-click', params))
-  ro = new ResizeObserver(handleResize)
-  ro.observe(el.value)
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(handleResize)
+    ro.observe(el.value)
+  }
   window.addEventListener('resize', handleResize)
 })
 
 watch(() => [props.option, currentTheme.value], render, { deep: true })
 
 onBeforeUnmount(() => {
+  disposed = true
   if (ro) ro.disconnect()
   window.removeEventListener('resize', handleResize)
   if (chart) {

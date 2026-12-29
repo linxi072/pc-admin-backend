@@ -44,15 +44,25 @@ function injectAuthHeaders(cfg) {
  * 早期 rawAxios 漏配本拦截器，导致下载/导出/导入类请求的 HTTP 错误完全静默，
  * 且 401 不清理登录态（用户卡在死页）。
  */
+let authExpiredHandled = false
+
 async function handleHttpError(err) {
   const status = err.response?.status
-  if (status === 401) {
-    clearAuth()
-    closeRealtime()
-    import('../router').then((m) => m.default.replace({
-      path: '/login',
-      query: { redirect: m.default.currentRoute.value.fullPath }
-    }))
+  // 登录接口本身的 401 是凭据错误提示，不是会话过期，避免跳登录造成 redirect 嵌套
+  const isLoginRequest = typeof err.config?.url === 'string' && err.config.url.includes('/api/auth/login')
+  if (status === 401 && !isLoginRequest) {
+    if (!authExpiredHandled) {
+      authExpiredHandled = true
+      clearAuth()
+      closeRealtime()
+      import('../router').then((m) => {
+        const current = m.default.currentRoute.value.fullPath
+        const redirect = current.startsWith('/login') || current === '/' ? '' : current
+        return m.default.replace({ path: '/login', query: redirect ? { redirect } : {} })
+      }).finally(() => {
+        authExpiredHandled = false
+      })
+    }
     return Promise.reject(err)
   }
   const msg = await resolveErrorMessage(err)
@@ -103,6 +113,7 @@ rawAxios.interceptors.response.use(
 )
 
 export function requestRaw(config) {
-  const { method = 'GET', url, params, data, headers, responseType } = config
-  return rawAxios.request({ method, url, params, data, headers, responseType })
+  // 透传完整 axios 配置（signal / timeout / validateStatus / onUploadProgress 等），
+  // 避免白名单解构静默丢弃调用方配置
+  return rawAxios.request({ method: 'GET', ...config })
 }

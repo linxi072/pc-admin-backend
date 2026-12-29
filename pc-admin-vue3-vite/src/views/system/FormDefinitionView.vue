@@ -240,7 +240,10 @@ function resetForm() {
   designMode.value = 'design'
 }
 
+let editSeq = 0
+
 function openCreate() {
+  editSeq++
   isEdit.value = false
   editingId.value = null
   resetForm()
@@ -248,10 +251,12 @@ function openCreate() {
 }
 
 async function openEdit(row) {
+  const seq = ++editSeq
   isEdit.value = true
   editingId.value = row.id
   try {
     const def = await getFormDefinition(row.id)
+    if (seq !== editSeq || editingId.value !== row.id) return
     Object.assign(form, {
       formCode: def.formCode,
       formName: def.formName,
@@ -263,7 +268,10 @@ async function openEdit(row) {
     previewModel.value = {}
     dialogVisible.value = true
   } catch (e) {
-    /* 拦截器已统一提示 */
+    if (seq === editSeq) {
+      isEdit.value = false
+      editingId.value = null
+    }
   }
 }
 

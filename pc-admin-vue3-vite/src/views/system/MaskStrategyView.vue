@@ -385,15 +385,20 @@ const previewSample = ref('')
 const previewResult = ref('')
 const previewing = ref(false)
 
+let previewSeq = 0
+
 async function runPreview() {
   if (!form.sensitiveType) return
+  const seq = ++previewSeq
   previewing.value = true
   try {
-    previewResult.value = await previewMask(form.sensitiveType, previewSample.value)
+    const result = await previewMask(form.sensitiveType, previewSample.value)
+    if (seq !== previewSeq) return
+    previewResult.value = result
   } catch (e) {
-    previewResult.value = ''
+    if (seq === previewSeq) previewResult.value = ''
   } finally {
-    previewing.value = false
+    if (seq === previewSeq) previewing.value = false
   }
 }
 
@@ -405,6 +410,7 @@ watch([() => form.sensitiveType, previewSample], () => {
 })
 
 onBeforeUnmount(() => {
+  previewSeq++
   if (previewTimer) clearTimeout(previewTimer)
   previewTimer = null
 })
