@@ -15,7 +15,7 @@
                   :placeholder="'账号（模糊）'"
                   clearable
                   style="width: 180px"
-                  @keyup.enter="load"
+                  @keyup.enter="onSearch"
                 />
               </div>
               <div class="filter-group">
@@ -25,7 +25,7 @@
                   :placeholder="'IP（模糊）'"
                   clearable
                   style="width: 160px"
-                  @keyup.enter="load"
+                  @keyup.enter="onSearch"
                 />
               </div>
               <div class="filter-group">
@@ -54,7 +54,7 @@
             </div>
             <div class="toolbar-actions">
               <div class="action-buttons">
-                <el-button type="primary" :icon="Search" @click="load">{{ '查询' }}</el-button>
+                <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
                 <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
                 <el-button :icon="Download" @click="onExportSessionsCsv">{{ '导出当前页 CSV' }}</el-button>
               </div>
@@ -139,7 +139,7 @@
                   :placeholder="'账号（模糊）'"
                   clearable
                   style="width: 180px"
-                  @keyup.enter="loadRestrictions"
+                  @keyup.enter="onSearchRestrictions"
                 />
               </div>
               <div class="filter-group">
@@ -152,7 +152,7 @@
             </div>
             <div class="toolbar-actions">
               <div class="action-buttons">
-                <el-button type="primary" :icon="Search" @click="loadRestrictions">{{ '查询' }}</el-button>
+                <el-button type="primary" :icon="Search" @click="onSearchRestrictions">{{ '查询' }}</el-button>
                 <el-button :icon="RefreshLeft" @click="resetRestrictionQuery">{{ '重置' }}</el-button>
                 <el-button :icon="Download" @click="onExportRestrictionsCsv">{{ '导出当前页 CSV' }}</el-button>
               </div>
@@ -344,7 +344,9 @@ function isCurrentDevice(row) {
 // ------------------------------------------------------------------
 
 async function load(silent = false) {
-  if (!silent) loading.value = true
+  // 分页事件会把页码作为首个参数传入，只有显式 true 才视为静默刷新
+  const isSilent = silent === true
+  if (!isSilent) loading.value = true
   try {
     const data = await pageOnlineUsers({ ...query })
     rows.value = data.records
@@ -353,8 +355,13 @@ async function load(silent = false) {
     // 401 由 http 拦截器统一跳登录；其余错误已提示
     if (e?.response?.status !== 401) rows.value = []
   } finally {
-    if (!silent) loading.value = false
+    if (!isSilent) loading.value = false
   }
+}
+
+function onSearch() {
+  query.page = 1
+  load()
 }
 
 function onSelectionChange(val) {
@@ -462,6 +469,11 @@ async function loadRestrictions() {
   } finally {
     rLoading.value = false
   }
+}
+
+function onSearchRestrictions() {
+  rQuery.page = 1
+  loadRestrictions()
 }
 
 function resetRestrictionQuery() {

@@ -154,13 +154,13 @@
               :placeholder="'按路径/操作/操作人/traceId'"
               clearable
               style="width: 240px"
-              @keyup.enter="loadErrors"
+              @keyup.enter="onSearchErrors"
             />
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button type="primary" :icon="Search" @click="loadErrors">{{ '查询' }}</el-button>
+            <el-button type="primary" :icon="Search" @click="onSearchErrors">{{ '查询' }}</el-button>
           </div>
         </div>
       </div>
@@ -304,6 +304,12 @@ async function loadErrors() {
   } finally {
     errLoading.value = false
   }
+}
+
+/** 异常日志筛选查询：条件变化后回到第一页。 */
+function onSearchErrors() {
+  errQuery.page = 1
+  loadErrors()
 }
 
 /** 异常日志分页：每页条数变化后回到第一页。 */

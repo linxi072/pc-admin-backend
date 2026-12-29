@@ -8,7 +8,8 @@
  * S1 必须包含 <template> 与 <script> 块；
  * S2 script 块必须为 <script setup> 组合式 API；
  * S3 不得 import vue-i18n / useI18n（i18n 已移除，见 V1.0.9）；
- * S4 不得存在遗留独立 t('...') 调用（tx(...) 静态字典调用除外）。
+ * S4 不得存在遗留独立 t('...') 调用（tx(...) 静态字典调用除外）；
+ * S5 带分页的视图不得在筛选框回车事件中直接调用 load*（须经重置 page=1 的查询处理函数）。
  *
  * 退出码：0 通过；1 存在违规（阻断）。
  */
@@ -41,6 +42,13 @@ for (const file of files) {
   // 独立 t('...')：\bt\( 且不匹配 tx(
   const tCall = /(^|[^\w$.])t\(\s*['"][^'"]+['"]/.test(text);
   if (tCall) { console.error(`[FAIL] ${rel}: S4 遗留独立 t('...') 调用（应内联中文或改 tx 静态字典）`); failures++; }
+  const template = text.match(/<template[\s>][\s\S]*?<\/template>/)?.[0] || "";
+  if (/v-model:current-page/.test(template)) {
+    for (const m of template.matchAll(/@keyup\.enter="(load[A-Za-z0-9_]*)"/g)) {
+      console.error(`[FAIL] ${rel}: S5 分页筛选回车事件直接调用 ${m[1]}（未重置 page=1）`);
+      failures++;
+    }
+  }
 }
 
 if (failures > 0) {

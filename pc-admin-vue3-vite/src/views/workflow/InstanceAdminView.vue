@@ -343,6 +343,7 @@ async function submitReassign() {
     await reassignInstance(currentRow.value.processInstanceId, reassignForm.toUserId)
     ElMessage.success('已改派')
     reassignVisible.value = false
+    await load()
   } catch (e) {
     // 拦截器已统一提示（含 400/404/409）
   } finally {
@@ -387,6 +388,7 @@ async function submitMigrate() {
     await migrateInstance(currentRow.value.processInstanceId, migrateForm.toProcessDefinitionId)
     ElMessage.success('已迁移')
     migrateVisible.value = false
+    await load()
   } catch (e) {
     // 拦截器已统一提示（含 400/404 目标不存在或相同）
   } finally {

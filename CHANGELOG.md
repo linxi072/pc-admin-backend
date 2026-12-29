@@ -24,6 +24,13 @@
 
 ### Fixed
 
+- 前端分页查询：`FileManagementView` / `IdempotencyRecordView` / `LoginLogView` /
+  `NotificationRecordView` / `NotificationTemplateView` / `SmsLogView` 的筛选框回车事件由
+  `load` 改为已有的 `onSearch`（重置 `page=1`）；`UserView` / `PostView` / `TenantView` /
+  `OnlineUserView` / `AnnouncementView` / `StationMessageView` / `RuntimeMonitorView`
+  补齐 `onSearch*` 包装并替换筛选/查询入口，避免在第 N 页改条件后查询空页；
+  `OnlineUserView.load` 严格按 `silent === true` 判定静默刷新，消除分页参数被误当作 silent；
+  `InstanceAdminView` 改派/迁移成功后刷新实例列表；`check-sfc.mjs` 新增 S5 门禁防回归
 - 框架资源与故障注入：`DataSourceRegistry.destroy` 补 `@PreDestroy`（此前 destroy 无任何调用方，
   Hikari 连接池在容器关闭时泄漏），构造中途失败时关闭已创建的连接池；`ChaosFilter` ERROR 响应
   对 `description` 做 JSON 字符串转义，避免引号/反斜杠/控制字符生成非法 JSON；

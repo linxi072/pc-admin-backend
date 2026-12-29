@@ -226,13 +226,13 @@
               :placeholder="'按姓名/账号搜索'"
               clearable
               style="width: 200px"
-              @keyup.enter="loadReceipts"
+              @keyup.enter="onSearchReceipts"
             />
           </div>
         </div>
         <div class="toolbar-actions">
           <div class="action-buttons">
-            <el-button :icon="Search" @click="loadReceipts">{{ '查询' }}</el-button>
+            <el-button :icon="Search" @click="onSearchReceipts">{{ '查询' }}</el-button>
             <el-popconfirm
               :title="'将给未读用户发送站内信催办，确认继续？'"
               @confirm="onRemindUnread"
@@ -512,6 +512,11 @@ async function loadReceipts() {
   } finally {
     receiptLoading.value = false
   }
+}
+
+function onSearchReceipts() {
+  receiptQuery.page = 1
+  loadReceipts()
 }
 
 function onReceiptSizeChange(size) {

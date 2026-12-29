@@ -12,7 +12,7 @@
               clearable
               :prefix-icon="Search"
               style="width: 240px"
-              @keyup.enter="load"
+              @keyup.enter="onSearch"
             />
           </div>
           <div class="filter-group">
@@ -134,6 +134,11 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function onSearch() {
+  query.page = 1
+  load()
 }
 
 function onSortChange({ prop, order }) {
