@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 通知异步投递：`NotificationService.dispatchAsync` 超时后同步取消底层 `supplyAsync` 任务
+  （`orTimeout` 原本只结束外层 future），减少调用方超时重试与后台继续投递叠加导致的重复发送
 - 通知聚合并发：`ddl.sql` 补齐 `sys_notification_digest` 的 `uk_user_channel_type(user_id, channel, msg_type)`
   唯一键（代码注释早已声明但 DDL 缺失），新增 `db/upgrade/V1.1.0__notification_digest_unique_key.sql`
   存量库幂等升级脚本；`NotificationDigestService.enqueue` 增加 64 条按聚合键分条锁防止同 JVM

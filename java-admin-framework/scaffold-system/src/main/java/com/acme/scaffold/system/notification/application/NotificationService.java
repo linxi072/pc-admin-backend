@@ -373,7 +373,7 @@ public class NotificationService {
     }
 
     public CompletableFuture<Integer> dispatchAsync(NotificationMessage message, String templateCode) {
-        CompletableFuture<Integer> future = CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<Integer> work = CompletableFuture.supplyAsync(() -> {
             if (dispatchBreaker != null) {
                 // 熔断开启时 execute 直接抛 CircuitBreakerOpenException 快速失败，不占用下游
                 return dispatchBreaker.execute(() -> dispatch(message, templateCode));
@@ -382,8 +382,16 @@ public class NotificationService {
         }, notificationExecutor);
         long timeoutMs = retryProperties.getTimeoutMs();
         if (timeoutMs > 0) {
-            future = future.orTimeout(timeoutMs, TimeUnit.MILLISECONDS);
+            CompletableFuture<Integer> timed = work.orTimeout(timeoutMs, TimeUnit.MILLISECONDS);
+            // orTimeout 仅让外层 future 超时，不取消底层任务；调用方超时重试时若后台投递仍继续，
+            // 会造成重复发送。超时后主动 interrupt 底层投递任务以收敛副作用窗口。
+            timed.whenComplete((v, ex) -> {
+                if (ex instanceof java.util.concurrent.TimeoutException) {
+                    work.cancel(true);
+                }
+            });
+            return timed;
         }
-        return future;
+        return work;
     }
 }
