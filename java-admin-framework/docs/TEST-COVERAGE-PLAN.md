@@ -33,7 +33,9 @@
 
 ## 3. 第二批（1.2.0，按优先级）
 
-当前基线：后端 68 例（common 39 / security 8 / codegen 13 / framework 1 / extension 7），前端 32 例，合计 100 例。
+当前基线：后端 68 例（common 39 / security 8 / codegen 13 / framework 1 / extension 7），
+前端 46 例（7 个测试文件：realtimePolicy 9 / tree 9 / formSchema 14 / routeAccess 4 /
+connectivity 4 / csv 3 / httpError 3），合计 114 例。
 下一阶段优先补齐：
 
 1. **scaffold-security**：TokenService（签发/刷新/吊销轮换）、数据权限 SQL 织入、限流器、

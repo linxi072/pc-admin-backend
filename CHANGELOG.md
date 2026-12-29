@@ -8,6 +8,9 @@
 
 ### Added
 
+- 新增 [功能通用性评估与待确认清单](java-admin-framework/docs/FRAMEWORK-SCOPE-AUDIT.md)：
+  按 G1–G5 原则逐项评估全部已实现功能，列出 32 项偏离（高 12 / 中 15 / 低 5）的实现位置与影响范围，
+  仅呈现分析结果，不含处置建议。
 - 新增独立 `scaffold-extension` Maven 模块：承载插件清单扫描、外部 jar 加载/回滚/卸载与生命周期管理；
   扩展契约保留在 `common.plugin`，业务模块只依赖契约，`scaffold-admin` 聚合运行时。
 - 插件管理：重复扩展 id 拒绝覆盖、扩展注销 API、加载失败原子回滚（撤销注册/销毁 Bean/关闭类加载器）、
@@ -21,6 +24,9 @@
 
 ### Fixed
 
+- 质量门禁：`gate_lib` 剥离器支持字符字面量（`'\"'` 不再误开字符串状态）；`check-all.py` 校验未知步骤名并恢复脚本行为回归；
+  `check-version.py` 消除缺失 `package.json` 崩溃与版本前缀误命中；`check-directory.py` 将根 `CHANGELOG.md` 纳入死链扫描；
+  文档与 CI 注释统一为 8 步门禁口径。
 - 安全：租户覆盖头仅平台管理员可生效、写请求强制当前租户；数据权限/字段脱敏 fail-closed；
   幂等唯一键与并发抢占；OAuth2 授权码/刷新令牌原子兑换、自省鉴权与账号状态守卫；登录失败计数原子化。
 - 基础能力：脱敏正则分组与嵌套 JSON 容器、XFF 末端错误校验、XLSX 非法字符/非 BMP 字符、
@@ -64,7 +70,7 @@
   `PluginLifecycleEvent`（缺省 no-op，不破坏现有装配），补充生命周期回归单测并更新 `EXTENDING.md`。
 - 质量门禁：新增 `check-java-hygiene.py`（H10–H14，扫描 1021 个主源码文件），
   守护 static SimpleDateFormat、printStackTrace/System.out、URLClassLoader 未关闭、
-  压缩/文件流未使用 try-with-resources 与安全模块弱随机源；`check-all.py` 升级为 9 步全硬性门禁。
+  压缩/文件流未使用 try-with-resources 与安全模块弱随机源；`check-all.py` 升级为 8 步全硬性门禁。
 - 前端路由鉴权：`authState` 增加 `menusLoaded` 区分「未加载」与「已加载无授权」，修复菜单为空时
   fail-open；抽出 `utils/routeAccess.js` 按同模块菜单权限前缀放行 `/workflow/designer/:id`，
   修正设计器死路由并补 4 例单测。

@@ -22,7 +22,7 @@ mvn -f pom.xml -Pcoverage verify
 # 运行（唯一可部署模块）
 java -jar scaffold-admin/target/scaffold-admin-1.1.0.jar
 
-# 统一门禁入口（9 步硬性检查，全绿返回 EXIT=0）
+# 统一门禁入口（8 步硬性检查，全绿返回 EXIT=0）
 python3 scripts/check-all.py
 python3 scripts/check-all.py --only conventions,directory   # 只跑指定步骤
 python3 scripts/check-all.py --skip-tests                   # 跳过脚本行为回归
@@ -38,6 +38,7 @@ python3 scripts/check-all.py --test-tmpdir /tmp             # 兼容参数：受
 |---|---|---|
 | 后端单测与构建 | `mvn -f pom.xml test` | BUILD SUCCESS，surefire 用例全绿 |
 | 后端覆盖率 | `mvn -f pom.xml -Pcoverage verify` + CI `coverage-gate` | BUILD SUCCESS，JaCoCo 报告生成；聚合 INSTRUCTION≥0.10 / BRANCH≥0.05，弱模块告警 |
+| 版本一致性 | `python3 scripts/check-version.py` | 退出码 0（V1–V5：根 POM 与 15 模块 parent、内部依赖、前端版本、CHANGELOG、文档 jar 引用） |
 | 编码约定 | `python3 scripts/check-conventions.py` | 退出码 0（H1–H5：分层、依赖无环、数据类放置等） |
 | 标识符命名 | `python3 scripts/check-naming.py` | 退出码 0（N1–N4：类型 / 常量 / 方法 / 字段） |
 | 目录约定 | `python3 scripts/check-directory.py` | 退出码 0（15 模块白名单 / 启动类与配置归属 / 前端视图与路由 import / 文档死链 / 门禁脚本齐备） |
@@ -45,7 +46,7 @@ python3 scripts/check-all.py --test-tmpdir /tmp             # 兼容参数：受
 | 菜单权限码一致性 | `python3 scripts/check-permission.py` | 退出码 0（P1：菜单权限码 − 豁免 ⊆ 接口权限码，规则见 `docs/NAMING.md` §6） |
 | 前后端契约（硬性） | `python3 scripts/check-api-contract.py --strict` | `frontend_only` 为空且无重复注册时返回 0；扫描全部 `@RestController`（含 `*/api/`）、区分 HTTP method、解析路径常量与前端动态拼接 |
 | Java 卫生（硬性） | `python3 scripts/check-java-hygiene.py` | 退出码 0（H10–H14：static SimpleDateFormat / printStackTrace / 类加载器与流未关闭 / 安全模块弱随机） |
-| **统一入口** | `python3 scripts/check-all.py` | 一次编排上述 **9 步**，全部为硬性项，`EXIT=0` 方可合入 |
+| **统一入口** | `python3 scripts/check-all.py` | 一次编排上述 **8 步**，全部为硬性项，`EXIT=0` 方可合入 |
 
 > 从根聚合 pom 用 `-pl <module> -am`，**禁止**直接 `-f scaffold-admin/pom.xml` 单独构建。
 > 受限环境执行 Maven/Vitest 如遇子进程或临时目录权限错误，须在具备写权限的环境运行，勿把沙箱限制误判为项目失败。
