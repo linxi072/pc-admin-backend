@@ -8,6 +8,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>seq 水位（§3.3/§3.6）：
  * <ul>
  *   <li>{@code nextSeq}：网关分配的下一个下行序号（单调递增）；</li>
+ *   <li>{@code nextUplinkSeq}：网关为上行 DATA 帧分配的独立序号空间，
+ *       与下行序号隔离，避免上行发送消耗下行 ACK 水位制造虚假空洞；</li>
  *   <li>{@code lastAckedSeq}：客户端已确认水位（ACK 帧推进），补洞与
  *       重复判定（{@code EnvelopeRules}）的依据。</li>
  * </ul>
@@ -27,6 +29,7 @@ public final class Session {
     private final RateLimiter limiter;
 
     private final AtomicLong nextSeq;
+    private final AtomicLong nextUplinkSeq;
     private final AtomicLong ackedSeq;
     private volatile long lastReadAt;
     private volatile long lastPingAt;
@@ -42,6 +45,7 @@ public final class Session {
         this.lastReadAt = now;
         this.lastPingAt = now;
         this.nextSeq = new AtomicLong(1L);
+        this.nextUplinkSeq = new AtomicLong(1L);
         this.ackedSeq = new AtomicLong(0L);
     }
 
@@ -88,6 +92,11 @@ public final class Session {
     /** 取下一个下行序号（原子先取后增，多线程推送不重不漏）。 */
     public long nextSeq() {
         return nextSeq.getAndIncrement();
+    }
+
+    /** 取下一个上行 DATA 序号（独立序号空间，不影响下行 ACK 水位）。 */
+    public long nextUplinkSeq() {
+        return nextUplinkSeq.getAndIncrement();
     }
 
     public long peekNextSeq() {

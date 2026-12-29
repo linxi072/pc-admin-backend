@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 实时网关序号空间：`GatewayNode.onFrame` 的上行 DATA 帧改用 `Session.nextUplinkSeq()` 独立序号空间，
+  不再消耗下行 `nextSeq`，避免客户端按 `EnvelopeRules.gapAfter(lastAcked, seq)` 判定虚假空洞、
+  反复触发补洞/重传与 ACK 水位错乱；新增 `SessionTest`（1 例）
 - 自定义工作流：`BpmnWorkflowBuilder` 的 SERVICE/CC 节点由 `IMPLEMENTATION_TYPE_CLASS` + FQCN
   改为 `IMPLEMENTATION_TYPE_DELEGATEEXPRESSION` + `${genericStepDelegate}` / `${ccStepDelegate}`，
   修复 Spring 管理的带参构造委托在 Flowable 反射无参构造时必然实例化失败、流程卡死的问题；

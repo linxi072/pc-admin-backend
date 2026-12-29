@@ -225,7 +225,8 @@ public final class GatewayNode {
                 return IngestOutcome.ok(session.peekNextSeq(), decoded.msgId());
             }
             case DATA -> {
-                long seq = session.nextSeq();
+                // 上行 DATA 使用独立序号空间，避免消耗下行序号制造虚假 ACK 空洞
+                long seq = session.nextUplinkSeq();
                 Envelope assigned = decoded.withSeq(seq);
                 ProduceResult rt = bus.produce(assigned, Tier.RT);
                 ProduceResult durable = bus.produce(assigned, Tier.DURABLE);
