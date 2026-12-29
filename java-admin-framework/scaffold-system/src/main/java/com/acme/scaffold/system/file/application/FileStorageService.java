@@ -5,8 +5,10 @@ import com.acme.scaffold.system.file.enums.FileErrorCode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +40,8 @@ public class FileStorageService {
                 throw BusinessException.of(FileErrorCode.FILE_STORE_FAILED, "非法的存储路径");
             }
             try (InputStream in = file.getInputStream()) {
-                Files.copy(in, target);
+                // NOFOLLOW_LINKS：禁止经预置符号链接写到存储目录之外
+                Files.copy(in, target, StandardCopyOption.NOFOLLOW_LINKS);
             }
             return storedName;
         } catch (IOException e) {
@@ -47,12 +50,24 @@ public class FileStorageService {
         }
     }
 
-    /** 由存储名解析绝对路径；目录固定为 baseDir，并校验不越界。 */
+    /** 由存储名解析绝对路径；目录固定为 baseDir，词法与真实路径（符号链接）双重校验不越界。 */
     public Path resolve(String storedName) {
         Path dir = Paths.get(storageDir).toAbsolutePath().normalize();
         Path target = dir.resolve(storedName).normalize();
         if (!target.startsWith(dir)) {
             throw BusinessException.of(FileErrorCode.FILE_STORE_FAILED, "非法的存储路径");
+        }
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isSymbolicLink(target)) {
+                throw BusinessException.of(FileErrorCode.FILE_STORE_FAILED, "非法的存储路径");
+            }
+            try {
+                if (!target.toRealPath().startsWith(dir.toRealPath())) {
+                    throw BusinessException.of(FileErrorCode.FILE_STORE_FAILED, "非法的存储路径");
+                }
+            } catch (IOException e) {
+                throw BusinessException.of(FileErrorCode.FILE_STORE_FAILED, "非法的存储路径");
+            }
         }
         return target;
     }

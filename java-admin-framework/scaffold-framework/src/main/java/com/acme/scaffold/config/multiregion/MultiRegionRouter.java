@@ -28,9 +28,7 @@ public class MultiRegionRouter {
     /** 在指定租户 + 其部署单元数据源上下文中执行无返回值任务，自动还原。 */
     public void runWithTenant(long tenantId, Runnable task) {
         String prevDs = DataSourceContextHolder.get();
-        TenantContext.TenantScope prevTenant = TenantContext.current();
-        DataSourceContextHolder.set(mapping.resolve(tenantId));
-        TenantContext.setTenantId(tenantId);
+        TenantContext.TenantScope prevTenant = enterTenant(tenantId);
         try {
             task.run();
         } finally {
@@ -42,15 +40,24 @@ public class MultiRegionRouter {
     /** 在指定租户 + 其部署单元数据源上下文中执行有返回值任务，自动还原。 */
     public <T> T callWithTenant(long tenantId, Callable<T> task) throws Exception {
         String prevDs = DataSourceContextHolder.get();
-        TenantContext.TenantScope prevTenant = TenantContext.current();
-        DataSourceContextHolder.set(mapping.resolve(tenantId));
-        TenantContext.setTenantId(tenantId);
+        TenantContext.TenantScope prevTenant = enterTenant(tenantId);
         try {
             return task.call();
         } finally {
             restoreDs(prevDs);
             restoreTenant(prevTenant);
         }
+    }
+
+    /** 切换租户与数据源，同时保留调用前的平台管理员/跨租户旁路标记。 */
+    private TenantContext.TenantScope enterTenant(long tenantId) {
+        TenantContext.TenantScope prev = TenantContext.current();
+        DataSourceContextHolder.set(mapping.resolve(tenantId));
+        TenantContext.set(new TenantContext.TenantScope(
+                tenantId,
+                prev != null && prev.platformAdmin(),
+                prev != null && prev.bypass()));
+        return prev;
     }
 
     private void restoreDs(String prev) {

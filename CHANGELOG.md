@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 文件存储与日志/路由安全：`FileStorageService.resolve` 增加符号链接真实路径校验、
+  `store` 使用 `NOFOLLOW_LINKS` 防越界读写；`FileService.deleteOne` 将物理删除延至事务提交后，
+  避免回滚/秒传竞态删除仍被引用的文件；`MultiRegionRouter` 切换租户时保留
+  `platformAdmin`/`bypass` 作用域标记；`JsonLogEncoder` 兜底路径改用 Jackson 序列化，
+  统一 `\n` 行尾，消除非法 JSON 与换行日志注入；新增 `MultiRegionRouterTest` / `JsonLogEncoderTest`（2 例）
 - 数据权限与缓存一致性：`UserService.listKeyset` 补齐 `@DataScope`（此前无条件追加
   `DataScopeConditions.of`，无数据权限上下文时恒假导致游标分页恒空）；`ConfigService`
   写操作改为 `afterCommit` 失效缓存、`forceRefresh` 构造完整 Map 后整体替换引用消除半重建视图；

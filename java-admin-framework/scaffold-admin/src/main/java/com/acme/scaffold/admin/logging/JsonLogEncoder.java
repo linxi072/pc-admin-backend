@@ -49,14 +49,20 @@ public class JsonLogEncoder extends EncoderBase<ILoggingEvent> {
             node.put("error.message", tp.getMessage());
         }
         try {
-            return (mapper.writeValueAsString(node) + System.lineSeparator())
+            return (mapper.writeValueAsString(node) + "\n")
                     .getBytes(StandardCharsets.UTF_8);
         } catch (Exception e) {
-            // 兜底：日志本身不应导致业务失败
-            String safe = event.getFormattedMessage() == null
-                    ? "" : event.getFormattedMessage().replace("\"", "'");
-            return ("{\"level\":\"" + event.getLevel() + "\",\"message\":\"" + safe + "\"}\n")
-                    .getBytes(StandardCharsets.UTF_8);
+            // 兜底仍走 Jackson 序列化，避免手工拼接产生非法 JSON 与换行日志注入；
+            // 日志本身不应导致业务失败，二次异常时返回固定安全文本
+            ObjectNode fallback = mapper.createObjectNode();
+            fallback.put("level", event.getLevel() == null ? "UNKNOWN" : event.getLevel().toString());
+            fallback.put("message", event.getFormattedMessage() == null ? "" : event.getFormattedMessage());
+            try {
+                return (mapper.writeValueAsString(fallback) + "\n").getBytes(StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+                return "{\"level\":\"UNKNOWN\",\"message\":\"log encoding failed\"}\n"
+                        .getBytes(StandardCharsets.UTF_8);
+            }
         }
     }
 

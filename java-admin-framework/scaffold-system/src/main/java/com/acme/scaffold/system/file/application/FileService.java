@@ -6,6 +6,7 @@ import com.acme.scaffold.common.api.dto.PageQuery;
 import com.acme.scaffold.common.api.dto.PageResult;
 import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.common.context.SecurityContextFacade;
+import com.acme.scaffold.common.event.EventPublishers;
 
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.mybatis.dsl.Condition;
@@ -247,7 +248,9 @@ public class FileService {
                 SqlWriters.notDeleted(FILE),
                 SqlTables.SYS_FILE.field("stored_name", String.class).eq(record.getStoredName())));
         if (FileDedupRules.shouldDeletePhysical(refCount)) {
-            fileStorageService.delete(record.getStoredName());
+            // 物理删除延至事务提交后：事务回滚或秒传并发插入时不会删掉仍被引用的磁盘文件
+            String storedName = record.getStoredName();
+            EventPublishers.runAfterCommit(() -> fileStorageService.delete(storedName));
         } else {
             log.info("物理文件被 {} 条记录共享，保留磁盘文件 storedName={}", refCount, record.getStoredName());
         }
