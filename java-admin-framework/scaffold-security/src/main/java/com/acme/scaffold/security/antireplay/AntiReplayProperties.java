@@ -22,7 +22,7 @@ public class AntiReplayProperties {
     /** nonce 在内存中的存活时长（秒），超过后允许 same nonce 再次使用。默认 60s。 */
     private int nonceTtlSeconds = 60;
 
-    /** nonce 缓存上限，超出后按过期时间惰性清理。默认 100000。 */
+    /** nonce 缓存硬上限，超出后先清理过期条目，仍超限按最早过期时间强制淘汰。默认 100000。 */
     private int maxNonceCacheSize = 100_000;
 
     public boolean isEnabled() {

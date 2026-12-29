@@ -1,5 +1,6 @@
 package com.acme.scaffold.security.antireplay;
 
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
@@ -11,7 +12,8 @@ import org.springframework.stereotype.Service;
  * <ul>
  *   <li>nonce 在 {@code ttlSeconds} 内视为已占用，重复提交直接判为重放；</li>
  *   <li>超过 TTL 后允许 reuse（被惰性清理）；</li>
- *   <li>缓存达到上限时按过期时间惰性淘汰，避免无界增长；</li>
+ *   <li>缓存达到上限时先惰性清理已过期条目，TTL 内突发仍超限则按最早过期时间强制淘汰，
+ *       保证缓存规模始终不超过 {@code maxSize}；</li>
  *   <li>纯内存存储，适用于单实例；多实例部署建议替换为 Redis（按 nonce 维度共享）。</li>
  * </ul>
  * 算法与 Spring 解耦，便于离线单测。
@@ -58,9 +60,30 @@ public class ReplayNonceService {
             // 替换失败说明并发方已刷新为新鲜记录，按重放处理
             return true;
         }
-        if (seen.size() >= maxSize) {
-            seen.entrySet().removeIf(e -> e.getValue() < now);
-        }
+        evictIfNeeded(nonce, now);
         return false;
+    }
+
+    /** 当前占用的 nonce 数（测试与监控用）。 */
+    public int size() {
+        return seen.size();
+    }
+
+    private void evictIfNeeded(String nonce, long now) {
+        if (seen.size() <= maxSize) {
+            return;
+        }
+        seen.entrySet().removeIf(e -> e.getValue() < now);
+        if (seen.size() <= maxSize) {
+            return;
+        }
+        // TTL 内突发：优先淘汰最早过期的历史 nonce，且不淘汰本次刚写入的 nonce。
+        int excess = seen.size() - maxSize;
+        seen.entrySet().stream()
+                .filter(e -> !e.getKey().equals(nonce))
+                .sorted(Map.Entry.comparingByValue())
+                .limit(excess)
+                .toList()
+                .forEach(e -> seen.remove(e.getKey(), e.getValue()));
     }
 }

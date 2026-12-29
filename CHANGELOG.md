@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 安全限流与内存边界：`HeartbeatThrottle.tryAcquire` 改用 `ConcurrentHashMap.compute` 原子判定与
+  更新，消除 check-then-act 并发重复心跳写库；`InMemoryRateLimiter` 增加 `MAX_BUCKETS=20000`
+  桶数上限与过期窗口/最旧桶淘汰（保护当前 key），防止随机 IP 请求造成无界增长；
+  `ReplayNonceService` 在 TTL 内突发时按最早过期时间强制淘汰并保护本次 nonce，保证规模不超 `maxSize`；
+  新增 `HeartbeatThrottleTest` / `InMemoryRateLimiterTest` / `ReplayNonceServiceTest`（8 例）
 - 多租户隔离：`JwtProvider.generateAccessToken` 补签 `tid` 声明（与 `TenantProperties.claimName`
   对齐），`JwtAuthConverter` 按数值/数字字符串解析 `tid` 写入 `CurrentPrincipal.tenantId`
   （旧令牌缺失回落 0），修复租户隔离开启时所有 JWT 均落入平台租户 0 的问题；新增 3 例单测
