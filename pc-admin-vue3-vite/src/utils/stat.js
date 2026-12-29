@@ -12,11 +12,17 @@
  */
 export function formatStat(value, opts = {}) {
   const { decimals = 0, unit = '', compact = true, thousands = compact } = opts
-  if (value === null || value === undefined || value === '' || Number.isNaN(Number(value))) {
+  if (value === null || value === undefined || typeof value === 'boolean'
+    || (typeof value === 'string' && value.trim() === '')) {
     return { text: '-', value: null, unit }
   }
   const num = Number(value)
-  const fixed = num.toFixed(decimals)
+  if (!Number.isFinite(num)) {
+    return { text: '-', value: null, unit }
+  }
+  // toFixed 仅接受 0~100 的整数小数位，非法值钳制到安全范围，避免 RangeError 打断渲染
+  const d = Number.isInteger(decimals) ? Math.max(0, Math.min(20, decimals)) : 0
+  const fixed = num.toFixed(d)
   // 仅去除小数部分末尾的无效零（如 12.00 -> 12、12.30 -> 12.3），
   // 整数部分的尾零（如 50、100）必须保留；末尾若残留小数点一并清除。
   let str = fixed.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
@@ -37,8 +43,8 @@ export function formatStat(value, opts = {}) {
 export function trendOf(current, baseline) {
   const cur = Number(current)
   const base = Number(baseline)
-  // 基线缺失或非数：无法计算趋势，返回中性 flat
-  if (baseline == null || Number.isNaN(base)) {
+  // 基线或当前值缺失/非有限数：无法计算趋势，返回中性 flat
+  if (baseline == null || !Number.isFinite(cur) || !Number.isFinite(base)) {
     return 'flat'
   }
   const delta = cur - base

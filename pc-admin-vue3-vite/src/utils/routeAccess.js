@@ -7,8 +7,11 @@
 
 export function collectAuthorizedPaths(menus) {
   const set = new Set()
+  const seen = new Set()
   const walk = (nodes) => {
     for (const n of nodes || []) {
+      if (!n || typeof n !== 'object' || seen.has(n)) continue
+      seen.add(n)
       if (n.routePath) set.add(n.routePath)
       walk(n.children)
     }
@@ -19,8 +22,11 @@ export function collectAuthorizedPaths(menus) {
 
 export function collectAuthorizedPermissions(menus) {
   const set = new Set()
+  const seen = new Set()
   const walk = (nodes) => {
     for (const n of nodes || []) {
+      if (!n || typeof n !== 'object' || seen.has(n)) continue
+      seen.add(n)
       if (n.permissionCode) set.add(n.permissionCode)
       walk(n.children)
     }

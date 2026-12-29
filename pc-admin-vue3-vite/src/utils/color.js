@@ -9,7 +9,11 @@ function clamp(n) {
 }
 
 function hexToRgb(hex) {
-  const h = String(hex).replace('#', '')
+  const h = String(hex ?? '').replace('#', '')
+  // 仅接受 3 位或 6 位十六进制；非法输入回落为黑色，避免生成 #NaNNaNNaN 污染图表配色
+  if (!/^[0-9a-fA-F]{3}$/.test(h) && !/^[0-9a-fA-F]{6}$/.test(h)) {
+    return [0, 0, 0]
+  }
   const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
   return [
     parseInt(full.slice(0, 2), 16),

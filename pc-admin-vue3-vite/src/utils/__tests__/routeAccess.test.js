@@ -37,4 +37,12 @@ describe('routeAccess', () => {
     expect(isRouteAuthorized({ menus, menusLoaded: true, path: '/workflow/definition/123' })).toBe(true)
     expect(isRouteAuthorized({ menus, menusLoaded: true, path: '/system/user/123' })).toBe(true)
   })
+
+  it('菜单树异常成环时不无限递归', () => {
+    const cyclic = { routePath: '/system/user', permissionCode: 'system:user:read' }
+    cyclic.children = [cyclic]
+    expect(() => collectAuthorizedPaths([cyclic])).not.toThrow()
+    expect(() => collectAuthorizedPermissions([cyclic])).not.toThrow()
+    expect(collectAuthorizedPaths([cyclic]).has('/system/user')).toBe(true)
+  })
 })

@@ -79,6 +79,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElNotification } from 'element-plus'
 import { getSummary, getRecent, markAllRead } from '@/api/notificationCenter'
 import { initRealtime, onRealtime } from '@/api/realtime'
+import { parseNotificationLink } from '@/utils/notificationLink'
 
 const router = useRouter()
 const total = ref(0)
@@ -124,22 +125,11 @@ function open() {
   loadSummary()
 }
 
-/** link 形如 /system/notice?tab=announcement&id=123，解析为路由跳转，复用既有消息中心页面。 */
+/** link 形如 /system/notice?tab=announcement&id=123，容错解析为站内路由跳转。 */
 function openItem(it) {
   visible.value = false
-  const raw = it?.link || '/system/notice'
-  const [path, queryStr] = raw.split('?')
-  const query = {}
-  if (queryStr) {
-    queryStr.split('&').forEach((kv) => {
-      const idx = kv.indexOf('=')
-      if (idx < 0) return
-      const k = kv.slice(0, idx)
-      const v = kv.slice(idx + 1)
-      if (k) query[k] = decodeURIComponent(v)
-    })
-  }
-  router.push({ path: path || '/system/notice', query })
+  const { path, query } = parseNotificationLink(it?.link)
+  router.push({ path, query })
 }
 
 function goAll() {
