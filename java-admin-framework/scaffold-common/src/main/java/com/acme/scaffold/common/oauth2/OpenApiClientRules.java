@@ -1,5 +1,7 @@
 package com.acme.scaffold.common.oauth2;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -210,35 +212,49 @@ public final class OpenApiClientRules {
     }
 
     /**
-     * 判断请求的 redirect_uri 是否被客户端登记白名单允许。
+     * 判断请求的 redirect_uri 是否合法且被客户端登记白名单允许。
      *
-     * <p>白名单为空（存量客户端未登记）→ 不约束 redirect_uri（向后兼容，任意取值含 null 均放行）；
-     * 白名单非空 → 请求必须精确命中其中一项（RFC 6749 §3.1 精确匹配），且不可为空。</p>
+     * <p>无论白名单是否为空，均先做 {@link #isValidRedirectUri(String)} 语法与主机校验
+     * （防止存量客户端经 {@code javascript:} 或 userinfo 伪装主机外泄授权码）；
+     * 白名单为空（存量客户端未登记）→ 仅约束合法性；非空 → 须精确命中其中一项（RFC 6749 §3.1）。</p>
      */
     public static boolean isRedirectUriAllowed(Set<String> registered, String requested) {
-        if (registered == null || registered.isEmpty()) {
-            return true;
+        if (!isValidRedirectUri(requested)) {
+            return false;
         }
-        return requested != null && registered.contains(requested);
+        return registered == null || registered.isEmpty() || registered.contains(requested);
     }
 
-    /** redirect_uri 合法性：https 任意主机；http 仅允许 localhost / 127.0.0.1 / [::1]（开发态）。 */
-    private static boolean isValidRedirectUri(String uri) {
-        if (uri.startsWith("https://")) {
-            return uri.length() > "https://".length();
+    /**
+     * redirect_uri 合法性：https 任意主机；http 仅允许 localhost / 127.0.0.1 / [::1]（开发态）。
+     * 使用 {@link URI} 严格解析，拒绝 userinfo、fragment、非层次 URI 与非法端口，
+     * 避免 {@code http://127.0.0.1:8080@evil.com/cb} 一类主机混淆绕过。
+     */
+    public static boolean isValidRedirectUri(String uri) {
+        if (uri == null || uri.isBlank() || uri.length() > MAX_REDIRECT_URI_LEN) {
+            return false;
         }
-        if (uri.startsWith("http://")) {
-            String host = uri.substring("http://".length());
-            int slash = host.indexOf('/');
-            if (slash >= 0) {
-                host = host.substring(0, slash);
+        try {
+            URI parsed = new URI(uri);
+            if (parsed.isOpaque() || parsed.getRawFragment() != null || parsed.getUserInfo() != null) {
+                return false;
             }
-            int colon = host.indexOf(':');
-            if (colon >= 0) {
-                host = host.substring(0, colon);
+            String host = parsed.getHost();
+            if (host == null || host.isBlank() || parsed.getPort() < -1) {
+                return false;
             }
-            return "localhost".equals(host) || "127.0.0.1".equals(host) || "[::1]".equals(host);
+            String scheme = parsed.getScheme();
+            if ("https".equalsIgnoreCase(scheme)) {
+                return true;
+            }
+            if ("http".equalsIgnoreCase(scheme)) {
+                return "localhost".equalsIgnoreCase(host)
+                        || "127.0.0.1".equals(host)
+                        || "[::1]".equals(host);
+            }
+            return false;
+        } catch (URISyntaxException ex) {
+            return false;
         }
-        return false;
     }
 }

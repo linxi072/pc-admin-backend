@@ -1,4 +1,7 @@
 import { requestRaw } from './http'
+import { isValidRedirectUri, buildCodeRedirectUrl, buildConsentErrorUrl } from '@/utils/oauth2Redirect'
+
+export { isValidRedirectUri, buildCodeRedirectUrl, buildConsentErrorUrl }
 
 // OAuth2 授权码 + PKCE + 用户同意（consent）流程的前端适配（#900）。
 // 后端授权端点 GET /oauth2/authorize、同意端点 POST /oauth2/consent。
@@ -75,17 +78,3 @@ export function buildAuthorizeUrl({
 export const submitConsent = (body) =>
   requestRaw({ method: 'POST', url: '/oauth2/consent', data: body }).then((resp) => resp.data)
 
-/**
- * 拼接「授权码回跳客户端」的完整 URL：redirect_uri?code=...&state=...
- * @param {string} redirectUri 客户端登记的回调地址（来自 consent_token，展示用）
- * @param {string} code 授权码
- * @param {string} [state] 透传的 state
- * @returns {string|null} 完整回跳 URL；redirectUri 缺失返回 null
- */
-export function buildCodeRedirectUrl(redirectUri, code, state) {
-  if (!redirectUri) return null
-  const sep = redirectUri.includes('?') ? '&' : '?'
-  let url = `${redirectUri}${sep}code=${encodeURIComponent(code)}`
-  if (state) url += `&state=${encodeURIComponent(state)}`
-  return url
-}

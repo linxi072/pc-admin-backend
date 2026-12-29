@@ -70,7 +70,14 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { decodeJwtPayload, splitScopes, submitConsent, buildCodeRedirectUrl } from '@/api/oauth2'
+import {
+  decodeJwtPayload,
+  splitScopes,
+  submitConsent,
+  buildCodeRedirectUrl,
+  buildConsentErrorUrl,
+  isValidRedirectUri
+} from '@/api/oauth2'
 import { tx } from '@/locales/zh-cn'
 
 const route = useRoute()
@@ -102,7 +109,7 @@ onMounted(() => {
   }
   // consent_token 内已含 client_id / scope / redirect_uri / state；query 中的同名参数仅作兜底
   clientId.value = payload.client_id || (typeof route.query.client_id === 'string' ? route.query.client_id : '')
-  redirectUri.value = payload.redirect_uri || ''
+  redirectUri.value = isValidRedirectUri(payload.redirect_uri) ? payload.redirect_uri : ''
   state.value = payload.state || (typeof route.query.state === 'string' ? route.query.state : '')
   const scopeStr = payload.scope || (typeof route.query.scopes === 'string' ? route.query.scopes : '')
   scopes.value = splitScopes(scopeStr)
@@ -143,17 +150,21 @@ async function onAllow() {
   }
 }
 
-function onDeny() {
+async function onDeny() {
   if (submitting.value) return
-  // 拒绝：按 OAuth2 规范带 error=access_denied 回跳客户端 redirect_uri（由客户端处理）
-  if (redirectUri.value) {
-    const sep = redirectUri.value.includes('?') ? '&' : '?'
-    let url = `${redirectUri.value}${sep}error=access_denied`
-    if (state.value) url += `&state=${encodeURIComponent(state.value)}`
-    window.location.href = url
-  } else {
+  submitting.value = true
+  // 拒绝也需通知后端（consent_token 验签 + 决策留痕），随后按 OAuth2 规范回跳
+  try {
+    await submitConsent({ consent_token: consentToken.value, decision: 'deny' }).catch(() => {})
+    const target = buildConsentErrorUrl(redirectUri.value, state.value)
+    if (target) {
+      window.location.href = target
+      return
+    }
     error.value = '您已拒绝该授权请求。'
     ready.value = true
+  } finally {
+    submitting.value = false
   }
 }
 </script>

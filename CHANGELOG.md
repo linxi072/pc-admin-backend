@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- OAuth2 安全：`OpenApiClientRules.isValidRedirectUri` 改用 `URI` 严格解析（拒绝 userinfo、fragment、
+  非层次 URI），`isRedirectUriAllowed` 对存量空白名单亦先校验语法，修复
+  `http://127.0.0.1:8080@evil.com/cb` 主机混淆绕过；前端抽出 `utils/oauth2Redirect.js` 同步校验
+  并修正同意页 `onDeny` 未通知后端、未验证展示用回调地址即跳转；新增前后端回归单测（3 + 3 例）
 - 认证安全：匿名验证码端点纳入按 IP 限流（`RateLimitFilter`），`CaptchaService` 增加过期条目定期清理与
   `auth.captcha.max-pending`（默认 10000）内存容量上限，消除无限请求导致 OOM；新增 `CaptchaServiceTest`（3 例）
 - 后端：`CsvExporter` 公式注入防护补齐「前导空白 + 公式前缀」与「无数字的 -./+. 视为非数值」边界，新增 `CsvExporterTest`（2 例）回归
