@@ -3,7 +3,12 @@ package com.acme.scaffold.monitor.alert.service;
 import com.acme.scaffold.monitor.alert.AlertInboxEntry;
 import com.acme.scaffold.monitor.alert.rules.AlertRuleRules;
 import com.acme.scaffold.monitor.entity.AlertRuleDO;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,7 +35,14 @@ public class AlertDispatchService {
     private final RestTemplate restTemplate;
 
     public AlertDispatchService() {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(HttpURLConnection connection, String httpMethod) throws IOException {
+                super.prepareConnection(connection, httpMethod);
+                // 禁止自动跟随重定向，避免公网地址 302 跳转至内网目标（SSRF）
+                connection.setInstanceFollowRedirects(false);
+            }
+        };
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(5));
         this.restTemplate = new RestTemplate(factory);
@@ -48,10 +60,15 @@ public class AlertDispatchService {
             return;
         }
         String url = rule.getChannelConfig();
-        if (url == null || url.isBlank()) {
+        if (!AlertRuleRules.isValidWebhookUrl(url)) {
+            log.warn("告警规则[{}]出站 Webhook 地址非法或指向内网，已拒绝分发", rule.getRuleName());
             return;
         }
         try {
+            if (!isPublicHost(URI.create(url.trim()).getHost())) {
+                log.warn("告警规则[{}]出站 Webhook 目标解析为非公网地址，已拒绝分发", rule.getRuleName());
+                return;
+            }
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("ruleName", rule.getRuleName());
             body.put("metricKey", rule.getMetricKey());
@@ -66,6 +83,24 @@ public class AlertDispatchService {
             log.info("告警规则[{}]出站 Webhook 分发成功: {}", rule.getRuleName(), url);
         } catch (Exception e) {
             log.warn("告警规则[{}]出站 Webhook 分发失败: {}", rule.getRuleName(), url, e);
+        }
+    }
+
+    /** 出站前解析全部 DNS A/AAAA 记录：任一记录指向非公网地址即拒绝，抑制 DNS 重绑定。 */
+    private boolean isPublicHost(String host) {
+        try {
+            InetAddress[] addresses = InetAddress.getAllByName(host);
+            if (addresses.length == 0) {
+                return false;
+            }
+            for (InetAddress addr : addresses) {
+                if (!AlertRuleRules.isPublicAddress(addr)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (UnknownHostException e) {
+            return false;
         }
     }
 }

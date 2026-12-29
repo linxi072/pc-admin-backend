@@ -25,11 +25,10 @@ import org.springframework.web.bind.annotation.RestController;
  * 面向机器）；本控制器是<b>管理</b>入口（RBAC 权限、面向运维人员），
  * 两者共用同一内存收件箱，读写分离。</p>
  *
- * <p><b>权限</b>：统一 {@code system:monitor:read}——与 {@code MonitorController}、
- * {@code NPlusOneController} 同权（监控数据清空属运维只读角色常规操作，
- * 与 N+1 疑似事件清空同口径）。权限码无需手工播种——
- * {@code ApiResourceAutoSyncRunner} 启动时扫描 {@code @PreAuthorize}
- * 自动登记 {@code sys_api_resource} 并授予 SUPER_ADMIN。</p>
+ * <p><b>权限</b>：查询 {@code system:monitor:read}，清空 {@code system:monitor:operate}
+ * ——与 {@code MonitorController}、{@code NPlusOneController} 写操作同口径。
+ * 权限码无需手工播种——{@code ApiResourceAutoSyncRunner} 启动时扫描
+ * {@code @PreAuthorize} 自动登记 {@code sys_api_resource} 并授予 SUPER_ADMIN。</p>
  *
  * <p><b>与接收链路的关系</b>：本控制器不参与告警接收，只读快照 + 整体清空，
  * 详见 {@link AlertInboxService} 类注释中「为何不提供单条删除」的论证。</p>
@@ -62,7 +61,7 @@ public class AlertInboxController {
 
     @Operation(summary = "清空收件箱（整体丢弃当前窗口，返回清理条数；已发布的事件不受影响）")
     @DeleteMapping
-    @PreAuthorize("hasAuthority('system:monitor:read')")
+    @PreAuthorize("hasAuthority('system:monitor:operate')")
     @AuditOperation(module = "monitor", type = "DELETE", name = "清空告警收件箱")
     public Result<Integer> clear() {
         return Result.success(alertInboxService.clear());

@@ -24,6 +24,13 @@
 
 ### Fixed
 
+- 监控安全边界：`AlertRuleRules` 新增 WEBHOOK URL 静态校验（仅允许无凭据公网 http/https，
+  拒绝 localhost/内网后缀与私网/环回/链路本地 IP 字面量）并在 `validate` 中强制生效；
+  `AlertDispatchService` 出站前解析全部 DNS 记录校验公网 IP、禁用自动跟随 302 重定向，
+  封堵告警渠道配置触发的 SSRF 与 DNS 重绑定；新增 `AlertRuleRulesTest`（4 例）
+- 监控写权限分离：`MonitorController` 手动采样/清缓存、`NPlusOneController` 清空留存、
+  `AlertInboxController` 清空收件箱改由独立 `system:monitor:operate` 保护，
+  不再与 `system:monitor:read` 共用；同步修正 `dml.sql` 对应接口资源权限码
 - 实时网关序号空间：`GatewayNode.onFrame` 的上行 DATA 帧改用 `Session.nextUplinkSeq()` 独立序号空间，
   不再消耗下行 `nextSeq`，避免客户端按 `EnvelopeRules.gapAfter(lastAcked, seq)` 判定虚假空洞、
   反复触发补洞/重传与 ACK 水位错乱；新增 `SessionTest`（1 例）

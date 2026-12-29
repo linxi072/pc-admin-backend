@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * N+1 查询探测接口。与 {@link MonitorController} 统一要求 monitor:read 权限，属敏感运维数据。
+ * N+1 查询探测接口。查询要求 {@code system:monitor:read}，
+ * 清空留存要求 {@code system:monitor:operate}，属敏感运维数据。
  *
  * <p>探测数据来源：jOOQ 执行链路上的 {@code NPlusOneListener}（JooqConfig / DataSourceConfig
  * 双路装配）在「同构 SQL 单线程内执行达阈值」时向有界留存登记事件——日志告警的一次性信息
@@ -49,7 +50,7 @@ public class NPlusOneController {
 
     @Operation(summary = "清空 N+1 疑似事件留存（累计计数不清零）")
     @DeleteMapping("/suspects")
-    @PreAuthorize("hasAuthority('system:monitor:read')")
+    @PreAuthorize("hasAuthority('system:monitor:operate')")
     @AuditOperation(module = "system", type = "UPDATE", name = "清空 N+1 疑似事件留存")
     public Result<Boolean> clear() {
         return Result.success(nPlusOneService.clear());

@@ -250,7 +250,7 @@ INSERT INTO sys_api_resource (id, tenant_id, resource_name, permission_code, htt
 
 
 -- [from V32__consolidated_schema.sql]
-INSERT INTO sys_api_resource (id, tenant_id, resource_name, permission_code, http_method, path_pattern, controller_method, auth_mode, status, risk_level) VALUES (900000000039, 0, '手动触发一次采样（供前端刷新按钮使用）', 'system:monitor:read', 'POST', '/api/system/monitor/sample', 'MonitorController#sample', 'REQUIRED', 'ACTIVE', 'NORMAL');
+INSERT INTO sys_api_resource (id, tenant_id, resource_name, permission_code, http_method, path_pattern, controller_method, auth_mode, status, risk_level) VALUES (900000000039, 0, '手动触发一次采样（供前端刷新按钮使用）', 'system:monitor:operate', 'POST', '/api/system/monitor/sample', 'MonitorController#sample', 'REQUIRED', 'ACTIVE', 'NORMAL');
 
 
 -- [from V32__consolidated_schema.sql]
@@ -834,7 +834,7 @@ WHERE m.id IN (1061, 1062, 1063, 1064)
 INSERT IGNORE INTO sys_api_resource (id, tenant_id, resource_name, permission_code, http_method, path_pattern, controller_method, auth_mode, status, risk_level)
 VALUES
   (900000000415, 0, '查询进程内缓存统计', 'system:monitor:read', 'GET', '/api/system/monitor/caches', 'MonitorController#caches', 'REQUIRED', 'ACTIVE', 'NORMAL'),
-  (900000000416, 0, '清理指定进程内缓存', 'system:monitor:read', 'POST', '/api/system/monitor/caches/{name}/clear', 'MonitorController#clearCache', 'REQUIRED', 'ACTIVE', 'HIGH'),
+  (900000000416, 0, '清理指定进程内缓存', 'system:monitor:operate', 'POST', '/api/system/monitor/caches/{name}/clear', 'MonitorController#clearCache', 'REQUIRED', 'ACTIVE', 'HIGH'),
   (900000000417, 0, '查询数据库连接池统计', 'system:monitor:read', 'GET', '/api/system/monitor/datasource', 'MonitorController#datasource', 'REQUIRED', 'ACTIVE', 'NORMAL'),
   (900000000418, 0, '分页查询登录日志', 'system:login-log:read', 'GET', '/api/system/login-logs/page', 'LoginLogController#page', 'REQUIRED', 'ACTIVE', 'NORMAL'),
   (900000000419, 0, '登录日志统计摘要', 'system:login-log:read', 'GET', '/api/system/login-logs/summary', 'LoginLogController#summary', 'REQUIRED', 'ACTIVE', 'NORMAL');

@@ -28,7 +28,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 系统监控接口。统一要求 monitor:read 权限，属敏感运维数据。
+ * 系统监控接口。查询要求 {@code system:monitor:read}，写操作（手动采样、清缓存）
+ * 要求独立 {@code system:monitor:operate}，属敏感运维数据。
  */
 @Tag(name = "系统监控")
 @RestController
@@ -107,7 +108,7 @@ public class MonitorController {
 
     @Operation(summary = "手动触发一次采样（供前端刷新按钮使用）")
     @PostMapping("/sample")
-    @PreAuthorize("hasAuthority('system:monitor:read')")
+    @PreAuthorize("hasAuthority('system:monitor:operate')")
     @AuditOperation(module = "system", type = "UPDATE", name = "手动采集监控指标")
     public Result<Map<String, Object>> sample() {
         return Result.success(Map.of("inserted", monitorService.sampleOnce()));
@@ -124,7 +125,7 @@ public class MonitorController {
 
     @Operation(summary = "清理指定缓存（清理后下次读取回源数据库）")
     @PostMapping("/caches/{name}/clear")
-    @PreAuthorize("hasAuthority('system:monitor:read')")
+    @PreAuthorize("hasAuthority('system:monitor:operate')")
     @AuditOperation(module = "system", type = "UPDATE", name = "清理进程内缓存")
     public Result<Map<String, Object>> clearCache(@PathVariable String name) {
         boolean cleared = monitorService.clearCache(name);
