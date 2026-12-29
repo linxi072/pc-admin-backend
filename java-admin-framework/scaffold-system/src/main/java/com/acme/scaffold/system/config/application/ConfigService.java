@@ -1,5 +1,6 @@
 package com.acme.scaffold.system.config.application;
 import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.event.EventPublishers;
 
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.validation.RecordStatus;
@@ -38,7 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConfigService {
 
     private final DSLContext dsl;
-    private final Map<String, ConfigVO> cache = new ConcurrentHashMap<>();
+    /** 整体引用替换实现原子重建，避免 forceRefresh 期间读线程命中空/半重建缓存。 */
+    private volatile ConcurrentHashMap<String, ConfigVO> cache = new ConcurrentHashMap<>();
 
     /** 桥接自代码生成层 {@code Tables.SYS_CONFIG} 的类型安全表引用（B14）。 */
     private static final SqlTables.TableRef CONFIG = SqlTables.SYS_CONFIG;
@@ -70,8 +72,9 @@ public class ConfigService {
      */
     public void forceRefresh() {
         List<ConfigVO> all = list();
-        cache.clear();
-        all.forEach(vo -> cache.put(vo.configKey(), vo));
+        ConcurrentHashMap<String, ConfigVO> fresh = new ConcurrentHashMap<>();
+        all.forEach(vo -> fresh.put(vo.configKey(), vo));
+        cache = fresh;
     }
 
     /**
@@ -87,7 +90,8 @@ public class ConfigService {
      * 按配置键动态读取：命中缓存直接返回；未命中则从库加载并回填缓存。
      */
     public ConfigVO getByKey(String key) {
-        ConfigVO cached = cache.get(key);
+        ConcurrentHashMap<String, ConfigVO> snapshot = cache;
+        ConfigVO cached = snapshot.get(key);
         if (cached != null) {
             return cached;
         }
@@ -98,7 +102,7 @@ public class ConfigService {
             return null;
         }
         ConfigVO vo = toVO(c);
-        cache.put(key, vo);
+        snapshot.putIfAbsent(key, vo);
         return vo;
     }
 
@@ -117,7 +121,7 @@ public class ConfigService {
         c.setEditable(req.editable() == null ? 1 : req.editable());
         c.setStatus(RecordStatus.normalize(req.status()));
         SqlWriters.insert(dsl, CONFIG, c);
-        cache.put(req.configKey(), toVO(c));
+        EventPublishers.runAfterCommit(() -> cache.remove(req.configKey()));
         return c.getId();
     }
 
@@ -138,15 +142,17 @@ public class ConfigService {
         c.setEditable(req.editable() == null ? existing.getEditable() : req.editable());
         c.setStatus(RecordStatus.mergeOrKeep(req.status(), existing.getStatus()));
         SqlWriters.updateById(dsl, CONFIG, id, c);
-        cache.remove(oldKey);
-        cache.put(req.configKey(), toVO(c));
+        EventPublishers.runAfterCommit(() -> {
+            cache.remove(oldKey);
+            cache.remove(req.configKey());
+        });
     }
 
     @Transactional
     public void delete(Long id) {
         SysConfigDO existing = FetchSupport.requirePresent(SqlWriters.fetchById(dsl, CONFIG, SysConfigDO.class, id), "配置不存在");
         SqlWriters.delete(dsl, CONFIG, id, true);
-        cache.remove(existing.getConfigKey());
+        EventPublishers.runAfterCommit(() -> cache.remove(existing.getConfigKey()));
     }
 
     private ConfigVO toVO(SysConfigDO c) {

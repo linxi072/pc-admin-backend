@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 数据权限与缓存一致性：`UserService.listKeyset` 补齐 `@DataScope`（此前无条件追加
+  `DataScopeConditions.of`，无数据权限上下文时恒假导致游标分页恒空）；`ConfigService`
+  写操作改为 `afterCommit` 失效缓存、`forceRefresh` 构造完整 Map 后整体替换引用消除半重建视图；
+  `MaskStrategyService` 写操作在提交后全量失效各租户缓存（此前仅失效租户 0，非 0 租户策略变更不生效）；
+  `EventPublishers` 新增 `runAfterCommit(Runnable)` 并补回归单测（共 1 例）
 - 前端门禁脚本：新增共享词法工具 `gate-js-lib.mjs`（等长空白替换、字符串感知的
   `stripJsComments` / 分块 `stripVueComments`），修复 `i18n-leak-scan.mjs` 与 `check-sfc.mjs`
   因字符串内 `//`、`/*` 提前截断注释状态而静默放行、注释文案误报的问题；

@@ -15,15 +15,20 @@ public final class EventPublishers {
     }
 
     public static void publishAfterCommit(EventPublisher publisher, DomainEvent event) {
+        runAfterCommit(() -> publisher.publish(event));
+    }
+
+    /** 事务提交后执行回调（如失效内存缓存）；无活动事务时立即执行。 */
+    public static void runAfterCommit(Runnable action) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    publisher.publish(event);
+                    action.run();
                 }
             });
         } else {
-            publisher.publish(event);
+            action.run();
         }
     }
 }

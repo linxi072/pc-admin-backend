@@ -52,6 +52,24 @@ class EventPublishersTest {
         assertEquals(1, published.get());
     }
 
+    @Test
+    void runAfterCommitDefersCacheInvalidationUntilCommit() {
+        AtomicInteger runs = new AtomicInteger();
+        TransactionSynchronizationManager.initSynchronization();
+        EventPublishers.runAfterCommit(runs::incrementAndGet);
+        assertEquals(0, runs.get(), "事务提交前不得失效缓存");
+
+        TransactionSynchronizationManager.getSynchronizations().iterator().next()
+                .afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+        assertEquals(0, runs.get(), "事务回滚不得失效缓存");
+
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationManager.initSynchronization();
+        EventPublishers.runAfterCommit(runs::incrementAndGet);
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        assertEquals(1, runs.get());
+    }
+
     private static EventPublisher countingPublisher(AtomicInteger counter) {
         return new EventPublisher() {
             @Override

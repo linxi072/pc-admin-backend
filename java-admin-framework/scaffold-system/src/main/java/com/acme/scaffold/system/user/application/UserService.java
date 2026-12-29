@@ -386,6 +386,7 @@ public class UserService {
      * 以保证 seek 正确；游标不透明编码（{@link com.acme.scaffold.common.api.CursorCodec}），客户端不可伪造排序。
      * 不返回 total（keyset 不廉价计算总数）。筛选口径与 {@link #list} 一致。</p>
      */
+    @DataScope(resourceCode = UserQuery.RESOURCE_CODE, name = "用户管理")
     @ColumnPermission(resourceCode = UserQuery.RESOURCE_CODE, name = "用户管理",
             fields = {
                 @ColumnField(name = "mobile", label = "手机号", strategy = ColumnStrategy.MASK,

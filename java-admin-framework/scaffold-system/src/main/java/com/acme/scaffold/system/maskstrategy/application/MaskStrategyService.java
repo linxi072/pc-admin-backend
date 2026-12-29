@@ -3,6 +3,7 @@ import com.acme.scaffold.common.api.dto.PageQuery;
 import com.acme.scaffold.common.api.dto.PageResult;
 
 import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.event.EventPublishers;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.sensitive.SensitiveMasker;
 import com.acme.scaffold.common.sensitive.SensitiveType;
@@ -35,7 +36,7 @@ import org.springframework.util.StringUtils;
  *
  * <p><b>双数据源</b>：管理面（page/list/get）直接查库，覆盖全部状态（含停用）；解析面
  * （{@link #activeStrategies}）走按租户缓存的「启用中」策略列表，供 {@link MaskStrategyResolver}
- * 在序列化/导出前高频命中，避免每次请求回查数据库。任一写操作后立即失效对应租户缓存。</p>
+ * 在序列化/导出前高频命中，避免每次请求回查数据库。任一写操作事务提交后全量失效各租户缓存。</p>
  *
  * <p><b>默认安全回落</b>：解析面未命中策略时，{@code MaskStrategyResolver} 按调用方声明的
  * {@code SensitiveType} 默认掩码——与既有视图层脱敏口径一致，绝不因「未配置策略」而泄漏明文。</p>
@@ -80,13 +81,7 @@ public class MaskStrategyService {
         return SqlWriters.fetchList(dsl, SqlTables.MASK_STRATEGY, SysMaskStrategyDO.class, cond);
     }
 
-    /** 失效某租户缓存（写操作后调用）。 */
-    private void invalidate(long tenantId) {
-        activeCache.remove(tenantId);
-        cacheVersion.incrementAndGet();
-    }
-
-    /** 全量失效（管理端点主动触发，如跨租户批量变更后）。 */
+    /** 全量失效（写操作提交后及管理端点主动触发）：策略可能跨租户生效，按租户局部失效会漏清非 0 租户。 */
     public long refreshCache() {
         activeCache.clear();
         return cacheVersion.incrementAndGet();
@@ -170,7 +165,7 @@ public class MaskStrategyService {
         d.setEnabled(req.enabled() != null && req.enabled() ? 1 : 0);
         d.setRemark(req.remark());
         SqlWriters.insert(dsl, SqlTables.MASK_STRATEGY, d);
-        invalidate(0L);
+        EventPublishers.runAfterCommit(this::refreshCache);
         return d.getId();
     }
 
@@ -225,14 +220,14 @@ public class MaskStrategyService {
             patch.setRemark(req.remark());
         }
         SqlWriters.updateById(dsl, SqlTables.MASK_STRATEGY, id, patch);
-        invalidate(0L);
+        EventPublishers.runAfterCommit(this::refreshCache);
     }
 
     /** 删除策略（逻辑删除，便于审计与恢复）。 */
     public void delete(Long id) {
         requireById(id);
         SqlWriters.delete(dsl, SqlTables.MASK_STRATEGY, id, true);
-        invalidate(0L);
+        EventPublishers.runAfterCommit(this::refreshCache);
     }
 
     /** 启停策略。 */
@@ -241,7 +236,7 @@ public class MaskStrategyService {
         SysMaskStrategyDO patch = new SysMaskStrategyDO();
         patch.setEnabled(enabled ? 1 : 0);
         SqlWriters.updateById(dsl, SqlTables.MASK_STRATEGY, id, patch);
-        invalidate(0L);
+        EventPublishers.runAfterCommit(this::refreshCache);
     }
 
     // ------------------------------------------------------------------
