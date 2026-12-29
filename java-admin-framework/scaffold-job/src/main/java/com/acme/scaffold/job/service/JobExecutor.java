@@ -131,6 +131,11 @@ public class JobExecutor implements JobInvoker {
         if (success) {
             nullColumns.add("last_error");
         }
+        if (oneTime) {
+            // 一次性触发器触发后即由 Quartz 自动销毁；无论成功(COMPLETED)还是失败(PAUSED)
+            // 均须清空过期 scheduler_ref，避免后续取消/重启任务时误引用已失效触发器
+            nullColumns.add("scheduler_ref");
+        }
 
         Instant next = completed ? null : JobNextFire.compute(type, job.getCronExpression(),
                 job.getIntervalValue(), JobService.intervalUnitOrNull(job.getIntervalUnit()),
@@ -146,7 +151,6 @@ public class JobExecutor implements JobInvoker {
             // 一次性任务执行失败：保持 PAUSED 终态，允许管理员重试（保持 RUNNING 会让
             // 「已调度但无后续触发」的任务看起来仍在运行）
             patch.setStatus(JobStatus.PAUSED.name());
-            nullColumns.add("scheduler_ref");
         }
 
         // 统计计数用数据库侧自增（total_runs = total_runs + 1 等），避免并发执行时

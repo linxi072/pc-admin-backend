@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 定时任务并发与终态一致性：`JobService` 的 `update/start/pause/delete` 串行化，
+  消除并发启动 ONE_TIME 任务生成随机引用导致旧触发器成为孤儿、重复执行的问题；
+  `JobExecutor` 在 ONE_TIME 成功置 `COMPLETED` 时同步清空过期 `scheduler_ref`
+  （此前仅失败分支清空），避免后续暂停/重启引用已销毁触发器
 - 有序 Kafka 消费内存边界：`OrderedKafkaConsumer` 的版本去重表（10 万）、位点失败计数表（2 万）
   与内存死信表（500）由无界 `ConcurrentHashMap` 改为有界访问序 LRU 淘汰，
   复合读写在同一锁内完成，避免长跑 key 基数或毒消息堆积引发 OOM；

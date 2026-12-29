@@ -56,6 +56,10 @@ import org.springframework.stereotype.Service;
  * <p><b>事务说明</b>：本类每个写操作均为单条 DB 语句（原子），故不声明 {@code @Transactional}——
  * 若包在事务内，调度器（Quartz RAMJobStore 不参与数据库事务）的注册/取消会先于业务事务提交生效，
  * 一旦回滚将残留「孤儿调度」。以「先取消旧调度 → 落库 → 再注册新调度」的顺序执行更安全。
+ *
+ * <p><b>并发说明</b>：调度器注册与 DB 中的 {@code scheduler_ref} 无法原子提交，
+ * 故 {@code update/start/pause/delete} 在同一实例内串行化——避免并发启动生成两个
+ * ONE_TIME 随机引用而其中一个成为不会再被取消的孤儿触发器。
  */
 @Slf4j
 @Service
@@ -154,7 +158,7 @@ public class JobService {
     }
 
     /** 编辑任务：运行中先取消调度，写入新配置后按新配置重启（即时生效）。 */
-    public void update(Long id, JobUpdateDTO dto) {
+    public synchronized void update(Long id, JobUpdateDTO dto) {
         SysJobDO existing = require(id);
         JobTriggerType type = requireTriggerType(dto.triggerType());
         JobIntervalUnit unit = intervalUnitOrNull(dto.intervalUnit());
@@ -206,7 +210,7 @@ public class JobService {
     }
 
     /** 启动任务：立即向调度器注册并按类型计算下次执行时间。幂等（重复启动会先取消旧调度再注册）。 */
-    public void start(Long id) {
+    public synchronized void start(Long id) {
         SysJobDO job = require(id);
         JobTriggerType type = requireTriggerType(job.getTriggerType());
         requireHandler(job.getTaskKey());
@@ -280,7 +284,7 @@ public class JobService {
     }
 
     /** 暂停任务：立即取消调度并清空调度引用与下次执行时间。 */
-    public void pause(Long id) {
+    public synchronized void pause(Long id) {
         SysJobDO job = require(id);
         cancelSchedule(job);
         SysJobDO patch = new SysJobDO();
@@ -291,7 +295,7 @@ public class JobService {
     }
 
     /** 删除任务（逻辑删除）：运行中先取消调度。执行日志保留以便追溯。被其他任务依赖时拒绝删除。 */
-    public void delete(Long id) {
+    public synchronized void delete(Long id) {
         SysJobDO job = require(id);
         // 依赖编排删除守卫：存在下游依赖时拒绝，避免悬空依赖边
         dagService.assertNoDependents(id);
