@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 告警评估引擎：`MetricSampler` 新增 `sampleAll()` 供一轮规则评估复用单次 CPU 快照
+  （含 200ms 睡眠）与错误日志聚合查询，消除 R 条规则串行阻塞 200ms×R；
+  `AlertRuleService` 一轮评估只采样一次并将 `BreachState` 改为不可变 record + `compute`
+  原子迁移，清理已删除规则状态防止内存无界增长，规避调度线程与规则 CRUD 并发字段撕裂；
+  新增 `AlertRuleServiceTest`（1 例）
 - 监控安全边界：`AlertRuleRules` 新增 WEBHOOK URL 静态校验（仅允许无凭据公网 http/https，
   拒绝 localhost/内网后缀与私网/环回/链路本地 IP 字面量）并在 `validate` 中强制生效；
   `AlertDispatchService` 出站前解析全部 DNS 记录校验公网 IP、禁用自动跟随 302 重定向，

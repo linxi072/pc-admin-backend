@@ -9,6 +9,8 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.EnumMap;
+import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -58,20 +60,50 @@ public class MetricSampler {
             return null;
         }
         try {
-            ServerMetrics m = collector.snapshot();
-            return switch (key) {
-                case CPU_USAGE -> m.getCpuUsage();
-                case MEMORY_USAGE -> m.getMemoryUsage();
-                case DISK_USAGE -> m.getDiskUsage();
-                case THREAD_COUNT -> m.getThreadCount() == null ? null : BigDecimal.valueOf(m.getThreadCount());
-                case NPLUS1_COUNT -> BigDecimal.valueOf(nPlusOneService.status().registrySize());
-                case ONLINE_USERS -> onlineUsers();
-                case ERROR_LOG_COUNT -> BigDecimal.valueOf(countErrorLogs());
-            };
+            return extract(key, collector.snapshot());
         } catch (Exception e) {
             log.warn("指标采样失败 key={}", key, e);
             return null;
         }
+    }
+
+    /**
+     * 单次采样全部指标（供一轮规则评估复用）。
+     *
+     * <p>{@link RuntimeMetricsCollector#snapshot()} 的 CPU 采样含 200ms 阻塞间隔；
+     * 若逐条规则各自采样，R 条规则将串行阻塞 200ms × R 并重复执行错误日志聚合查询。
+     * 一轮评估只调用一次本方法，任一指标采集失败仅置 null 而不影响其余指标。</p>
+     */
+    public Map<MetricKey, BigDecimal> sampleAll() {
+        Map<MetricKey, BigDecimal> values = new EnumMap<>(MetricKey.class);
+        ServerMetrics snapshot;
+        try {
+            snapshot = collector.snapshot();
+        } catch (Exception e) {
+            log.warn("运行指标快照采集失败", e);
+            snapshot = null;
+        }
+        for (MetricKey key : MetricKey.values()) {
+            try {
+                values.put(key, snapshot == null ? null : extract(key, snapshot));
+            } catch (Exception e) {
+                log.warn("指标采样失败 key={}", key, e);
+                values.put(key, null);
+            }
+        }
+        return values;
+    }
+
+    private BigDecimal extract(MetricKey key, ServerMetrics m) {
+        return switch (key) {
+            case CPU_USAGE -> m.getCpuUsage();
+            case MEMORY_USAGE -> m.getMemoryUsage();
+            case DISK_USAGE -> m.getDiskUsage();
+            case THREAD_COUNT -> m.getThreadCount() == null ? null : BigDecimal.valueOf(m.getThreadCount());
+            case NPLUS1_COUNT -> BigDecimal.valueOf(nPlusOneService.status().registrySize());
+            case ONLINE_USERS -> onlineUsers();
+            case ERROR_LOG_COUNT -> BigDecimal.valueOf(countErrorLogs());
+        };
     }
 
     private BigDecimal onlineUsers() {

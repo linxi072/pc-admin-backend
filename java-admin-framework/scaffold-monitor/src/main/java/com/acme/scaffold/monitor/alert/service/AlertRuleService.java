@@ -12,8 +12,10 @@ import java.math.BigDecimal;
 import java.time.Duration;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -123,14 +125,29 @@ public class AlertRuleService {
      * @param now 评估时刻（注入便于单测；生产由调度器传入 {@code Instant.now()}）
      */
     public int evaluateTick(Instant now) {
+        List<AlertRuleDO> rules = store.findEnabled();
+        if (rules.isEmpty()) {
+            breachState.clear();
+            return 0;
+        }
+        Set<Long> activeIds = new HashSet<>();
+        for (AlertRuleDO r : rules) {
+            if (r.getId() != null) {
+                activeIds.add(r.getId());
+            }
+        }
+        // 清理已删除规则的边沿状态，避免长期运行内存无界增长
+        breachState.keySet().removeIf(id -> !activeIds.contains(id));
+        // 一轮评估只采样一次（CPU 快照含 200ms 睡眠，且错误日志计数为 DB 聚合）
+        Map<AlertRuleRules.MetricKey, BigDecimal> samples = sampler.sampleAll();
         int fired = 0;
-        for (AlertRuleDO rule : store.findEnabled()) {
+        for (AlertRuleDO rule : rules) {
             if (rule.getId() == null) {
                 continue;
             }
             // 单条规则异常不得中断整轮评估：否则一条坏规则会让本轮其余规则全部跳过
             try {
-                if (evaluateRule(rule, now)) {
+                if (evaluateRule(rule, now, samples)) {
                     fired++;
                 }
             } catch (Exception e) {
@@ -142,45 +159,54 @@ public class AlertRuleService {
     }
 
     /** 评估单条规则；返回本次是否触发。 */
-    private boolean evaluateRule(AlertRuleDO rule, Instant now) {
+    private boolean evaluateRule(AlertRuleDO rule, Instant now,
+                                 Map<AlertRuleRules.MetricKey, BigDecimal> samples) {
         AlertRuleRules.MetricKey mk = AlertRuleRules.parseMetricKey(rule.getMetricKey());
         AlertRuleRules.Comparator cmp = AlertRuleRules.parseComparator(rule.getComparator());
         if (mk == null || cmp == null) {
             return false;
         }
-        BigDecimal actual = sampler.sample(mk);
+        BigDecimal actual = samples.get(mk);
         boolean breached = AlertRuleRules.compare(actual, cmp, rule.getThreshold());
-        BreachState st = breachState.computeIfAbsent(rule.getId(), k -> new BreachState());
-        if (!breached) {
-            st.firing = false;
-            st.consecutive = 0;
-            st.firstBreachAt = null;
+        int need = rule.getConsecutiveCount() == null ? 1 : rule.getConsecutiveCount();
+        int forDur = rule.getForDurationSec() == null ? 0 : rule.getForDurationSec();
+
+        // 不可变状态 + compute 原子迁移：调度线程与 update/delete/setEnabled 并发时不会出现字段撕裂
+        breachState.putIfAbsent(rule.getId(), BreachState.INITIAL);
+        Decision[] outcome = new Decision[1];
+        breachState.computeIfPresent(rule.getId(), (k, prev) -> {
+            outcome[0] = transition(prev, breached, now, need, forDur);
+            return outcome[0].state();
+        });
+        if (outcome[0] == null) {
+            // 规则在评估期间被更新/删除，跳过本轮，避免用旧配置写入边沿状态
             return false;
         }
-        st.consecutive++;
-        if (st.firstBreachAt == null) {
-            st.firstBreachAt = now;
+        if (!outcome[0].fire()) {
+            return false;
         }
-        int need = rule.getConsecutiveCount() == null ? 1 : rule.getConsecutiveCount();
-        boolean sustained = st.consecutive >= need;
-        long durSec = Duration.between(st.firstBreachAt, now).getSeconds();
-        int forDur = rule.getForDurationSec() == null ? 0 : rule.getForDurationSec();
-        boolean durOk = forDur <= 0 || durSec >= forDur;
-        if (sustained && durOk && !st.firing) {
-            AlertInboxEntry entry = AlertRuleRules.buildEntry(rule, actual, now);
-            // 先置 firing 再入箱：避免 publishEvent 抛异常时「已入箱但未标记 firing」导致下轮重复触发
-            st.firing = true;
-            try {
-                receiver.ingestSynthetic(entry);
-                dispatcher.dispatch(rule, entry, actual);
-            } catch (Exception e) {
-                log.warn("告警投递失败（已标记触发，避免重复灌入）ruleId={}", rule.getId(), e);
-            }
-            log.info("告警规则触发 name={} metric={} actual={} threshold={}",
-                    rule.getRuleName(), mk, actual, rule.getThreshold());
-            return true;
+        AlertInboxEntry entry = AlertRuleRules.buildEntry(rule, actual, now);
+        try {
+            receiver.ingestSynthetic(entry);
+            dispatcher.dispatch(rule, entry, actual);
+        } catch (Exception e) {
+            // 状态在投递前已置 firing，避免异常导致下轮重复灌入
+            log.warn("告警投递失败（已标记触发，避免重复灌入）ruleId={}", rule.getId(), e);
         }
-        return false;
+        log.info("告警规则触发 name={} metric={} actual={} threshold={}",
+                rule.getRuleName(), mk, actual, rule.getThreshold());
+        return true;
+    }
+
+    private static Decision transition(BreachState prev, boolean breached, Instant now, int need, int forDur) {
+        if (!breached) {
+            return new Decision(BreachState.INITIAL, false);
+        }
+        int consecutive = prev.consecutive() + 1;
+        Instant first = prev.firstBreachAt() == null ? now : prev.firstBreachAt();
+        long durSec = Duration.between(first, now).getSeconds();
+        boolean fire = consecutive >= need && (forDur <= 0 || durSec >= forDur) && !prev.firing();
+        return new Decision(new BreachState(fire || prev.firing(), consecutive, first), fire);
     }
 
     // ---------------- 映射 ----------------
@@ -237,10 +263,12 @@ public class AlertRuleService {
         }
     }
 
-    /** 单条规则的边沿触发状态（进程内）。 */
-    private static final class BreachState {
-        boolean firing = false;
-        int consecutive = 0;
-        Instant firstBreachAt = null;
+    /** 单条规则的不可变边沿触发状态（进程内，由 compute 原子替换）。 */
+    private record BreachState(boolean firing, int consecutive, Instant firstBreachAt) {
+        static final BreachState INITIAL = new BreachState(false, 0, null);
+    }
+
+    /** 状态迁移结果：新的边沿状态 + 本轮是否新触发。 */
+    private record Decision(BreachState state, boolean fire) {
     }
 }
