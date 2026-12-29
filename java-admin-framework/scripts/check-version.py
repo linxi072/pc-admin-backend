@@ -67,24 +67,27 @@ def main() -> int:
 
     # V3 前端版本一致
     pkg_path = os.path.join(REPO_ROOT, "pc-admin-vue3-vite", "package.json")
-    pkg = json.loads(read_text(pkg_path))
-    if pkg.get("version") != version:
-        fail(f"package.json version={pkg.get('version')} ≠ 根 POM {version}")
+    if not os.path.isfile(pkg_path):
+        fail(f"前端缺少 package.json：{rel(pkg_path)}")
+    else:
+        pkg = json.loads(read_text(pkg_path))
+        if pkg.get("version") != version:
+            fail(f"package.json version={pkg.get('version')} ≠ 根 POM {version}")
 
-    # V4 CHANGELOG 存在且含当前版本
+    # V4 CHANGELOG 存在且含当前版本（要求完整版本行，避免 1.1.0-SNAPSHOT 命中 1.1.0）
     if not os.path.isfile(CHANGELOG_PATH):
         fail(f"仓库根缺少 CHANGELOG.md（{rel(CHANGELOG_PATH)}）")
     else:
         changelog = read_text(CHANGELOG_PATH)
-        if not re.search(rf"^#+\s*\[?{re.escape(version)}\]?", changelog, re.M):
+        if not re.search(rf"^#+\s*\[?{re.escape(version)}\]?(?:\s|$)", changelog, re.M):
             fail(f"CHANGELOG.md 未包含版本 {version} 的条目")
 
-    # V5 文档 jar 版本引用
+    # V5 文档 jar 版本引用（含 SNAPSHOT 等后缀一并比对，防止只匹配数字前缀）
     for doc in DOC_JAR_FILES:
         if not os.path.isfile(doc):
             continue
         text = read_text(doc)
-        for m in re.finditer(r"scaffold-admin-([\d.]+)\.jar", text):
+        for m in re.finditer(r"scaffold-admin-([0-9A-Za-z._-]+?)\.jar", text):
             if m.group(1) != version:
                 fail(f"{rel(doc)} 引用 scaffold-admin-{m.group(1)}.jar ≠ 当前版本 {version}")
 

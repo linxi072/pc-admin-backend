@@ -18,7 +18,7 @@ env:
   NODE_VERSION: "20"
 
 jobs:
-  # ─── 1. 静态门禁（Python 7 步编排 + 前端 SFC/i18n 泄漏扫描）──────────────
+  # ─── 1. 静态门禁（Python 8 步编排 + 前端 SFC/i18n 泄漏扫描）──────────────
   gates:
     name: gates (conventions / naming / directory / permission / version)
     runs-on: ubuntu-latest

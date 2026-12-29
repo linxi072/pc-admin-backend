@@ -9,8 +9,8 @@ D2 启动类归属：@SpringBootApplication 源码仅存在于 scaffold-admin；
 D3 配置归属：src/main/resources 下 application*.yml/properties 仅存在于 scaffold-admin；
 D4 前端视图归位：.vue 视图文件必须位于 pc-admin-vue3-vite/src/views/ 下（components 除外）；
 D5 路由动态 import 归位：router 中的 import(...) 目标必须指向 src/views 或 src/layout；
-D6 文档死链：docs/README.md、两级 README.md 中的相对链接目标必须存在；
-D7 门禁脚本齐备：scripts/ 下 8 个权威门禁脚本 + suppression 文件存在。
+D6 文档死链：docs/README.md、两级 README.md 与根 CHANGELOG.md 中的相对链接目标必须存在；
+D7 门禁脚本齐备：scripts/ 下权威门禁脚本、公共库与 suppression 文件存在。
 
 退出码：0 通过；1 存在违规（阻断）。
 """
@@ -36,7 +36,6 @@ GATE_SCRIPTS = [
 DOC_INDEX_FILES = [
     os.path.join(BACKEND_ROOT, "docs", "README.md"),
     os.path.join(BACKEND_ROOT, "README.md"),
-    os.path.join(REPO_ROOT, "CHANGELOG.md"),
     os.path.join(FRONTEND_ROOT, "README.md"),
 ]
 
@@ -115,9 +114,6 @@ def main() -> int:
 
     # D6 文档死链
     for doc in DOC_INDEX_FILES:
-        if os.path.basename(doc) == "CHANGELOG.md":
-            # CHANGELOG 不承担索引职责，仅要求存在（存在性由 check-version 管控）
-            continue
         check_md_links(doc)
 
     # D7 门禁脚本齐备

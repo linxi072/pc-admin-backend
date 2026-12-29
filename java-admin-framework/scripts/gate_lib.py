@@ -99,11 +99,28 @@ def strip_java_comments_and_textblocks(text: str) -> str:
     """
     out = []
     i, n = 0, len(text)
-    state = "code"  # code | line_comment | block_comment | textblock
+    state = "code"  # code | line_comment | block_comment | textblock | string | char
     while i < n:
         c = text[i]
         nxt = text[i + 1] if i + 1 < n else ""
         if state == "code":
+            if text.startswith('"""', i):
+                state = "textblock"
+                out.append('"""')
+                i += 3
+                continue
+            if c == '"':
+                # 字符串字面量原样保留（含 "http://..."），避免其中 // 误触发行注释
+                state = "string"
+                out.append(c)
+                i += 1
+                continue
+            if c == "'":
+                # 字符字面量（如 '"'、'/'）同样不得触发注释/字符串状态切换
+                state = "char"
+                out.append(c)
+                i += 1
+                continue
             if c == "/" and nxt == "/":
                 state = "line_comment"
                 out.append("  ")
@@ -114,12 +131,17 @@ def strip_java_comments_and_textblocks(text: str) -> str:
                 out.append("  ")
                 i += 2
                 continue
-            if text.startswith('"""', i):
-                state = "textblock"
-                out.append('"""')
-                i += 3
-                continue
             out.append(c)
+            i += 1
+        elif state in ("string", "char"):
+            # 字符串与字符字面量原样保留，仅处理转义与对应结束符
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if (state == "string" and c == '"') or (state == "char" and c == "'"):
+                state = "code"
             i += 1
         elif state == "line_comment":
             if c == "\n":
