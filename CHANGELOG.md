@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 导入安全：`XlsxDataReader.unzip` 增加压缩输入 16 MiB / 单条目解压 32 MiB / 累计解压 64 MiB /
+  2000 条目上限，消除 ZIP 炸弹堆 OOM；`parseSheet` 修正内联富文本多个 `<r><t>` 仅保留末段的问题
+  （与共享字符串拼接语义对齐）；新增 `XlsxDataReaderTest`（2 例）
 - OAuth2 安全：`OpenApiClientRules.isValidRedirectUri` 改用 `URI` 严格解析（拒绝 userinfo、fragment、
   非层次 URI），`isRedirectUriAllowed` 对存量空白名单亦先校验语法，修复
   `http://127.0.0.1:8080@evil.com/cb` 主机混淆绕过；前端抽出 `utils/oauth2Redirect.js` 同步校验

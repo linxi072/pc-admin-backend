@@ -1,6 +1,7 @@
 package com.acme.scaffold.common.importer;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -43,6 +44,13 @@ public final class XlsxDataReader {
     private static final String SHEET1 = "xl/worksheets/sheet1.xml";
     private static final String SHEET_PREFIX = "xl/worksheets/";
     private static final String SHARED_STRINGS = "xl/sharedStrings.xml";
+
+    /** ZIP 炸弹防护上限：压缩输入 ≤16 MiB，单条目解压 ≤32 MiB，累计解压 ≤64 MiB，条目数 ≤2000。 */
+    private static final int MAX_COMPRESSED_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_ENTRY_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_TOTAL_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+    private static final int MAX_ZIP_ENTRIES = 2000;
+    private static final int COPY_BUFFER_BYTES = 8192;
 
     private XlsxDataReader() {
     }
@@ -136,15 +144,36 @@ public final class XlsxDataReader {
         return new TabularData(padded.get(0), padded.subList(1, padded.size()));
     }
 
-    /** 解包全部非目录条目（名称 → 内容）。 */
+    /** 解包全部非目录条目（名称 → 内容），对压缩比与累计解压体积设上限防 ZIP 炸弹。 */
     private static Map<String, byte[]> unzip(byte[] bytes) {
+        if (bytes.length > MAX_COMPRESSED_BYTES) {
+            throw new IllegalArgumentException("XLSX 文件超过大小上限（≤ 16 MiB）");
+        }
         Map<String, byte[]> parts = new LinkedHashMap<>();
+        int total = 0;
+        int entries = 0;
+        byte[] buf = new byte[COPY_BUFFER_BYTES];
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             ZipEntry e;
             while ((e = zis.getNextEntry()) != null) {
-                if (!e.isDirectory()) {
-                    parts.put(e.getName(), zis.readAllBytes());
+                if (e.isDirectory()) {
+                    continue;
                 }
+                if (++entries > MAX_ZIP_ENTRIES) {
+                    throw new IllegalArgumentException("XLSX 条目数超过安全上限（≤ " + MAX_ZIP_ENTRIES + "）");
+                }
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                int entryBytes = 0;
+                int read;
+                while ((read = zis.read(buf)) != -1) {
+                    entryBytes += read;
+                    total += read;
+                    if (entryBytes > MAX_ENTRY_UNCOMPRESSED_BYTES || total > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                        throw new IllegalArgumentException("XLSX 解压内容超过安全上限，请拆分文件后重试");
+                    }
+                    out.write(buf, 0, read);
+                }
+                parts.put(e.getName(), out.toByteArray());
             }
         } catch (IOException e) {
             throw new IllegalArgumentException("不是有效的 XLSX 文件：ZIP 结构损坏", e);
@@ -265,6 +294,7 @@ public final class XlsxDataReader {
             String cellType = null;
             String cellValue = null;
             StringBuilder buffer = null;
+            boolean inlineString = false;
             int seqCol = 0;
             int col = -1;
             while (r.hasNext()) {
@@ -280,10 +310,21 @@ public final class XlsxDataReader {
                             col = columnIndex(attr(r, "r"), seqCol);
                             seqCol = col + 1;
                             cellValue = null;
+                            buffer = null;
+                            inlineString = false;
                         }
-                        case "v", "t" -> buffer = new StringBuilder();
+                        case "is" -> {
+                            // 内联字符串可能含多个富文本 run（<r><t>），全部 <t> 文本累积至此元素结束
+                            buffer = new StringBuilder();
+                            inlineString = true;
+                        }
+                        case "v", "t" -> {
+                            if (buffer == null) {
+                                buffer = new StringBuilder();
+                            }
+                        }
                         default -> {
-                            // 其余元素（sheetData / is / r 等）无需处理，值文本由 v / t 承载
+                            // 其余元素（sheetData / r 等）无需处理，值文本由 v / t 承载
                         }
                     }
                 } else if (event == XMLStreamConstants.CHARACTERS || event == XMLStreamConstants.CDATA) {
@@ -292,11 +333,17 @@ public final class XlsxDataReader {
                     }
                 } else if (event == XMLStreamConstants.END_ELEMENT) {
                     String name = r.getLocalName();
-                    if (("v".equals(name) || "t".equals(name)) && buffer != null) {
-                        cellValue = resolveValue(name, cellType, buffer.toString(), shared);
+                    if ("v".equals(name) && buffer != null) {
+                        cellValue = resolveValue("v", cellType, buffer.toString(), shared);
                         buffer = null;
+                    } else if ("is".equals(name) && inlineString) {
+                        cellValue = resolveValue("t", cellType, buffer == null ? "" : buffer.toString(), shared);
+                        buffer = null;
+                        inlineString = false;
                     } else if ("c".equals(name) && currentRow != null) {
                         putCell(currentRow, col, cellValue == null ? "" : cellValue);
+                        buffer = null;
+                        cellValue = null;
                     } else if ("row".equals(name) && currentRow != null) {
                         rows.add(currentRow);
                         currentRow = null;
