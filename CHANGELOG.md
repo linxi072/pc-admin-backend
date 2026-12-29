@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 事务事件一致性：新增 `common.event.EventPublishers.publishAfterCommit`，`UserService` 禁用事件
+  调整至角色/部门校验之后且事务提交后发布，`CmsArticleService` 发布事件改为提交后广播，
+  消除回滚后仍踢下线或下游消费未落库文章的问题；新增 `EventPublishersTest`（2 例）
 - CI 与版本门禁：CI 的 SFC 扫描改用 `find -print0 | xargs -0`，消除含空格路径分词；
   `check-version.py` V2 按 `<dependency>` 块独立提取字段（与元素顺序无关），
   V5  jar 版本扫描扩展至 `docs/*.md` 全量文档

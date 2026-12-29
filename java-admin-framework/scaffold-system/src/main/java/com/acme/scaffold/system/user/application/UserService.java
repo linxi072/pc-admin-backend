@@ -7,6 +7,7 @@ import com.acme.scaffold.common.api.dto.PageResult;
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.event.EventPublisher;
+import com.acme.scaffold.common.event.EventPublishers;
 import com.acme.scaffold.common.event.domain.UserDisabledEvent;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.sensitive.SensitiveMasker;
@@ -189,12 +190,6 @@ public class UserService {
         }
         SqlWriters.updateById(dsl, USER, id, user);
 
-        // 跨域副作用解耦（ROADMAP R2）：用户被禁用时发布领域事件，由 security/notification 等订阅方响应
-        // （踢下线 / 发通知）。system 不再直连下游；事件总线错误隔离，订阅方故障不影响本事务提交。
-        if (disabling) {
-            publishUserDisabledEvent(id, user.getUsername(), previousStatus);
-        }
-
         // 角色 / 部门传入时整体替换原有关联
         if (request.roleIds() != null) {
             if (request.roleIds().isEmpty()) {
@@ -218,6 +213,11 @@ public class UserService {
         if (permissionChanged) {
             tokenVersionService.bumpUser(id);
         }
+        // 跨域副作用解耦（ROADMAP R2）：校验与关联替换全部成功后，事务提交后再广播禁用事件，
+        // 避免角色校验失败回滚时仍已踢下线、或事务未提交即被下游消费
+        if (disabling) {
+            publishUserDisabledEvent(id, user.getUsername(), previousStatus);
+        }
     }
 
     /**
@@ -237,8 +237,9 @@ public class UserService {
         } catch (Exception ignored) {
             // 非认证上下文（如内部调度）无操作人，留空
         }
-        eventPublisher.publish(new UserDisabledEvent(null, "system", userId, username,
-                previousStatus, operator, List.of()));
+        EventPublishers.publishAfterCommit(eventPublisher,
+                new UserDisabledEvent(null, "system", userId, username,
+                        previousStatus, operator, List.of()));
     }
 
     @Transactional

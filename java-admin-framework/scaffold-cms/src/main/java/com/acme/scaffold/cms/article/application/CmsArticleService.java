@@ -11,6 +11,7 @@ import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.event.EventPublisher;
+import com.acme.scaffold.common.event.EventPublishers;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
@@ -247,7 +248,7 @@ public class CmsArticleService {
 
     /** 统一发布事件出口：所有「转入 PUBLISHED」的路径共用，保证事件字段与次数一致。 */
     private void publishEvent(CmsArticleDO entity) {
-        eventPublisher.publish(new ArticlePublishedEvent(
+        EventPublishers.publishAfterCommit(eventPublisher, new ArticlePublishedEvent(
                 entity.getTenantId(), "cms", entity.getId(), entity.getTitle(), entity.getCategoryId()));
     }
 
