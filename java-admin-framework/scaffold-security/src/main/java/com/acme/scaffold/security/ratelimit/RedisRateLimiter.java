@@ -1,6 +1,7 @@
 package com.acme.scaffold.security.ratelimit;
 
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,9 +41,13 @@ public class RedisRateLimiter implements RateLimiter {
 
     private static final RedisScript<Long> FIXED_WINDOW_SCRIPT = new DefaultRedisScript<>(FIXED_WINDOW_LUA, Long.class);
 
+    /** 记录各 key 最近一次限流所用窗口长度，供 currentCount 观测时匹配 Redis 窗口键。 */
+    private static final int MAX_TRACKED_KEYS = 20_000;
+
     private final StringRedisTemplate redisTemplate;
     private final RateLimiter fallback;
     private final RateLimitProperties properties;
+    private final ConcurrentHashMap<String, Integer> lastWindowSeconds = new ConcurrentHashMap<>();
 
     public RedisRateLimiter(StringRedisTemplate redisTemplate, RateLimiter fallback, RateLimitProperties properties) {
         this.redisTemplate = redisTemplate;
@@ -60,6 +65,10 @@ public class RedisRateLimiter implements RateLimiter {
         long windowMillis = (long) windowSeconds * 1000L;
         long windowStart = nowMillis - (nowMillis % windowMillis);
         String redisKey = properties.getKeyPrefix() + ":" + key + ":" + windowStart;
+        if (lastWindowSeconds.size() > MAX_TRACKED_KEYS) {
+            lastWindowSeconds.clear();
+        }
+        lastWindowSeconds.put(key, windowSeconds);
         try {
             // 注意：redisTemplate 是 StringRedisTemplate，其 args 序列化器为 StringRedisSerializer，
             // 仅接受 String。windowMillis 虽为 Long，但 Lua 脚本把它当作字符串数字（pexpire 的毫秒数）
@@ -88,13 +97,18 @@ public class RedisRateLimiter implements RateLimiter {
     }
 
     /**
-     * 当前某 key 的窗口计数（观测用）。Redis 路径按当前时间窗口键读取；
-     * 读取失败（或 Redis 不可用）时回落本地兜底计数。
+     * 当前某 key 的窗口计数（观测用）：按该 key 最近一次实际使用的窗口长度计算 Redis 窗口键，
+     * 未记录时默认 60 秒；读取失败（或 Redis 不可用）时回落本地兜底计数。
      */
     @Override
     public int currentCount(String key) {
+        return currentCount(key, lastWindowSeconds.getOrDefault(key, 60));
+    }
+
+    @Override
+    public int currentCount(String key, int windowSeconds) {
         long nowMillis = System.currentTimeMillis();
-        long windowMillis = 60_000L;
+        long windowMillis = (long) Math.max(windowSeconds, 1) * 1000L;
         long windowStart = nowMillis - (nowMillis % windowMillis);
         String redisKey = properties.getKeyPrefix() + ":" + key + ":" + windowStart;
         try {

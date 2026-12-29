@@ -30,4 +30,9 @@ public interface RateLimiter {
 
     /** 当前某 key 的窗口计数（观测/测试用）。 */
     int currentCount(String key);
+
+    /** 按指定窗口长度读取当前窗口计数（观测/测试用）。 */
+    default int currentCount(String key, int windowSeconds) {
+        return currentCount(key);
+    }
 }

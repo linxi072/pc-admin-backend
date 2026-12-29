@@ -301,8 +301,8 @@ public class JwtProperties {
         this.oauth2PrivateKey = oauth2PrivateKey;
     }
 
-    private SecretKey signingKey;
-    private SecretKey previousSigningKey;
+    private volatile SecretKey signingKey;
+    private volatile SecretKey previousSigningKey;
 
     /**
      * 解析 HS256 签名密钥，全程不使用任何硬编码默认值。
@@ -315,27 +315,31 @@ public class JwtProperties {
      *
      * <p>结果按进程内单例记忆，确保同一组 JwtProvider / JwtAuthConverter / JwtDecoderConfig 使用同一把密钥。
      */
-    public SecretKey resolveSigningKey() {
-        if (signingKey == null) {
+    public synchronized SecretKey resolveSigningKey() {
+        SecretKey key = signingKey;
+        if (key == null) {
             if (!StringUtils.hasText(jwtSecret)) {
                 byte[] random = new byte[32];
                 new SecureRandom().nextBytes(random);
-                signingKey = Keys.hmacShaKeyFor(random);
+                key = Keys.hmacShaKeyFor(random);
                 log.warn("JWT_SECRET 未配置，已使用随机临时签名密钥（仅限开发/测试，重启后失效）。生产环境请通过环境变量设置 JWT_SECRET。");
             } else {
-                signingKey = Keys.hmacShaKeyFor(Base64.getDecoder().decode(jwtSecret));
+                key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(jwtSecret));
             }
+            signingKey = key;
         }
-        return signingKey;
+        return key;
     }
 
     /**
      * 解析上一版本签名密钥（用于轮换过渡期校验旧 token）。未配置 {@code previousJwtSecret} 时返回 null。
      */
-    public SecretKey resolvePreviousSigningKey() {
-        if (previousSigningKey == null && StringUtils.hasText(previousJwtSecret)) {
-            previousSigningKey = Keys.hmacShaKeyFor(Base64.getDecoder().decode(previousJwtSecret));
+    public synchronized SecretKey resolvePreviousSigningKey() {
+        SecretKey key = previousSigningKey;
+        if (key == null && StringUtils.hasText(previousJwtSecret)) {
+            key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(previousJwtSecret));
+            previousSigningKey = key;
         }
-        return previousSigningKey;
+        return key;
     }
 }

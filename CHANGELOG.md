@@ -24,6 +24,13 @@
 
 ### Fixed
 
+- 可观测性与并发安全：`OtlpSpanExporter` 改为有界队列（512 批）+ 单一守护线程异步导出，
+  消除 Collector 故障时每个请求在过滤器 finally 中同步等待至超时打满 Tomcat 线程池的风险；
+  队列满计数丢弃、连续失败指数退避（上限 5s）、`@PreDestroy` 中断线程；
+  `JwtProperties.resolveSigningKey/resolvePreviousSigningKey` 加 `synchronized` 与 volatile 双检，
+  消除首次并发调用生成两把不同随机临时密钥导致 token 校验失败的竞态；
+  `RedisRateLimiter` 记录各 key 实际窗口长度供 `currentCount` 观测，修复硬编码 60s 窗口；
+  新增 `OtlpSpanExporterTest`（1 例）
 - 前端异步与生命周期：`http.js` 401 处理改为单次幂等守卫，避免并发 401 造成
   `/login?redirect=/login?...` 嵌套跳转与重复清理会话，登录接口 401 不触发会话过期流程；
   `requestRaw` 改为透传完整 axios 配置（signal/timeout/validateStatus/onUploadProgress）；
