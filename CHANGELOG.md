@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 质量门禁：`check-java-hygiene.py` 将 H12/H13 由文件级放行改为逐处构造点校验
+  （URLClassLoader 创建后须 close、压缩/文件流/Reader/ZipFile 须位于 try-with-resources），
+  H10 豁免 docstring 推荐的 `ThreadLocal<SimpleDateFormat>`
 - 质量门禁：`check-directory.py` 收紧 D2/D3（按一级模块归属、剥离注释、校验启动类存在）、
   D4（views 前缀带尾斜杠）、D5（动态 import 解析至真实文件且限于 views/layout、支持反引号）、
   D6（根 CHANGELOG.md 纳入死链扫描）
