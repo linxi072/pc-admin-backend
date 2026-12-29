@@ -98,26 +98,37 @@ public final class CsvExporter {
         if (value.isEmpty()) {
             return value;
         }
-        char c = value.charAt(0);
-        boolean risky = c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r';
+        // 前导空白后紧跟公式前缀同样具有注入风险（Excel/WPS 会忽略前导空格）
+        int p = 0;
+        while (p < value.length() && (value.charAt(p) == ' ' || value.charAt(p) == '\t')) {
+            p++;
+        }
+        if (p == value.length()) {
+            return value;
+        }
+        char c = value.charAt(p);
+        boolean risky = c == '=' || c == '+' || c == '-' || c == '@' || c == '\r';
         if (!risky) {
             return value;
         }
-        if ((c == '-' || c == '+') && isPlainNumber(value.substring(1))) {
+        // 仅无前导空白的合法正负数值放行，避免数值列被转成文本
+        if (p == 0 && (c == '-' || c == '+') && isPlainNumber(value.substring(1))) {
             return value;
         }
         return "'" + value;
     }
 
-    /** 是否为「纯数字」（可含一个小数点），用于区分负数值与以 - 开头的公式。 */
+    /** 是否为「纯数字」（至少一个数字，可含一个小数点），用于区分负数值与以 - 开头的公式。 */
     private static boolean isPlainNumber(String s) {
         if (s.isEmpty()) {
             return false;
         }
         boolean dotSeen = false;
+        boolean digitSeen = false;
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
             if (ch >= '0' && ch <= '9') {
+                digitSeen = true;
                 continue;
             }
             if (ch == '.' && !dotSeen) {
@@ -126,6 +137,6 @@ public final class CsvExporter {
             }
             return false;
         }
-        return true;
+        return digitSeen;
     }
 }

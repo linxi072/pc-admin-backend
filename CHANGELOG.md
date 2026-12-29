@@ -24,6 +24,7 @@
 
 ### Fixed
 
+- 后端：`CsvExporter` 公式注入防护补齐「前导空白 + 公式前缀」与「无数字的 -./+. 视为非数值」边界，新增 `CsvExporterTest`（2 例）回归
 - 前端：`formatStat` 拦截空白串/非有限数值并钳制小数位，`color.js` 非法十六进制回落黑色，
   `routeAccess` 菜单树成环守卫，通知中心 link 抽出 `parseNotificationLink` 容错解析（非法 percent 编码与协议相对链接）；
   新增 3 个测试文件与 1 例回归，前端单测 46→57。
