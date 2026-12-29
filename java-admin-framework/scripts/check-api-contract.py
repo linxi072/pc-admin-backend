@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-check-api-contract.py：前后端契约扫描（信息性检查，重刻版）。
+check-api-contract.py：前后端契约扫描（check-all.py 第 7 步硬性门禁）。
 
 行为：
 - 扫描 15 个 scaffold-*/src/main/java 中所有 @RestController 的
@@ -38,9 +38,13 @@ PLAIN_PATH_RE = re.compile(r"[\"'](/[^\"']*)[\"']")
 REQUEST_METHOD_RE = re.compile(r"RequestMethod\.(GET|POST|PUT|DELETE|PATCH)")
 METHOD_DECL_RE = re.compile(
     r"\b(?:public|protected|private)\s+[\w<>\[\].,?\s]+?\s+(\w+)\s*\(", re.S)
-FRONT_URL_RE = re.compile(r"[\"'](/api/[A-Za-z0-9_\-/${}:.]*)[\"']")
+FRONT_URL_RE = re.compile(r"[\"'`](/api/[A-Za-z0-9_\-/${}:.]*)[\"'`]")
 FRONT_CALL_RE = re.compile(
-    r"\b(get|post|put|delete|patch)\s*\(\s*[\"`'](/api/[A-Za-z0-9_\-/${}:.]*)[\"`']", re.I)
+    r"\b(get|post|put|delete|patch)\s*\(\s*[\"'`](/api/[A-Za-z0-9_\-/${}:.]*)[\"'`]", re.I)
+OBJ_REQUEST_RE = re.compile(
+    r"\b(?:request|requestRaw|rawAxios)\s*\(\s*\{(?P<body>[^{}]*)\}", re.S)
+OBJ_METHOD_RE = re.compile(r"\bmethod\s*:\s*[\"'`](get|post|put|delete|patch)[\"'`]", re.I)
+OBJ_URL_RE = re.compile(r"\burl\s*:\s*[\"'`](/api/[A-Za-z0-9_\-/${}:.]*)[\"'`]")
 # 代码生成器模板源中的 @RestController/@GetMapping 是生成产物样例，不是真实路由
 TEMPLATE_SOURCE_FILES = {"CodeTemplates.java"}
 
@@ -135,21 +139,31 @@ def backend_routes() -> tuple[dict, dict]:
 
 
 def frontend_urls() -> dict:
-    """返回 {normalized_path: (relpath, inferred_http_method_or_None)}。"""
+    """返回 {normalized_path: (relpath, inferred_http_methods:set)}。"""
     urls = {}
     for path in walk_files(FRONTEND_ROOT, (".js",), skip_dirs=(".git", "node_modules", "dist")):
         rel_path = os.path.relpath(path, FRONTEND_ROOT).replace("\\", "/")
         if "/src/api/" not in "/" + rel_path:
             continue
         text = strip_js_comments(read_text(path))
-        inferred: dict[str, str] = {}
+        inferred: dict[str, set[str]] = {}
+
+        def remember(url: str, method: str) -> None:
+            inferred.setdefault(norm(url), set()).add(method.upper())
+
         for call in FRONT_CALL_RE.finditer(text):
-            inferred.setdefault(norm(call.group(2)), call.group(1).upper())
+            remember(call.group(2), call.group(1))
+        for call in OBJ_REQUEST_RE.finditer(text):
+            body = call.group("body")
+            method_m = OBJ_METHOD_RE.search(body)
+            url_m = OBJ_URL_RE.search(body)
+            if method_m and url_m:
+                remember(url_m.group(1), method_m.group(1))
         for m in FRONT_URL_RE.finditer(text):
             raw = m.group(1)
             # '/api/x/' + encodeURIComponent(id) 属动态路径前缀，补占位符避免误报前端独有
             u = norm(raw + "{}" if raw.endswith("/") else raw)
-            urls.setdefault(u, (rel_path, inferred.get(u)))
+            urls.setdefault(u, (rel_path, inferred.get(u, set())))
     return urls
 
 
@@ -159,8 +173,11 @@ def main() -> int:
     fe = frontend_urls()
 
     dupes = {k: v for k, v in be.items() if len(v) > 1}
+    # 严格按 HTTP method 对齐：已推断出方法时逐方法核对后端同法同路径路由；
+    # 未推断出方法（动态拼装等）时退化为路径级存在性判断，避免误报
     fe_only = sorted(u for u in fe
-                     if not ((fe[u][1] and f"{fe[u][1]} {u}" in be) or u in path_methods))
+                     if not ((fe[u][1] and all(f"{m} {u}" in be for m in fe[u][1]))
+                             or (not fe[u][1] and u in path_methods)))
     be_only = sorted(k for k in be if norm(k.split(" ", 1)[1]) not in fe)
 
     for u, members in sorted(dupes.items()):
@@ -174,7 +191,7 @@ def main() -> int:
     if strict and fe_only:
         print("[check-api-contract] EXIT=1（strict：存在 frontend_only）")
         return 1
-    print("[check-api-contract] EXIT=0（信息性，默认不阻断）")
+    print("[check-api-contract] EXIT=0" + ("（strict 通过）" if strict else "（信息性模式）"))
     return 0
 
 

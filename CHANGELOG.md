@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 质量门禁：`check-api-contract.py` 补齐反引号模板字符串 URL（前端引用 184→273 条）与
+  `request({method,url})` 对象式调用的 HTTP 方法推断，frontend_only 判定由「路径命中」收紧为
+  「逐方法核对」，消除 GET/POST 同路径假阴性；同步更新脚本口径文案
 - 路由鉴权：路由守卫改为 async，在菜单未加载时先 `await loadMenus()` 再判定，
   `isRouteAuthorized` 对未加载状态亦 fail-closed（公共页除外），消除硬刷新/直达深链
   在 AppLayout 挂载前绕过菜单鉴权；同步更新 `routeAccess.test.js`
