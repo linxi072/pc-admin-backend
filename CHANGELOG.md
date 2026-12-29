@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 自定义工作流：`BpmnWorkflowBuilder` 的 SERVICE/CC 节点由 `IMPLEMENTATION_TYPE_CLASS` + FQCN
+  改为 `IMPLEMENTATION_TYPE_DELEGATEEXPRESSION` + `${genericStepDelegate}` / `${ccStepDelegate}`，
+  修复 Spring 管理的带参构造委托在 Flowable 反射无参构造时必然实例化失败、流程卡死的问题；
+  新增 `BpmnWorkflowBuilderTest`（1 例）
 - 前端组件数据流与异步竞态：`FormDesigner` 深度同步监听 `fields`/`title`，修复属性面板修改
   标签/必填/正则/选项/显示条件不 emit `update:modelValue` 导致 Schema 静默丢失；
   `DynamicForm` 改用本地响应式模型副本 + 深监听 emit 新对象，消除原地改写 prop 与

@@ -102,16 +102,18 @@ public class BpmnWorkflowBuilder {
                     ServiceTask st = new ServiceTask();
                     st.setId(node.id());
                     st.setName(orDefault(node.name(), "执行步骤"));
-                    st.setImplementationType(ImplementationType.IMPLEMENTATION_TYPE_CLASS);
-                    st.setImplementation("com.acme.scaffold.workflow.engine.adapter.step.GenericStepDelegate");
+                    // 委托类由 Spring 管理且仅有带参构造，若按 FQCN 走 ClassDelegate 反射无参构造
+                    // 会在流转到该节点时抛 FlowableException；delegateExpression 由 Spring 表达式解析为 Bean
+                    st.setImplementationType(ImplementationType.IMPLEMENTATION_TYPE_DELEGATEEXPRESSION);
+                    st.setImplementation("${genericStepDelegate}");
                     process.addFlowElement(st);
                 }
                 case CC -> {
                     ServiceTask st = new ServiceTask();
                     st.setId(node.id());
                     st.setName(orDefault(node.name(), "抄送"));
-                    st.setImplementationType(ImplementationType.IMPLEMENTATION_TYPE_CLASS);
-                    st.setImplementation("com.acme.scaffold.workflow.engine.adapter.step.CcStepDelegate");
+                    st.setImplementationType(ImplementationType.IMPLEMENTATION_TYPE_DELEGATEEXPRESSION);
+                    st.setImplementation("${ccStepDelegate}");
                     process.addFlowElement(st);
                 }
                 case GATEWAY -> {
