@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 系统配置与监控前端代次：`RealtimeView.refreshPreview` 按表单实例隔离预览代次，
+  `ConfigView.onRead`、`ConfigCenterView.load`、`RuntimeMonitorView.loadSamples`
+  按请求代次与目标键/前缀/时间范围校验后回填
 - 工作流前端请求代次：`InstanceView.onProcessChange` 校验目标 `processKey` 与代次，防止旧流程设计覆盖新表单；
   `WorkflowMonitorView.loadVersions` 与 `InstanceAdminView.load` 丢弃过期版本链/列表响应
 - 通知摘要并发与丢消息治理：`NotificationDigestService.enqueue` 捕获多实例并发首插的

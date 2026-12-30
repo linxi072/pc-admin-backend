@@ -145,16 +145,21 @@ const rules = {
 const readKey = ref('')
 const readResult = ref(null)
 const readMiss = ref(false)
+let readSeq = 0
 async function onRead() {
-  if (!readKey.value.trim()) return
+  const key = readKey.value.trim()
+  if (!key) return
+  const seq = ++readSeq
+  const stale = () => seq !== readSeq || key !== readKey.value.trim()
   readResult.value = null
   readMiss.value = false
   try {
-    const vo = await getConfigByKey(readKey.value.trim())
+    const vo = await getConfigByKey(key)
+    if (stale()) return
     if (vo) readResult.value = vo
     else readMiss.value = true
   } catch (e) {
-    readMiss.value = true
+    if (!stale()) readMiss.value = true
   }
 }
 

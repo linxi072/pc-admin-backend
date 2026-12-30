@@ -310,16 +310,22 @@ function onTemplateChange(form) {
 }
 
 /** 渲染预览：调用模板中心预览接口，用当前变量映射得到渲染后正文。 */
+const previewSeqMap = new WeakMap()
 async function refreshPreview(form) {
+  const seq = (previewSeqMap.get(form) || 0) + 1
+  previewSeqMap.set(form, seq)
   if (!form.template) {
     form.preview = ''
     return
   }
+  const templateId = form.template.id
+  const variables = { ...(form.variables || {}) }
   try {
-    const res = await previewNotificationTemplate(form.template.id, form.variables || {})
+    const res = await previewNotificationTemplate(templateId, variables)
+    if (previewSeqMap.get(form) !== seq || form.template?.id !== templateId) return
     form.preview = res?.rendered ?? ''
   } catch (e) {
-    form.preview = ''
+    if (previewSeqMap.get(form) === seq) form.preview = ''
   }
 }
 

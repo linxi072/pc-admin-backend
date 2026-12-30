@@ -66,27 +66,36 @@ function isForbidden(err) {
   return err?.response?.status === 403
 }
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
+  const p = prefix.value
+  const stale = () => seq !== loadSeq || p !== prefix.value
   loading.value = true
   statusLoading.value = true
   try {
     const [st, snap] = await Promise.all([
       getConfigStatus(),
-      getConfigSnapshot(prefix.value ? { prefix: prefix.value } : undefined)
+      getConfigSnapshot(p ? { prefix: p } : undefined)
     ])
+    if (stale()) return
     status.value = st || {}
     const map = snap || {}
     snapshotRows.value = Object.keys(map).map((k) => ({ key: k, value: map[k] }))
     denied.value = false
   } catch (e) {
+    if (stale()) return
     if (isForbidden(e)) {
       denied.value = true
       return
     }
     snapshotRows.value = []
   } finally {
-    loading.value = false
-    statusLoading.value = false
+    if (!stale()) {
+      loading.value = false
+      statusLoading.value = false
+    }
   }
 }
 

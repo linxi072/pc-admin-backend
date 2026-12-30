@@ -331,21 +331,28 @@ function onErrorSortChange({ prop, order }) {
  * 历史趋势采样：按「时间范围」下拉的小时数取 [now-hours, now] 窗口。
  * 后端按 sampled_at 倒序返回，图表按时间正序展示。
  */
+let sampleSeq = 0
+
 async function loadSamples() {
   const hours = Number(range.value) || 24
+  const seq = ++sampleSeq
+  const stale = () => seq !== sampleSeq || hours !== (Number(range.value) || 24)
   const to = new Date()
   const from = new Date(to.getTime() - hours * 3600 * 1000)
   sampleLoading.value = true
   try {
-    samples.value = (await listMonitorSamples({
+    const list = await listMonitorSamples({
       from: from.toISOString(),
       to: to.toISOString(),
       limit: 500
-    })) || []
+    })
+    if (stale()) return
+    samples.value = list || []
   } catch (e) {
+    if (stale()) return
     samples.value = []
   } finally {
-    sampleLoading.value = false
+    if (!stale()) sampleLoading.value = false
   }
 }
 
