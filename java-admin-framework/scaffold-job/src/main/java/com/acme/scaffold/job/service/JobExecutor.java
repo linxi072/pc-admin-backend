@@ -189,7 +189,8 @@ public class JobExecutor implements JobInvoker {
                         SYS_JOB.field("success_runs", Long.class).plus(success ? 1 : 0))
                 .set(SYS_JOB.field("failure_runs", Long.class),
                         SYS_JOB.field("failure_runs", Long.class).plus(success ? 0 : 1))
-                .where(SYS_JOB.field("id", Long.class).eq(jobId))
+                .where(SqlWriters.withTenant(SYS_JOB,
+                        SYS_JOB.field("id", Long.class).eq(jobId)))
                 .execute();
     }
 

@@ -100,9 +100,8 @@ public class JobService {
     /** 任务执行日志（按触发时间倒序）。 */
     public PageResult<JobLogVO> logs(Long jobId, int page, int size) {
         require(jobId);
-        Condition cond = DSL.and(
-                SYS_JOB_LOG.field("tenant_id", Long.class).eq(0L),
-                SYS_JOB_LOG.field("job_id", Long.class).eq(jobId));
+        // 租户过滤统一由 SqlWriters.page 的 withTenant 注入，不硬编码 tenant_id=0
+        Condition cond = SYS_JOB_LOG.field("job_id", Long.class).eq(jobId);
         PageResult<SysJobLogDO> raw = SqlWriters.page(dsl, SYS_JOB_LOG, SysJobLogDO.class, cond,
                 PageQuery.of(page, size),
                 SYS_JOB_LOG.field("fire_time", LocalDateTime.class).desc(),
@@ -418,9 +417,8 @@ public class JobService {
 
     private Condition buildCondition(JobQuery query) {
         var t = SYS_JOB;
-        Condition cond = DSL.and(
-                t.field("tenant_id", Long.class).eq(0L),
-                SqlWriters.notDeleted(t));
+        // 租户过滤统一由 SqlWriters.page 的 withTenant 注入，不硬编码 tenant_id=0
+        Condition cond = SqlWriters.notDeleted(t);
         if (notBlank(query.jobName())) {
             cond = DSL.and(cond, t.field("job_name", String.class)
                     .likeIgnoreCase("%" + query.jobName().trim() + "%"));

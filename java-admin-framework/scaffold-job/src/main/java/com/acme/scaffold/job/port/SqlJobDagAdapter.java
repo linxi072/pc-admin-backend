@@ -103,7 +103,7 @@ public class SqlJobDagAdapter implements JobDagPort {
                 .set(t.field("status", String.class), JobStatus.RUNNING.name())
                 .set(t.field("scheduler_ref", String.class), schedulerRef)
                 .set(t.field("next_fire_time", LocalDateTime.class), nextFireTime)
-                .where(t.field("id", Long.class).eq(id))
+                .where(SqlWriters.withTenant(t, t.field("id", Long.class).eq(id)))
                 .execute();
     }
 
@@ -112,7 +112,7 @@ public class SqlJobDagAdapter implements JobDagPort {
         var t = SYS_JOB;
         dsl.update(t.table())
                 .set(t.field("status", String.class), status)
-                .where(t.field("id", Long.class).eq(id))
+                .where(SqlWriters.withTenant(t, t.field("id", Long.class).eq(id)))
                 .execute();
     }
 }

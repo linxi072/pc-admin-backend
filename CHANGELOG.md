@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 定时任务读写租户口径统一：`JobExecutor.incrementRunCounters`、`SqlJobDagAdapter.setRunning/setStatus`
+  经 `SqlWriters.withTenant` 装饰；`JobService.logs/buildCondition` 移除硬编码 `tenant_id=0L`，
+  改由 `SqlWriters.page` 统一注入当前租户过滤，修复非 0 租户读不到本租户任务与日志
 - 工作流扩展表原生更新租户隔离：`WorkflowService` 的转办/委派/办结委派/认领/任务完结/实例状态刷新
   与 `WorkflowInstanceAdminService` 的改派/迁移共 9 处 `dsl.update` 统一经
   `SqlWriters.withTenant` 装饰，封堵强制多租户下凭 Flowable 全局 taskId 跨租户改写审批状态
