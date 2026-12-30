@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- OAuth2 令牌用途隔离与同意重放加固：访问令牌、授权码与 `consent_token` 均写入
+  `token_use` 声明，RS256 资源服务器解码器与 `JwtAuthConverter` 仅接受 `access_token`，
+  封堵授权码/同意令牌冒充 Bearer 访问令牌；OAuth2 用户令牌与授权码补齐 `tid` 租户声明，
+  避免统一回落平台租户 0；`OAuth2ConsentEndpoint.consumeJti` 达上限时撤回占位并 fail-closed，
+  不再删除本次占位导致一次性约束失效
 - 运营总览趋势竞态：`OpsDashboardView.loadTrend` 按请求代次与 `days` 快照回填，
   快速切换 7/14/30 天窗口时旧响应不得覆盖图表与错误态
 - 系统配置与监控前端代次：`RealtimeView.refreshPreview` 按表单实例隔离预览代次，

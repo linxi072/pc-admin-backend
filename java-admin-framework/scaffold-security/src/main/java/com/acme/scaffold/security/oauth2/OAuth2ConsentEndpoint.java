@@ -57,6 +57,9 @@ public class OAuth2ConsentEndpoint {
         } catch (JwtException e) {
             return error(HttpStatus.BAD_REQUEST, "invalid_grant", "consent_token 无效或已过期");
         }
+        if (!OAuth2TokenTypes.hasUse(jwt, OAuth2TokenTypes.CONSENT_TOKEN)) {
+            return error(HttpStatus.BAD_REQUEST, "invalid_grant", "consent_token 类型无效");
+        }
 
         CurrentPrincipal principal = currentPrincipal();
         if (principal == null || principal.userId() == null) {
@@ -95,7 +98,7 @@ public class OAuth2ConsentEndpoint {
         consentService.record(principal.userId(), clientId, scopes, remember);
 
         OAuth2AuthorizationCodeService.CodeContext ctx = new OAuth2AuthorizationCodeService.CodeContext(
-                principal.userId(), principal.username(), principal.tokenVersion(),
+                principal.userId(), principal.username(), principal.tenantId(), principal.tokenVersion(),
                 principal.permissions(), principal.roles(), clientId, scope, redirectUri,
                 codeChallenge, codeChallengeMethod);
         String code = codeService.issue(clientId, redirectUri, ctx);
@@ -108,7 +111,7 @@ public class OAuth2ConsentEndpoint {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(resp);
     }
 
-    /** 原子消费 jti（首次返回 true），按过期时间清理并限制内存上限。 */
+    /** 原子消费 jti（首次返回 true），按过期时间清理；达上限时撤回本次占位并 fail-closed 拒绝。 */
     private boolean consumeJti(String jti, long expiresAt) {
         long now = System.currentTimeMillis();
         consumedJtis.entrySet().removeIf(e -> e.getValue() <= now);
@@ -116,7 +119,9 @@ public class OAuth2ConsentEndpoint {
             return false;
         }
         if (consumedJtis.size() > MAX_CONSUMED_JTIS) {
+            // 不可删除本次占位：删除会让正在处理的 consent_token 恢复可重放
             consumedJtis.remove(jti, expiresAt);
+            return false;
         }
         return true;
     }

@@ -1,6 +1,7 @@
 package com.acme.scaffold.security.jwt;
 
 import com.acme.scaffold.common.context.CurrentPrincipal;
+import com.acme.scaffold.security.oauth2.OAuth2TokenTypes;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +30,12 @@ public class JwtAuthConverter implements Converter<Jwt, AbstractAuthenticationTo
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
+        // 纵深防御：显式带 token_use 但非访问令牌的 JWT 不建立认证（如授权码 / consent_token）。
+        // 缺失该声明的历史登录令牌继续兼容。
+        String tokenUse = jwt.getClaimAsString(OAuth2TokenTypes.CLAIM_TOKEN_USE);
+        if (tokenUse != null && !OAuth2TokenTypes.ACCESS_TOKEN.equals(tokenUse)) {
+            return null;
+        }
         String clientId = jwt.getClaimAsString("clientId");
         if (clientId == null || clientId.isBlank()) {
             clientId = jwt.getClaimAsString("client_id");

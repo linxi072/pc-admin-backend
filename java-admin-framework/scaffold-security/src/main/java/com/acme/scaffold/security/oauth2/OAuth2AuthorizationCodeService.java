@@ -23,8 +23,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>授权码为 RS256 签名的 JWT（承载 client_id / redirect_uri / scope / 资源拥有者身份与权限），
  * 由 {@link RsaKeyProvider} 私钥签发、公钥解码（复用同一密钥对，与访问令牌同源）。
- * 兑换时校验签名/过期后，以内存 {@code usedJtis} 保证一次性使用（防重放），并比对
- * client_id 与 redirect_uri 与授权时一致。</p>
+ * 兑换时校验签名/过期与 {@code token_use=authorization_code} 用途声明后，以内存
+ * {@code usedJtis} 保证一次性使用（防重放），并比对 client_id 与 redirect_uri 与授权时一致。</p>
  *
  * <p>内存态一次性集合：重启即失效，符合授权码「极短生命周期」语义；生产多实例可替换为共享缓存，
  * 当前离线优先、零新依赖。</p>
@@ -48,7 +48,7 @@ public class OAuth2AuthorizationCodeService {
         this.rs256Decoder = NimbusJwtDecoder.withPublicKey(keys.getPublicKey()).build();
     }
 
-    public record CodeContext(Long userId, String username, int tokenVersion,
+    public record CodeContext(Long userId, String username, Long tenantId, int tokenVersion,
                               Set<String> authorities, Set<String> roles,
                               String clientId, String scope, String redirectUri,
                               String codeChallenge, String codeChallengeMethod) {
@@ -74,8 +74,10 @@ public class OAuth2AuthorizationCodeService {
                 .claim("authorities", authorities)
                 .claim("roles", roles)
                 .claim("tokenVersion", ctx.tokenVersion())
+                .claim("tid", ctx.tenantId() == null ? 0L : ctx.tenantId())
                 .claim("code_challenge", challenge)
                 .claim("code_challenge_method", challengeMethod)
+                .claim(OAuth2TokenTypes.CLAIM_TOKEN_USE, OAuth2TokenTypes.AUTHORIZATION_CODE)
                 .id(UUID.randomUUID().toString())
                 .issuedAt(now)
                 .expiration(exp)
@@ -97,6 +99,9 @@ public class OAuth2AuthorizationCodeService {
             jwt = rs256Decoder.decode(code);
         } catch (JwtException e) {
             throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码无效或已过期");
+        }
+        if (!OAuth2TokenTypes.hasUse(jwt, OAuth2TokenTypes.AUTHORIZATION_CODE)) {
+            throw new BusinessException(SecurityErrorCode.OAUTH2_INVALID_GRANT, "授权码类型无效");
         }
         String jti = jwt.getId();
         if (jti == null) {
@@ -152,13 +157,15 @@ public class OAuth2AuthorizationCodeService {
         }
 
         Long userId = Long.valueOf(jwt.getSubject());
+        Object tid = jwt.getClaim("tid");
+        Long tenantId = tid instanceof Number n ? n.longValue() : 0L;
         int tokenVersion = jwt.getClaim("tokenVersion") instanceof Number n ? n.intValue() : 1;
         Set<String> authorities = split(jwt.getClaimAsString("authorities"));
         Set<String> roles = split(jwt.getClaimAsString("roles"));
         String scope = jwt.getClaimAsString("scope");
         String retChallenge = jwt.getClaimAsString("code_challenge");
         String retMethod = jwt.getClaimAsString("code_challenge_method");
-        return new CodeContext(userId, jwt.getClaimAsString("username"), tokenVersion,
+        return new CodeContext(userId, jwt.getClaimAsString("username"), tenantId, tokenVersion,
                 authorities, roles, clientId, scope, jwtRedirect, retChallenge, retMethod);
     }
 

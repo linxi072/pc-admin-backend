@@ -2,6 +2,7 @@ package com.acme.scaffold.security.jwt;
 
 import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.security.jwt.JwtKeyRotationService;
+import com.acme.scaffold.security.oauth2.OAuth2TokenTypes;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import java.util.Date;
@@ -47,6 +48,7 @@ public class JwtProvider {
                 .claim("tid", principal.tenantId() == null ? 0L : principal.tenantId())
                 .claim("clientId", principal.clientId())
                 .claim("aud", properties.getAudience())
+                .claim(OAuth2TokenTypes.CLAIM_TOKEN_USE, OAuth2TokenTypes.ACCESS_TOKEN)
                 .id(UUID.randomUUID().toString())
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();

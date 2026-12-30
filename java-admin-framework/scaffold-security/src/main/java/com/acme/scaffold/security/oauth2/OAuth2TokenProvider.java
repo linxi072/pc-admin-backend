@@ -16,6 +16,9 @@ import org.springframework.stereotype.Component;
  * <p>仅承载 {@code client_id} / {@code scope} / 标准声明，{@code userId} 为 null，
  * 经复合解码器与现有 HS256 登录令牌共存；{@code userId=null} 自动绕过
  * {@code TokenVersionVerifier} 与 {@code OnlineSessionFilter}（二者均以 userId!=null 为前置守卫）。</p>
+ *
+ * <p>所有令牌均写入 {@code token_use=access_token}，以与同源密钥签发的授权码 / consent_token 区分，
+ * 防止非访问令牌被当作 Bearer 令牌使用；用户令牌额外写入 {@code tid} 恢复租户作用域。</p>
  */
 @Component
 public class OAuth2TokenProvider {
@@ -45,6 +48,7 @@ public class OAuth2TokenProvider {
                 .claim("client_id", clientId)
                 .claim("scope", scope)
                 .claim("tokenVersion", 1)
+                .claim(OAuth2TokenTypes.CLAIM_TOKEN_USE, OAuth2TokenTypes.ACCESS_TOKEN)
                 .id(UUID.randomUUID().toString())
                 .signWith(key, Jwts.SIG.RS256)
                 .compact();
@@ -63,7 +67,7 @@ public class OAuth2TokenProvider {
      *       故不会因缺少在线会话而被误拒。</li>
      * </ul>
      */
-    public String issueUserToken(String clientId, Long userId, String username, int tokenVersion,
+    public String issueUserToken(String clientId, Long userId, String username, Long tenantId, int tokenVersion,
                                  Set<String> scopes, Set<String> authorities, Set<String> roles) {
         RSAPrivateKey key = keys.getPrivateKey();
         Date now = new Date();
@@ -87,6 +91,9 @@ public class OAuth2TokenProvider {
                         ? "" : roles.stream().sorted().collect(Collectors.joining(",")))
                 .claim("username", username)
                 .claim("tokenVersion", tokenVersion)
+                // 与 TenantProperties.claimName=tid 对齐，避免 OAuth2 用户令牌统一落到平台租户 0
+                .claim("tid", tenantId == null ? 0L : tenantId)
+                .claim(OAuth2TokenTypes.CLAIM_TOKEN_USE, OAuth2TokenTypes.ACCESS_TOKEN)
                 .id(UUID.randomUUID().toString())
                 .signWith(key, Jwts.SIG.RS256)
                 .compact();
@@ -113,6 +120,7 @@ public class OAuth2TokenProvider {
                 .claim("client_id", clientId)
                 .claim("scope", scope)
                 .claim("tokenVersion", 1)
+                .claim(OAuth2TokenTypes.CLAIM_TOKEN_USE, OAuth2TokenTypes.ACCESS_TOKEN)
                 .id(jti)
                 .signWith(key, Jwts.SIG.RS256)
                 .compact();
@@ -120,9 +128,9 @@ public class OAuth2TokenProvider {
 
     /**
      * 签发代表资源拥有者的 OAuth2 令牌（jti 由调用方透传，便于 {@code OAuth2TokenEndpoint} 落库注册表）。
-     * 其余语义与 {@link #issueUserToken(String, Long, String, int, Set, Set, Set)} 一致。
+     * 其余语义与 {@link #issueUserToken(String, Long, String, Long, int, Set, Set, Set)} 一致。
      */
-    public String issueUserToken(String clientId, Long userId, String username, int tokenVersion,
+    public String issueUserToken(String clientId, Long userId, String username, Long tenantId, int tokenVersion,
                                  Set<String> scopes, Set<String> authorities, Set<String> roles, String jti) {
         RSAPrivateKey key = keys.getPrivateKey();
         Date now = new Date();
@@ -146,6 +154,8 @@ public class OAuth2TokenProvider {
                         ? "" : roles.stream().sorted().collect(Collectors.joining(",")))
                 .claim("username", username)
                 .claim("tokenVersion", tokenVersion)
+                .claim("tid", tenantId == null ? 0L : tenantId)
+                .claim(OAuth2TokenTypes.CLAIM_TOKEN_USE, OAuth2TokenTypes.ACCESS_TOKEN)
                 .id(jti)
                 .signWith(key, Jwts.SIG.RS256)
                 .compact();

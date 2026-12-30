@@ -4,7 +4,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 
@@ -18,10 +20,20 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 @Configuration(proxyBeanMethods = false)
 public class OAuth2ServerConfig {
 
-    /** RS256 解码器：用 OAuth2 公钥校验客户端令牌签名。 */
+    /**
+     * RS256 解码器：用 OAuth2 公钥验签，并强制校验 {@code token_use=access_token}。
+     * 同源密钥签发的授权码与 consent_token 因此无法作为 Bearer 访问令牌进入资源服务器。
+     */
     @Bean
     public JwtDecoder oauth2JwtDecoder(RsaKeyProvider keys) {
-        return NimbusJwtDecoder.withPublicKey(keys.getPublicKey()).build();
+        JwtDecoder delegate = NimbusJwtDecoder.withPublicKey(keys.getPublicKey()).build();
+        return token -> {
+            Jwt jwt = delegate.decode(token);
+            if (!OAuth2TokenTypes.isAccessToken(jwt)) {
+                throw new JwtException("RS256 JWT 用途不是访问令牌");
+            }
+            return jwt;
+        };
     }
 
     /** 复合解码器（主）：HS256（登录令牌）优先，失败回退 RS256（OAuth2 客户端令牌）。 */

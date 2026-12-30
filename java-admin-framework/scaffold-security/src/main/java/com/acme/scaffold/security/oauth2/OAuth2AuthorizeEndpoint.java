@@ -127,7 +127,7 @@ public class OAuth2AuthorizeEndpoint {
         }
 
         OAuth2AuthorizationCodeService.CodeContext ctx = new OAuth2AuthorizationCodeService.CodeContext(
-                principal.userId(), principal.username(), principal.tokenVersion(),
+                principal.userId(), principal.username(), principal.tenantId(), principal.tokenVersion(),
                 principal.permissions(), principal.roles(), clientId, grantedScope, redirectUri,
                 codeChallenge, codeChallengeMethod);
         String code = codeService.issue(clientId, redirectUri, ctx);
@@ -155,6 +155,7 @@ public class OAuth2AuthorizeEndpoint {
                 .claim("state", state == null ? "" : state)
                 .claim("code_challenge", codeChallenge == null ? "" : codeChallenge)
                 .claim("code_challenge_method", codeChallengeMethod == null ? "" : codeChallengeMethod)
+                .claim(OAuth2TokenTypes.CLAIM_TOKEN_USE, OAuth2TokenTypes.CONSENT_TOKEN)
                 .id(UUID.randomUUID().toString())
                 .issuedAt(now)
                 .expiration(exp)
