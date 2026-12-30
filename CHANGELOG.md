@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 监控与通知/短信统计摘要租户隔离：`MonitorService.onlineSummary/errorSummary`、
+  `NotificationRecordService.summary`、`SmsRecordService.summary` 的原生统计查询统一经
+  `SqlWriters.withTenant` 装饰 WHERE，与对应分页查询保持同一租户作用域
 - 登录日志与审批受让人解析租户隔离：`LoginLogService.summary/listForExport` 的原生统计/导出查询
   与 `AssigneeResolver` 全部角色/部门/用户关联查询统一经 `SqlWriters.withTenant` 装饰，
   封堵强制多租户下跨租户读取登录日志或错派审批受让人；跨全租户的日志留存清理保持平台口径

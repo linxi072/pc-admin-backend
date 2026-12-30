@@ -91,7 +91,9 @@ public class NotificationRecordService {
      */
     public Map<String, Object> summary(String channel, String status, String keyword,
                                        LocalDateTime startTime, LocalDateTime endTime) {
-        Condition cond = buildCondition(channel, status, keyword, startTime, endTime);
+        // 原生统计不走 SqlWriters.page/count，须显式追加当前租户作用域
+        Condition cond = SqlWriters.withTenant(RECORD,
+                buildCondition(channel, status, keyword, startTime, endTime));
         Long total = dsl.selectCount().from(RECORD.table())
                 .where(cond).fetchOne(0, Long.class);
         Long success = dsl.selectCount().from(RECORD.table())

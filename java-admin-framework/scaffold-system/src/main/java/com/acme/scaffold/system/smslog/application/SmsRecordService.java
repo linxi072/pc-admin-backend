@@ -84,7 +84,9 @@ public class SmsRecordService {
      */
     public Map<String, Object> summary(String status, String provider, String keyword,
                                        LocalDateTime startTime, LocalDateTime endTime) {
-        Condition cond = buildCondition(status, provider, keyword, startTime, endTime);
+        // 原生统计不走 SqlWriters.page/count，须显式追加当前租户作用域
+        Condition cond = SqlWriters.withTenant(SMS_RECORD,
+                buildCondition(status, provider, keyword, startTime, endTime));
         Long total = dsl.selectCount().from(SMS_RECORD.table())
                 .where(cond).fetchOne(0, Long.class);
         Long success = dsl.selectCount().from(SMS_RECORD.table())

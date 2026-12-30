@@ -258,9 +258,10 @@ public class MonitorService {
     /** 在线用户数（去重）与活跃会话数。 */
     public Map<String, Object> onlineSummary() {
         LocalDateTime now = LocalDateTime.now();
-        Condition cond = DSL.and(
+        // 原生统计不走 SqlWriters，须显式应用当前租户作用域装饰（无请求作用域的采样任务不受影响）
+        Condition cond = SqlWriters.withTenant(RT, DSL.and(
                 RT.field("revoked_at", LocalDateTime.class).isNull(),
-                RT.field("expires_at", LocalDateTime.class).gt(now));
+                RT.field("expires_at", LocalDateTime.class).gt(now)));
 
         Integer tokens = dsl.selectCount().from(RT.table())
                 .where(cond).fetchOne(0, Integer.class);
@@ -380,8 +381,9 @@ public class MonitorService {
                         SqlTables.SYS_OPERATION_LOG.field("result_code", String.class),
                         DSL.count().as("cnt"))
                 .from(SqlTables.SYS_OPERATION_LOG.table())
-                .where(SqlTables.SYS_OPERATION_LOG.field("success", Integer.class).eq(0)
-                        .and(timeRange))
+                .where(SqlWriters.withTenant(SqlTables.SYS_OPERATION_LOG,
+                        SqlTables.SYS_OPERATION_LOG.field("success", Integer.class).eq(0)
+                                .and(timeRange)))
                 .groupBy(SqlTables.SYS_OPERATION_LOG.field("module_code", String.class),
                         SqlTables.SYS_OPERATION_LOG.field("result_code", String.class))
                 .fetch();
