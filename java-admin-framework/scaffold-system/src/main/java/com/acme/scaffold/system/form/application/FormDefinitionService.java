@@ -1,5 +1,6 @@
 package com.acme.scaffold.system.form.application;
 import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.event.EventPublishers;
 
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.mybatis.dsl.Condition;
@@ -16,6 +17,7 @@ import com.acme.scaffold.system.form.dto.UpdateFormDefinitionRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p><b>管理写面</b>（create / update / delete，本期正式立项）：落库前经
  * {@link FormSchemaRules#validate} 校验 Schema 结构（version / title / fields / 字段键 / 类型白名单 /
  * options / 长度属性），并对 {@code form_code} 做租户内唯一性校验；写操作后统一
- * {@link #refreshCache()} 失效按编码缓存，保证下发面不会命中写操作前的旧快照。绑定目标
+ * {@link #refreshCache()} 在事务提交后失效按编码缓存并递增失效代次，
+ * 保证下发面不会命中写操作前的旧快照或回源旧读回填。绑定目标
  * {@code targetType} 须经 {@link FormSchemaRules#normalizeTargetType} 归一（NONE / BUSINESS_TABLE /
  * FORM_SUBMISSION），非法值整体拒绝不放行。</p>
  *
@@ -46,6 +49,8 @@ public class FormDefinitionService {
 
     /** 按编码缓存（spike 单租户 tenant=0 口径，键为 form_code）。 */
     private final Map<String, FormDefinitionDO> codeCache = new ConcurrentHashMap<>();
+    /** 缓存失效代次：写操作提交后递增，阻止回源旧读回填覆盖新定义。 */
+    private final AtomicLong cacheGeneration = new AtomicLong();
 
     /** 全部表单定义（含停用，按 id 升序，供前端选择器/全量联动）。 */
     public List<FormDefinitionView> list() {
@@ -68,7 +73,15 @@ public class FormDefinitionService {
 
     /** 按编码取「启用中」表单定义（渲染面入口；停用/不存在均抛 NOT_FOUND）。 */
     public FormDefinitionView getEnabledByCode(String formCode) {
-        FormDefinitionDO d = codeCache.computeIfAbsent(formCode, this::loadEnabledByCode);
+        long generation = cacheGeneration.get();
+        FormDefinitionDO d = codeCache.get(formCode);
+        if (d == null) {
+            d = loadEnabledByCode(formCode);
+            // 期间若发生写提交后的失效，不得将提交前的旧定义回填进缓存
+            if (d != null && cacheGeneration.get() == generation) {
+                codeCache.putIfAbsent(formCode, d);
+            }
+        }
         // 缓存可能来自写操作前的历史加载：停用态一律拒绝下发
         if (d == null) {
             throw new BusinessException(CommonErrorCode.NOT_FOUND, "表单定义不存在或已停用");
@@ -76,8 +89,9 @@ public class FormDefinitionService {
         return FormDefinitionView.of(d);
     }
 
-    /** 全量失效缓存（写操作后调用）。 */
+    /** 全量失效缓存（写操作事务提交后及管理端点主动触发）。 */
     public void refreshCache() {
+        cacheGeneration.incrementAndGet();
         codeCache.clear();
     }
 
@@ -108,7 +122,7 @@ public class FormDefinitionService {
         d.setEnabled(req.enabled() != null && req.enabled() ? 1 : 0);
         d.setRemark(req.remark());
         SqlWriters.insert(dsl, SqlTables.FORM_DEFINITION, d);
-        refreshCache();
+        EventPublishers.runAfterCommit(this::refreshCache);
         return d.getId();
     }
 
@@ -137,7 +151,7 @@ public class FormDefinitionService {
                 : (existing.getEnabled() == null ? 0 : existing.getEnabled()));
         d.setRemark(req.remark());
         SqlWriters.updateById(dsl, SqlTables.FORM_DEFINITION, id, d);
-        refreshCache();
+        EventPublishers.runAfterCommit(this::refreshCache);
     }
 
     /** 删除表单定义（逻辑删除），写库后失效缓存。 */
@@ -145,7 +159,7 @@ public class FormDefinitionService {
     public void delete(Long id) {
         FormDefinitionDO existing = FetchSupport.requirePresent(SqlWriters.fetchById(dsl, SqlTables.FORM_DEFINITION, FormDefinitionDO.class, id), "表单定义不存在");
         SqlWriters.delete(dsl, SqlTables.FORM_DEFINITION, id, true);
-        refreshCache();
+        EventPublishers.runAfterCommit(this::refreshCache);
     }
 
     // ------------------------------------------------------------------

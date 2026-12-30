@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 表单/脱敏缓存一致性：`FormDefinitionService` 写操作改为事务提交后失效并增加缓存失效代次屏障，
+  杜绝提交前清空被并发回源旧定义回填（停用表单仍被渲染/接受提交）；`MaskStrategyService`
+  在 `activeStrategies` 回源回填前校验 `cacheVersion` 且 `refreshCache` 先递增代次再清空，
+  防止脱敏策略变更被旧读覆盖
 - 文件去重与异步通知一致性：`FileService.deleteOne` 在提交后回调中复核最新引用数再删物理文件，
   封堵秒传并发插入与删除的事务竞态导致新记录指向已删文件，并吞掉清理异常避免影响主流程；
   `NotificationService.dispatchAsync` 超时时显式中断后台投递线程并标记超时，使退避等待尽快退出、

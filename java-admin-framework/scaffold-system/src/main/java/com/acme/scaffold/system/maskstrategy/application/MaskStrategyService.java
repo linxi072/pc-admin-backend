@@ -71,7 +71,17 @@ public class MaskStrategyService {
      * 解析面只关心启用项，停用项不进入命中集合。
      */
     public List<SysMaskStrategyDO> activeStrategies(long tenantId) {
-        return activeCache.computeIfAbsent(tenantId, this::loadActive);
+        long version = cacheVersion.get();
+        List<SysMaskStrategyDO> cached = activeCache.get(tenantId);
+        if (cached != null) {
+            return cached;
+        }
+        List<SysMaskStrategyDO> loaded = loadActive(tenantId);
+        // 写操作提交后的失效可能发生在回源期间：仅当代次未变才允许回填
+        if (cacheVersion.get() == version) {
+            activeCache.putIfAbsent(tenantId, loaded);
+        }
+        return loaded;
     }
 
     private List<SysMaskStrategyDO> loadActive(long tenantId) {
@@ -83,8 +93,10 @@ public class MaskStrategyService {
 
     /** 全量失效（写操作提交后及管理端点主动触发）：策略可能跨租户生效，按租户局部失效会漏清非 0 租户。 */
     public long refreshCache() {
+        // 先递增代次再清空：此后任何旧代次的回源加载都不会回填进缓存
+        long next = cacheVersion.incrementAndGet();
         activeCache.clear();
-        return cacheVersion.incrementAndGet();
+        return next;
     }
 
     /**
