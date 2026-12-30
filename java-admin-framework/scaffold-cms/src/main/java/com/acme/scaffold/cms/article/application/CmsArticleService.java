@@ -177,7 +177,8 @@ public class CmsArticleService {
         try {
             dsl.update(ARTICLE.table())
                     .set(vc, vc.plus(1))
-                    .where(ARTICLE.field("id", Long.class).eq(id))
+                    .where(SqlWriters.withTenant(ARTICLE,
+                            SqlWriters.notDeleted(ARTICLE).and(ARTICLE.field("id", Long.class).eq(id))))
                     .execute();
         } catch (RuntimeException e) {
             log.warn("浏览计数更新失败 articleId={}", id, e);

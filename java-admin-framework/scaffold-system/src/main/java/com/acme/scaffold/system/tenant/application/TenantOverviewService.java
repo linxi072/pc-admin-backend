@@ -27,9 +27,11 @@ import org.springframework.stereotype.Service;
  * 各子源独立 fail-open——任一来源异常时回落默认值（空列表 / null 报告），
  * 不让单点故障阻断整页加载（与 M45 自检服务的稳健性策略一致）。</p>
  *
- * <p>本服务不直接标注 {@code @TenantIgnorable}：所依赖的 {@code TenantGovernanceService#dataOverview()}
- * 与 {@code TenantIsolationAuditService#scanViolations()} 内部已各自声明跨租户旁路，
- * 本服务仅在平台租户维度表（sys_tenant）查询，隔离生效时也不被过滤。</p>
+ * <p>本服务不直接标注 {@code @TenantIgnorable}：跨租户旁路由入口
+ * {@code TenantOverviewController#overview()} 声明（与 {@code TenantGovernanceController} 同口径），
+ * 切面在方法执行期置位 {@code TenantContext#isBypass()}，使下游各业务表统计与
+ * {@code TenantIsolationAuditService#scanViolations()} 均获得全量可见性。
+ * 若脱离该入口直接调用本服务，强制租户隔离开启时跨租户统计会被收敛为当前租户数据。</p>
  */
 @Slf4j
 @Service

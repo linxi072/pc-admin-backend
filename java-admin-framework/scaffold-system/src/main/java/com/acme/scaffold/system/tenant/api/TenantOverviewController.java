@@ -1,6 +1,7 @@
 package com.acme.scaffold.system.tenant.api;
 
 import com.acme.scaffold.common.api.Result;
+import com.acme.scaffold.common.tenant.TenantIgnorable;
 import com.acme.scaffold.system.tenant.application.TenantOverviewService;
 import com.acme.scaffold.system.tenant.dto.TenantOverviewView;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +31,7 @@ public class TenantOverviewController {
     @Operation(summary = "跨租户运营总览（只读聚合：enforce 开关 / 租户清单 / 数据量 / 存量隔离自检）")
     @GetMapping("/overview")
     @PreAuthorize("hasAuthority('system:tenant:read')")
+    @TenantIgnorable("平台跨租户运营总览（只读聚合）")
     public Result<TenantOverviewView> overview() {
         return Result.success(overviewService.buildOverview());
     }

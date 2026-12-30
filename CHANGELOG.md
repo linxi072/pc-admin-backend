@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 租户隔离边界：`TenantOverviewController.overview` 补齐 `@TenantIgnorable` 旁路声明，
+  修复强制租户隔离开启时跨租户运营总览（每租户数据量/用户数/存量自检）恒为 0 的问题；
+  `CmsArticleService.incrementViewCount` 改经 `SqlWriters.withTenant` + `notDeleted`
+  装饰 WHERE 条件，封堵浏览计数绕过隔离跨租户写入与更新已删除文章
 - 报表按日下钻窗口收敛：`ReportService.drill` 在 `TIME_DAY` 下钻时把基础时间过滤条件
   与序列分桶一并收敛至所选日期，修复此前「小时序列」实际为整段窗口按小时号合计、
   且返回窗口与明细范围不一致的问题
