@@ -132,7 +132,9 @@ public class AnnouncementReadService {
         dsl.update(ANNOUNCEMENT.table())
                 .set(ANNOUNCEMENT.field("read_count", Integer.class),
                         ANNOUNCEMENT.field("read_count", Integer.class).plus(1))
-                .where(ANNOUNCEMENT.field("id", Long.class).eq(announcementId))
+                .where(SqlWriters.withTenant(ANNOUNCEMENT,
+                        SqlWriters.notDeleted(ANNOUNCEMENT)
+                                .and(ANNOUNCEMENT.field("id", Long.class).eq(announcementId))))
                 .execute();
         return 1;
     }

@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 计数与已读写入的租户隔离加固：`FileService.download`、`AnnouncementService.get`、
+  `AnnouncementReadService.markRead`、`MessageService.markRead/markAllRead` 的原生 `dsl.update`
+  统一经 `SqlWriters.withTenant`（并按表追加 `notDeleted`）装饰 WHERE，消除原生更新绕过
+  `tenant_id` 过滤跨租户改写计数/回执状态的隐患
 - 审计日志查询竞态治理：`OperationLogView.load` 引入请求代次并贯穿 offset/keyset 两路分页，
   过期响应不得改写 `rows`/`summary`/`loadError`/`cursorStack` 或触发游标模式切换；
   `openTrace` 丢弃过期链路详情响应

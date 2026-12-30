@@ -120,7 +120,8 @@ public class AnnouncementService {
             dsl.update(ANNOUNCEMENT.table())
                     .set(ANNOUNCEMENT.field("view_count", Integer.class),
                             ANNOUNCEMENT.field("view_count", Integer.class).plus(1))
-                    .where(ANNOUNCEMENT.field("id", Long.class).eq(id))
+                    .where(SqlWriters.withTenant(ANNOUNCEMENT,
+                            SqlWriters.notDeleted(ANNOUNCEMENT).and(ANNOUNCEMENT.field("id", Long.class).eq(id))))
                     .execute();
             a.setViewCount((a.getViewCount() == null ? 0 : a.getViewCount()) + 1);
         } catch (Exception e) {

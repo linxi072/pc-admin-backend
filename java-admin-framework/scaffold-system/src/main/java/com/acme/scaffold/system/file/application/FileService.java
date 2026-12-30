@@ -189,7 +189,8 @@ public class FileService {
         try {
             dsl.update(FILE.table())
                     .set(SqlTables.SYS_FILE.field("download_count", Long.class), SqlTables.SYS_FILE.field("download_count", Long.class).plus(1))
-                    .where(SqlTables.SYS_FILE.field("id", Long.class).eq(id))
+                    .where(SqlWriters.withTenant(FILE,
+                            SqlWriters.notDeleted(FILE).and(FILE.field("id", Long.class).eq(id))))
                     .execute();
         } catch (RuntimeException e) {
             log.warn("下载计数更新失败 fileId={}", id, e);

@@ -331,7 +331,7 @@ public class MessageService {
         int changed = dsl.update(RC.table())
                 .set(RC.field("is_read", Integer.class), 1)
                 .set(RC.field("read_at", LocalDateTime.class), now)
-                .where(RC.field("id", Long.class).eq(receipt.getId()))
+                .where(SqlWriters.withTenant(RC, RC.field("id", Long.class).eq(receipt.getId())))
                 .and(DSL.coalesce(RC.field("is_read", Integer.class), 0).ne(1))
                 .execute();
         if (changed == 0) {
@@ -341,7 +341,8 @@ public class MessageService {
         dsl.update(MSG.table())
                 .set(MSG.field("read_count", Integer.class),
                         MSG.field("read_count", Integer.class).coalesce(0).plus(1))
-                .where(MSG.field("id", Long.class).eq(messageId))
+                .where(SqlWriters.withTenant(MSG,
+                        SqlWriters.notDeleted(MSG).and(MSG.field("id", Long.class).eq(messageId))))
                 .execute();
     }
 
@@ -370,8 +371,9 @@ public class MessageService {
         dsl.update(RC.table())
                 .set(RC.field("is_read", Integer.class), 1)
                 .set(RC.field("read_at", LocalDateTime.class), now)
-                .where(RC.field("user_id", Long.class).eq(userId))
-                .and(RC.field("is_read", Integer.class).eq(0))
+                .where(SqlWriters.withTenant(RC, DSL.and(
+                        RC.field("user_id", Long.class).eq(userId),
+                        RC.field("is_read", Integer.class).eq(0))))
                 .execute();
         // 2) 各消息已读数按本次回执数累加（单条 CASE 语句，替代逐消息 UPDATE）
         var msgId = MSG.field("id", Long.class);
@@ -385,7 +387,7 @@ public class MessageService {
         // 等于用本次批量已读数覆盖掉此前由 markRead 逐条累计的值，导致发件侧已读统计回退。
         dsl.update(MSG.table())
                 .set(readCount, readCount.coalesce(0).plus(step.otherwise(0)))
-                .where(msgId.in(perMessage.keySet()))
+                .where(SqlWriters.withTenant(MSG, msgId.in(perMessage.keySet())))
                 .execute();
         return perMessage.values().stream().mapToInt(Long::intValue).sum();
     }
