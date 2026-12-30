@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- JWT 密钥引导顺序与 WebSocket 握手撤销语义：`JwtProvider` 移除构造期缓存的临时密钥并补齐
+  `@DependsOn("secretBootstrap")`（`RsaKeyProvider` 同步补齐），避免 vault 模式下签发密钥与
+  解码密钥不一致；`JwtHandshakeAuthenticator` 校验 `token_use` 与 `tokenVersion`，
+  登出/改密/权限变更后旧 JWT 无法再建立实时连接
 - OAuth2 令牌用途隔离与同意重放加固：访问令牌、授权码与 `consent_token` 均写入
   `token_use` 声明，RS256 资源服务器解码器与 `JwtAuthConverter` 仅接受 `access_token`，
   封堵授权码/同意令牌冒充 Bearer 访问令牌；OAuth2 用户令牌与授权码补齐 `tid` 租户声明，
