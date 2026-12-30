@@ -46,6 +46,10 @@ public class AlertRuleService {
     /** 规则触发状态（进程内，重启丢失；仅用于边沿触发去重，不影响规则持久化）。 */
     private final Map<Long, BreachState> breachState = new ConcurrentHashMap<>();
 
+    /** 规则配置变更与边沿状态迁移的共同锁；stateEpoch 仅在锁内读写。 */
+    private final Object stateLock = new Object();
+    private long stateEpoch = 0L;
+
     public AlertRuleService(AlertRuleStore store, MetricSampler sampler,
                             AlertReceiverService receiver, AlertDispatchService dispatcher) {
         this.store = store;
@@ -89,9 +93,9 @@ public class AlertRuleService {
             throw BusinessException.badRequest(String.join("; ", errs));
         }
         store.update(id, existing);
-        // 规则定义变化（指标 / 阈值 / 持续条件）后必须重置边沿状态：
-        // 否则旧的 firing=true 会让新条件永远不再触发，或旧计数导致提前触发。
-        breachState.remove(id);
+        // 规则定义变化（指标 / 阈值 / 持续条件）后必须重置边沿状态并递增代次：
+        // 否则旧的 firing=true 会让新条件永远不再触发，或采样中的旧配置回填边沿状态。
+        resetBreachState(id);
         return AlertRuleView.of(existing);
     }
 
@@ -100,7 +104,7 @@ public class AlertRuleService {
             throw BusinessException.badRequest("告警规则不存在: " + id);
         }
         store.delete(id);
-        breachState.remove(id);
+        resetBreachState(id);
     }
 
     public AlertRuleView setEnabled(Long id, boolean enabled) {
@@ -113,8 +117,16 @@ public class AlertRuleService {
         // 禁用 / 重新启用都重置边沿状态：
         // 禁用期间指标仍在超阈时，重新启用后应重新走「连续次数 + 持续时长」的完整判定，
         // 而不是沿用禁用前的 firing 标记导致永久不再触发。
-        breachState.remove(id);
+        resetBreachState(id);
         return AlertRuleView.of(existing);
+    }
+
+    /** 递增配置代次并清除指定规则的边沿状态（与评估状态迁移共用同一把锁）。 */
+    private void resetBreachState(Long id) {
+        synchronized (stateLock) {
+            stateEpoch++;
+            breachState.remove(id);
+        }
     }
 
     // ---------------- 评估引擎 ----------------
@@ -127,8 +139,14 @@ public class AlertRuleService {
     public int evaluateTick(Instant now) {
         List<AlertRuleDO> rules = store.findEnabled();
         if (rules.isEmpty()) {
-            breachState.clear();
+            synchronized (stateLock) {
+                breachState.clear();
+            }
             return 0;
+        }
+        long epoch;
+        synchronized (stateLock) {
+            epoch = stateEpoch;
         }
         Set<Long> activeIds = new HashSet<>();
         for (AlertRuleDO r : rules) {
@@ -137,7 +155,9 @@ public class AlertRuleService {
             }
         }
         // 清理已删除规则的边沿状态，避免长期运行内存无界增长
-        breachState.keySet().removeIf(id -> !activeIds.contains(id));
+        synchronized (stateLock) {
+            breachState.keySet().removeIf(id -> !activeIds.contains(id));
+        }
         // 一轮评估只采样一次（CPU 快照含 200ms 睡眠，且错误日志计数为 DB 聚合）
         Map<AlertRuleRules.MetricKey, BigDecimal> samples = sampler.sampleAll();
         int fired = 0;
@@ -147,7 +167,7 @@ public class AlertRuleService {
             }
             // 单条规则异常不得中断整轮评估：否则一条坏规则会让本轮其余规则全部跳过
             try {
-                if (evaluateRule(rule, now, samples)) {
+                if (evaluateRule(rule, now, samples, epoch)) {
                     fired++;
                 }
             } catch (Exception e) {
@@ -160,7 +180,7 @@ public class AlertRuleService {
 
     /** 评估单条规则；返回本次是否触发。 */
     private boolean evaluateRule(AlertRuleDO rule, Instant now,
-                                 Map<AlertRuleRules.MetricKey, BigDecimal> samples) {
+                                 Map<AlertRuleRules.MetricKey, BigDecimal> samples, long epoch) {
         AlertRuleRules.MetricKey mk = AlertRuleRules.parseMetricKey(rule.getMetricKey());
         AlertRuleRules.Comparator cmp = AlertRuleRules.parseComparator(rule.getComparator());
         if (mk == null || cmp == null) {
@@ -171,16 +191,17 @@ public class AlertRuleService {
         int need = rule.getConsecutiveCount() == null ? 1 : rule.getConsecutiveCount();
         int forDur = rule.getForDurationSec() == null ? 0 : rule.getForDurationSec();
 
-        // 不可变状态 + compute 原子迁移：调度线程与 update/delete/setEnabled 并发时不会出现字段撕裂
-        breachState.putIfAbsent(rule.getId(), BreachState.INITIAL);
+        // 不可变状态 + 代次锁：采样期间规则被更新/删除时丢弃旧配置的评估结果，
+        // 不得再 putIfAbsent 重建已被 resetBreachState 移除的边沿状态
         Decision[] outcome = new Decision[1];
-        breachState.computeIfPresent(rule.getId(), (k, prev) -> {
-            outcome[0] = transition(prev, breached, now, need, forDur);
-            return outcome[0].state();
-        });
-        if (outcome[0] == null) {
-            // 规则在评估期间被更新/删除，跳过本轮，避免用旧配置写入边沿状态
-            return false;
+        synchronized (stateLock) {
+            if (epoch != stateEpoch) {
+                return false;
+            }
+            breachState.compute(rule.getId(), (k, prev) -> {
+                outcome[0] = transition(prev == null ? BreachState.INITIAL : prev, breached, now, need, forDur);
+                return outcome[0].state();
+            });
         }
         if (!outcome[0].fire()) {
             return false;

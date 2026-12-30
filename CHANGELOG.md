@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 告警评估与配置变更竞态：`AlertRuleService` 引入配置代次与共用状态锁，
+  `update/delete/setEnabled` 递增代次并重置边沿状态；采样期间规则被变更时评估线程丢弃旧配置结果，
+  不再 `putIfAbsent` 重建已移除状态而按废弃阈值误触发
 - 报表统计租户口径统一：`ReportService.statCondition` 与 `baseCondition` 移除硬编码 `tenant_id=0L`，
   改由 `SqlWriters.withTenant` 按当前租户作用域生成条件，使原生聚合查询与 `SqlWriters.count` 口径一致
 - 定时任务读写租户口径统一：`JobExecutor.incrementRunCounters`、`SqlJobDagAdapter.setRunning/setStatus`
