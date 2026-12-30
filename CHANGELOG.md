@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 审计日志查询竞态治理：`OperationLogView.load` 引入请求代次并贯穿 offset/keyset 两路分页，
+  过期响应不得改写 `rows`/`summary`/`loadError`/`cursorStack` 或触发游标模式切换；
+  `openTrace` 丢弃过期链路详情响应
 - 模板/表单/字典竞态治理：`NotificationTemplateView` 的预览变量、渲染预览与发送变量按目标模板代次回填；
   `FormSubmissionManageView.openDetail` 丢弃过期的提交详情；`DictView.loadData` 校验
   `dictTypeCode === selectedType.dictCode`，防止旧字典项覆盖新类型并误写入别的类型

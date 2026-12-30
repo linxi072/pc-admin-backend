@@ -389,11 +389,15 @@ function applySummary(summaryResult) {
   }
 }
 
-async function fetchOffsetPage() {
+let loadSeq = 0
+let traceSeq = 0
+
+async function fetchOffsetPage(stale) {
   const [pageResult, summaryResult] = await Promise.allSettled([
     pageAuditLogs(buildParams()),
     auditLogSummary(buildParams())
   ])
+  if (stale()) return
   if (pageResult.status === 'fulfilled') {
     rows.value = pageResult.value?.records || []
     total.value = pageResult.value?.total || 0
@@ -401,7 +405,7 @@ async function fetchOffsetPage() {
     // 兜底：后端「偏移过大，请改用游标分页」的错误提示原本指向前端根本没有的 UI，
     // 这里自动切到 /keyset 端点完成闭环，不再把错误甩给用户。
     enterKeysetMode()
-    await fetchKeysetPage()
+    await fetchKeysetPage(stale)
     return
   } else {
     rows.value = []
@@ -411,11 +415,12 @@ async function fetchOffsetPage() {
   applySummary(summaryResult)
 }
 
-async function fetchKeysetPage() {
+async function fetchKeysetPage(stale) {
   const [pageResult, summaryResult] = await Promise.allSettled([
     pageAuditLogsKeyset(buildKeysetParams()),
     auditLogSummary(buildParams())
   ])
+  if (stale()) return
   if (pageResult.status === 'fulfilled') {
     rows.value = pageResult.value?.records || []
     cursorStack.value = setNextCursor(cursorStack.value, pageResult.value?.nextCursor)
@@ -428,20 +433,22 @@ async function fetchKeysetPage() {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq
   loading.value = true
   loadError.value = ''
   try {
     if (keysetMode.value) {
-      await fetchKeysetPage()
+      await fetchKeysetPage(stale)
     } else if (shouldUseKeyset(query.page, query.size)) {
       // 主动：OFFSET 越过软阈值（与后端 5000 行护栏对齐）即改走游标端点，避免深翻页退化。
       enterKeysetMode()
-      await fetchKeysetPage()
+      await fetchKeysetPage(stale)
     } else {
-      await fetchOffsetPage()
+      await fetchOffsetPage(stale)
     }
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -507,13 +514,16 @@ const opTagType = (t) =>
   ({ CREATE: 'success', UPDATE: 'warning', DELETE: 'danger', EXPORT: 'info' })[t] || ''
 
 async function openTrace(traceId) {
+  const seq = ++traceSeq
   activeTraceId.value = traceId
   traceVisible.value = true
   traceLoading.value = true
   try {
-    traceRows.value = (await auditLogTrace(traceId)) || []
-  } finally {
-    traceLoading.value = false
+    const list = await auditLogTrace(traceId)
+    if (seq !== traceSeq || !traceVisible.value) return
+    traceRows.value = list || []
+  } catch (e) { /* 已提示 */ } finally {
+    if (seq === traceSeq) traceLoading.value = false
   }
 }
 
