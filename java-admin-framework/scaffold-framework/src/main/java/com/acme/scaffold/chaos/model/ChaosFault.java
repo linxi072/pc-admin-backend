@@ -17,6 +17,6 @@ public record ChaosFault(String id, ChaosFaultType type, String pathPattern,
 
     /** 当前故障是否应触发（按概率抽样）。 */
     public boolean shouldTrigger() {
-        return Math.random() < probability;
+        return Double.isFinite(probability) && Math.random() < probability;
     }
 }

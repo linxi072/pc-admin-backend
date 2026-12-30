@@ -45,7 +45,7 @@ public class ChaosService {
             throw BusinessException.badRequest("pathPattern 不能为空");
         }
         double probability = request.probabilityOrDefault();
-        if (probability < 0.0 || probability > 1.0) {
+        if (!Double.isFinite(probability) || probability < 0.0 || probability > 1.0) {
             throw BusinessException.badRequest("probability 须在 0~1 之间");
         }
         if (request.latencyMillisOrDefault() < 0 || request.latencyMillisOrDefault() > 60_000) {

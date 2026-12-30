@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 代码生成与 AI 建表健壮性：`CodeTemplates` 为生成的 `*Query` / `*Controller` / `*Service` /
+  `*ServiceImpl` 补齐 `BigDecimal` 与 `java.time` 按需 import（修复含小数/日期列的生成源码无法编译）；
+  `DdlRenderer` 对列注释做 MySQL 字符串字面量转义，防止模型输出含单引号时截断或注入 DDL；
+  `ChaosService.arm` 与 `ChaosFault.shouldTrigger` 拒绝/忽略 `NaN`/`Infinity` 概率，
+  封堵非有限概率绕过 0~1 校验
 - 租户隔离边界：`TenantOverviewController.overview` 补齐 `@TenantIgnorable` 旁路声明，
   修复强制租户隔离开启时跨租户运营总览（每租户数据量/用户数/存量自检）恒为 0 的问题；
   `CmsArticleService.incrementViewCount` 改经 `SqlWriters.withTenant` + `notDeleted`

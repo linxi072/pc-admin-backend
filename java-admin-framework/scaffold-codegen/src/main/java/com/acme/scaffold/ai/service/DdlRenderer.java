@@ -74,8 +74,13 @@ public final class DdlRenderer {
             attrs.add("DEFAULT 0");
         }
         if (c.comment() != null && !c.comment().isBlank()) {
-            attrs.add("COMMENT '" + c.comment() + "'");
+            attrs.add("COMMENT '" + sqlStringLiteral(c.comment()) + "'");
         }
         return String.join(" ", attrs);
+    }
+
+    /** MySQL 单引号字符串字面量转义：反斜杠与单引号成对转义，防止模型注释截断 DDL 注入。 */
+    private static String sqlStringLiteral(String value) {
+        return value.replace("\\", "\\\\").replace("'", "''");
     }
 }

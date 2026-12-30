@@ -181,16 +181,19 @@ public final class CodeTemplates {
 
     private static String querySource(Ctx c) {
         StringBuilder params = new StringBuilder();
+        Set<String> types = new LinkedHashSet<>();
         for (ColumnMetaVO col : c.fields) {
             String f = col.javaField().toLowerCase();
             String cn = col.columnName().toLowerCase();
             if (QUERY_EXCLUDE.contains(f) || QUERY_EXCLUDE.contains(cn)) {
                 continue;
             }
+            types.add(col.javaType());
             params.append("        ").append(col.javaType()).append(' ').append(col.javaField()).append(",\n");
         }
         params.append("        int page, int size");
         return header(c, "分页查询入参（按字段可选等值/模糊匹配，组合条件）")
+                + importsOf(types.toArray(String[]::new))
                 + """
                 public record %1$sQuery(
                 %2$s) {
@@ -212,6 +215,7 @@ public final class CodeTemplates {
         String permRead = c.perm + ":read";
         String permManage = c.perm + ":manage";
         return header(c, "接口")
+                + importsOf(c.pkJavaType())
                 + """
                 import com.acme.scaffold.common.api.dto.PageResult;
                 import com.acme.scaffold.common.api.Result;
@@ -293,6 +297,7 @@ public final class CodeTemplates {
 
     private static String serviceSource(Ctx c) {
         return header(c, "服务接口")
+                + importsOf(c.pkJavaType())
                 + """
                 import com.acme.scaffold.common.api.dto.PageResult;
                 import %1$s.dto.%2$sQuery;
@@ -324,7 +329,11 @@ public final class CodeTemplates {
     private static String serviceImplSource(Ctx c) {
         String conditionBody = buildConditionBody(c);
         String voArgs = toVoBody(c);
+        Set<String> types = new LinkedHashSet<>();
+        types.add(c.pkJavaType());
+        c.fields.forEach(col -> types.add(col.javaType()));
         return header(c, "服务实现（CRUD 骨架；业务校验以 TODO 标注，按需补齐）")
+                + importsOf(types.toArray(String[]::new))
                 + """
                 import com.acme.scaffold.common.IdGenerator;
                 import com.acme.scaffold.common.api.dto.PageQuery;
@@ -686,6 +695,17 @@ public final class CodeTemplates {
 
     private static String props_path(Ctx c) {
         return c.props.getWebPath();
+    }
+
+    /** 按需生成 java.math / java.time 导入块（无需要导入的类型时返回空串）。 */
+    private static String importsOf(String... javaTypes) {
+        Set<String> imports = new LinkedHashSet<>();
+        for (String javaType : javaTypes) {
+            if (JavaTypeMapper.needsImport(javaType)) {
+                imports.add(importOf(javaType));
+            }
+        }
+        return imports.isEmpty() ? "" : "import " + String.join(";\nimport ", imports) + ";\n\n";
     }
 
     private static String importOf(String javaType) {
