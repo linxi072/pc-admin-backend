@@ -151,7 +151,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshLeft, Delete, Download } from '@element-plus/icons-vue'
 import { pageIdempotencyRecords, getIdempotencySummary, purgeIdempotencyRecords } from '@/api/idempotencyRecord'
@@ -195,20 +195,28 @@ function buildParams() {
   return params
 }
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [page, sum] = await Promise.all([
       pageIdempotencyRecords(buildParams()),
       getIdempotencySummary(buildParams())
     ])
+    if (seq !== loadSeq) return
     rows.value = page.records || []
     total.value = page.total || 0
     summary.value = sum || {}
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  loadSeq++
+})
 
 function onSearch() {
   query.page = 1

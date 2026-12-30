@@ -343,19 +343,26 @@ function isCurrentDevice(row) {
 // 在线会话列表
 // ------------------------------------------------------------------
 
+let loadSeq = 0
+let restrictionSeq = 0
+
 async function load(silent = false) {
   // 分页事件会把页码作为首个参数传入，只有显式 true 才视为静默刷新
   const isSilent = silent === true
+  const seq = ++loadSeq
+  const params = { ...query }
   if (!isSilent) loading.value = true
   try {
-    const data = await pageOnlineUsers({ ...query })
+    const data = await pageOnlineUsers(params)
+    if (seq !== loadSeq) return
     rows.value = data.records
     total.value = data.total
   } catch (e) {
+    if (seq !== loadSeq) return
     // 401 由 http 拦截器统一跳登录；其余错误已提示
     if (e?.response?.status !== 401) rows.value = []
   } finally {
-    if (!isSilent) loading.value = false
+    if (seq === loadSeq && !isSilent) loading.value = false
   }
 }
 
@@ -465,15 +472,19 @@ async function onSubmitRestrict() {
 // ------------------------------------------------------------------
 
 async function loadRestrictions() {
+  const seq = ++restrictionSeq
+  const params = { ...rQuery }
   rLoading.value = true
   try {
-    const data = await pageRestrictions({ ...rQuery })
+    const data = await pageRestrictions(params)
+    if (seq !== restrictionSeq) return
     rRows.value = data.records
     rTotal.value = data.total
   } catch (e) {
+    if (seq !== restrictionSeq) return
     if (e?.response?.status !== 401) rRows.value = []
   } finally {
-    rLoading.value = false
+    if (seq === restrictionSeq) rLoading.value = false
   }
 }
 
@@ -587,7 +598,12 @@ function onRefreshIntervalChange() {
 }
 
 onMounted(load)
-onUnmounted(stopRefresh)
+onUnmounted(() => {
+  stopRefresh()
+  // 作废旧在途请求，避免组件卸载后继续写响应式状态
+  loadSeq++
+  restrictionSeq++
+})
 </script>
 
 <style scoped>

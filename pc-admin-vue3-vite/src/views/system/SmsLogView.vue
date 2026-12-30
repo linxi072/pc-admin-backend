@@ -129,7 +129,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Download } from '@element-plus/icons-vue'
 import { pageSmsRecords, smsRecordSummary } from '@/api/smsLog'
@@ -170,20 +170,28 @@ function buildParams() {
   return params
 }
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [page, sum] = await Promise.all([
       pageSmsRecords(buildParams()),
       smsRecordSummary(buildParams())
     ])
+    if (seq !== loadSeq) return
     rows.value = page.records || []
     total.value = page.total || 0
     summary.value = sum || {}
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  loadSeq++
+})
 
 function onSearch() {
   query.page = 1

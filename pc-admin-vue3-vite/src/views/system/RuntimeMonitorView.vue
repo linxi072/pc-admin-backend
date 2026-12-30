@@ -267,42 +267,58 @@ async function loadMetrics() {
   }
 }
 
+let onlineSeq = 0
+let sessionSeq = 0
+let errorSeq = 0
+
 async function loadOnline() {
+  const seq = ++onlineSeq
   try {
-    online.value = await getOnlineSummary()
+    const data = await getOnlineSummary()
+    if (seq !== onlineSeq) return
+    online.value = data
   } catch (e) {
     /* 拦截器已提示 */
   }
 }
 
 async function loadSessions() {
+  const seq = ++sessionSeq
+  const keyword = sessionKeyword.value || undefined
   sessionLoading.value = true
   try {
-    sessions.value = (await listOnlineSessions({ keyword: sessionKeyword.value || undefined, limit: 100 })) || []
+    const data = (await listOnlineSessions({ keyword, limit: 100 })) || []
+    if (seq !== sessionSeq) return
+    sessions.value = data
   } catch (e) {
+    if (seq !== sessionSeq) return
     sessions.value = []
   } finally {
-    sessionLoading.value = false
+    if (seq === sessionSeq) sessionLoading.value = false
   }
 }
 
 async function loadErrors() {
+  const seq = ++errorSeq
+  const params = {
+    page: errQuery.page,
+    size: errQuery.size,
+    keyword: errQuery.keyword || undefined,
+    sortField: errQuery.sortField || undefined,
+    sortDirection: errQuery.sortDirection || undefined
+  }
   errLoading.value = true
   try {
-    const data = await pageErrorLogs({
-      page: errQuery.page,
-      size: errQuery.size,
-      keyword: errQuery.keyword || undefined,
-      sortField: errQuery.sortField || undefined,
-      sortDirection: errQuery.sortDirection || undefined
-    })
+    const data = await pageErrorLogs(params)
+    if (seq !== errorSeq) return
     errors.value = data.records || []
     errTotal.value = data.total || 0
   } catch (e) {
+    if (seq !== errorSeq) return
     errors.value = []
     errTotal.value = 0
   } finally {
-    errLoading.value = false
+    if (seq === errorSeq) errLoading.value = false
   }
 }
 
@@ -417,6 +433,11 @@ onBeforeUnmount(() => {
     clearInterval(timer)
     timer = null
   }
+  // 作废所有在途请求，避免卸载后回写响应式状态
+  sampleSeq++
+  onlineSeq++
+  sessionSeq++
+  errorSeq++
 })
 </script>
 

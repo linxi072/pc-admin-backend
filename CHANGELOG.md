@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 日志与监控页面请求代次：`LoginLogView` / `SmsLogView` / `NotificationRecordView` /
+  `IdempotencyRecordView` 的明细+摘要并行加载、`OnlineUserView` 的自动刷新/手动查询与限制列表、
+  `RuntimeMonitorView` 的在线统计/会话/异常日志均引入请求代次，并在组件卸载时作废旧在途响应，
+  防止筛选/翻页时旧响应交叉覆盖新状态或误关新请求 loading
 - 前端契约与分页逻辑：`PostView` 新建态隐藏后端不支持的 `status` 字段并仅编辑态提交；
   `CategoryView` 父栏目候选仅排除当前节点及其后代，恢复合法的上级/祖级/兄弟候选；
   `OnlineUserView`/`PostView`/`UserView`/`TenantView` 切换每页条数时重置页码至 1，

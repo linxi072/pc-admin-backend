@@ -154,7 +154,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Download } from '@element-plus/icons-vue'
 import { pageLoginLogs, loginLogSummary } from '@/api/loginLog'
@@ -208,7 +208,10 @@ function buildParams() {
  * 用 allSettled 让任一请求失败都不会把页面伪装成「空数据」，失败原因页内可见且可重试；
  * 统计失败独立降级为空摘要，不覆盖明细的失败提示，也不阻断明细正常展示。
  */
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = ''
   try {
@@ -216,6 +219,7 @@ async function load() {
       pageLoginLogs(buildParams()),
       loginLogSummary(buildParams())
     ])
+    if (seq !== loadSeq) return
     if (pageResult.status === 'fulfilled') {
       rows.value = pageResult.value?.records || []
       total.value = pageResult.value?.total || 0
@@ -229,9 +233,13 @@ async function load() {
       loadError.value = summaryResult.reason?.message || '数据加载失败'
     }
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  loadSeq++
+})
 
 function onSearch() {
   query.page = 1
