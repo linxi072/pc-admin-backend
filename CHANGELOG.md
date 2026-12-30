@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 运营总览趋势竞态：`OpsDashboardView.loadTrend` 按请求代次与 `days` 快照回填，
+  快速切换 7/14/30 天窗口时旧响应不得覆盖图表与错误态
 - 系统配置与监控前端代次：`RealtimeView.refreshPreview` 按表单实例隔离预览代次，
   `ConfigView.onRead`、`ConfigCenterView.load`、`RuntimeMonitorView.loadSamples`
   按请求代次与目标键/前缀/时间范围校验后回填

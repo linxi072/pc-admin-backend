@@ -272,16 +272,24 @@ async function loadOverview() {
   }
 }
 
+let trendSeq = 0
+
 async function loadTrend() {
+  const d = days.value
+  const seq = ++trendSeq
+  const stale = () => seq !== trendSeq || d !== days.value
   trendLoading.value = true
   trendError.value = ''
   try {
-    trend.value = await dashboardTrend(days.value)
+    const data = await dashboardTrend(d)
+    if (stale()) return
+    trend.value = data
   } catch (e) {
+    if (stale()) return
     trend.value = null
     trendError.value = e.message || '趋势数据加载失败'
   } finally {
-    trendLoading.value = false
+    if (!stale()) trendLoading.value = false
   }
 }
 
