@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 通知摘要并发与丢消息治理：`NotificationDigestService.enqueue` 捕获多实例并发首插的
+  `DuplicateKeyException` 后回读胜者行合并条目，避免 500 与消息丢失；
+  新增 `deleteIfUnchanged(id, itemCount)`，阈值刷新与兜底 Job 仅在条目数未增长时删行，
+  投递期间新入队条目保留至下一轮
 - 告警评估与配置变更竞态：`AlertRuleService` 引入配置代次与共用状态锁，
   `update/delete/setEnabled` 递增代次并重置边沿状态；采样期间规则被变更时评估线程丢弃旧配置结果，
   不再 `putIfAbsent` 重建已移除状态而按废弃阈值误触发

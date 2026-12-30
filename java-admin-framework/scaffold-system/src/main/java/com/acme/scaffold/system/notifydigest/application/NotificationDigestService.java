@@ -4,6 +4,7 @@ import com.acme.scaffold.common.constant.CommonConstants;
 import com.acme.scaffold.common.notification.Channel;
 import com.acme.scaffold.common.notification.NotificationMessage;
 import com.acme.scaffold.mybatis.dsl.Condition;
+import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -28,6 +29,7 @@ import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -191,7 +193,34 @@ public class NotificationDigestService {
                     row.setItemsJson(itemsJson);
                     row.setFirstAt(now);
                     row.setLastAt(now);
-                    SqlWriters.insert(dsl, DIGEST, row);
+                    try {
+                        SqlWriters.insert(dsl, DIGEST, row);
+                    } catch (DuplicateKeyException dup) {
+                        // 多实例首条入队竞争：进程内 enqueueLock 仅覆盖单 JVM，
+                        // 跨实例由 uk_user_channel_type 裁决；回读胜者行并合并本次条目，避免消息丢失/500
+                        SysNotificationDigestDO winner = fetchRow(userId, channel, msgType);
+                        if (winner == null) {
+                            throw dup;
+                        }
+                        int mergedCount = (winner.getItemCount() == null ? 0 : winner.getItemCount()) + 1;
+                        List<String> mergedItems = readItems(winner.getItemsJson());
+                        if (!item.isEmpty()) {
+                            mergedItems = NotificationDigestRules.appendItem(mergedItems, item, maxItems);
+                        }
+                        String mergedJson = writeItems(mergedItems);
+                        SysNotificationDigestDO patch = new SysNotificationDigestDO();
+                        patch.setItemCount(mergedCount);
+                        patch.setItemsJson(mergedJson);
+                        patch.setLastAt(now);
+                        SqlWriters.updateById(dsl, DIGEST, winner.getId(), patch);
+                        winner.setItemCount(mergedCount);
+                        winner.setItemsJson(mergedJson);
+                        winner.setLastAt(now);
+                        if (mergedCount >= threshold) {
+                            flushRows.add(winner);
+                        }
+                        continue;
+                    }
                     if (newCount >= threshold) {
                         flushRows.add(row);
                     }
@@ -278,6 +307,21 @@ public class NotificationDigestService {
             return;
         }
         SqlWriters.delete(dsl, DIGEST, id, false);
+    }
+
+    /**
+     * 仅当聚合行条目数仍等于投递前快照时物理删除；
+     * 若投递期间有新消息入队导致条目数增长，则保留聚合行待下一轮刷新，避免丢失新条目。
+     */
+    public boolean deleteIfUnchanged(Long id, Integer itemCount) {
+        if (id == null) {
+            return false;
+        }
+        Condition cond = DIGEST.field("id", Long.class).eq(id);
+        if (itemCount != null) {
+            cond = DSL.and(cond, DIGEST.field("item_count", Integer.class).eq(itemCount));
+        }
+        return dsl.deleteFrom(DIGEST.table()).where(cond).execute() > 0;
     }
 
     // ------------------------------------------------------------------

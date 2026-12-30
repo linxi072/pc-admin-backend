@@ -223,7 +223,10 @@ public class NotificationService {
                         row.getId(), row.getUserId(), ex.toString());
             }
             if (delivered) {
-                digestService.delete(row.getId());
+                boolean removed = digestService.deleteIfUnchanged(row.getId(), row.getItemCount());
+                if (!removed) {
+                    log.debug("摘要投递期间有新条目入队，保留聚合行待下轮刷新 digestId={}", row.getId());
+                }
             }
         }
     }

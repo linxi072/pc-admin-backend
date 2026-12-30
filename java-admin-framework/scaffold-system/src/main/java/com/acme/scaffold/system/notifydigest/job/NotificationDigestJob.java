@@ -58,9 +58,10 @@ public class NotificationDigestJob {
         for (SysNotificationDigestDO row : due) {
             NotificationMessage digestMessage = digestService.buildDigestMessage(row);
             if (digestMessage == null) {
-                // 无处可投（用户已删 / 渠道地址缺失）：直接删行，不进投递链路
-                digestService.delete(row.getId());
-                deleted++;
+                // 无处可投（用户已删 / 渠道地址缺失）：仅当条目未增长时删行，不进投递链路
+                if (digestService.deleteIfUnchanged(row.getId(), row.getItemCount())) {
+                    deleted++;
+                }
                 continue;
             }
             boolean delivered = false;
@@ -73,8 +74,7 @@ public class NotificationDigestJob {
                 log.warn("摘要兜底刷新投递失败（保留聚合行待重试）digestId={} userId={} err={}",
                         row.getId(), row.getUserId(), ex.toString());
             }
-            if (delivered) {
-                digestService.delete(row.getId());
+            if (delivered && digestService.deleteIfUnchanged(row.getId(), row.getItemCount())) {
                 deleted++;
             }
         }
