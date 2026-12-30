@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 异步投递与调度补偿可靠性：`NotificationService.flushDigestRows` 将摘要删行异常纳入容错，
+  避免已投递摘要的清理失败穿透原通知请求并中断后续聚合行；`JobDagService.triggerReady`
+  在下游状态落库失败时撤销已注册的 Quartz 调度，消除脱离 DAG 依赖的孤儿触发器；
+  `AlertRuleService.evaluateRule` 在收件箱注入/分发失败时回退 `firing` 边沿，
+  使下个采样周期可重试，避免持续越限期间告警永久丢失
 - 原生统计与登录限制写入租户隔离：`FileService.stats`、`IdempotencyRecordService.summary` 的
   `lastCreatedAt`、`NotificationDigestService.deleteIfUnchanged` 与 `LoginRestrictionService`
   限制/下线/解除写条件统一经 `SqlWriters.withTenant` 装饰，解除前另按当前租户校验目标用户存在性，

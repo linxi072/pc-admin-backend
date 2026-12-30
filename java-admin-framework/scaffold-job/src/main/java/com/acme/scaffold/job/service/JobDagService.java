@@ -196,10 +196,34 @@ public class JobDagService {
                 return false;
             }
         }
-        dagPort.setRunning(job.getId(), ref, LocalDateTime.ofInstant(nextFire, ZONE));
+        try {
+            dagPort.setRunning(job.getId(), ref, LocalDateTime.ofInstant(nextFire, ZONE));
+        } catch (RuntimeException ex) {
+            // 撤销刚注册的调度，避免 DB 写失败后留下脱离 DAG 依赖约束、反复触发的孤儿触发器
+            try {
+                cancelRegisteredRef(type, ref);
+            } catch (RuntimeException cleanup) {
+                ex.addSuppressed(cleanup);
+            }
+            log.warn("依赖触发下游任务状态落库失败，已回滚调度注册 id={} type={} ref={}",
+                    job.getId(), type, ref, ex);
+            throw ex;
+        }
         log.info("依赖满足，即时触发下游任务 id={} name={} type={} nextFire={}",
                 job.getId(), job.getJobName(), type, nextFire);
         return true;
+    }
+
+    /** 与 {@link JobService#start} 同口径的调度注册补偿。 */
+    private void cancelRegisteredRef(JobTriggerType type, String ref) {
+        if (ref == null || ref.isBlank()) {
+            return;
+        }
+        if (type == JobTriggerType.ONE_TIME) {
+            schedulerPort.cancelOneTime(ref);
+        } else {
+            schedulerPort.cancelRecurring(ref);
+        }
     }
 
     private static Instant toInstant(LocalDateTime value) {

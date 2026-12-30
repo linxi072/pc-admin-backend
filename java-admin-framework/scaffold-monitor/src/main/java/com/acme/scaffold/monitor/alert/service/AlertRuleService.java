@@ -211,8 +211,16 @@ public class AlertRuleService {
             receiver.ingestSynthetic(entry);
             dispatcher.dispatch(rule, entry, actual);
         } catch (Exception e) {
-            // 状态在投递前已置 firing，避免异常导致下轮重复灌入
-            log.warn("告警投递失败（已标记触发，避免重复灌入）ruleId={}", rule.getId(), e);
+            // 投递失败时回退 firing 边沿（保留连续越限计数），使下个采样周期可重试，
+            // 避免「已置 firing 但告警从未送达」导致持续越限期间永久丢失。
+            synchronized (stateLock) {
+                if (epoch == stateEpoch) {
+                    breachState.computeIfPresent(rule.getId(), (k, s) ->
+                            new BreachState(false, s.consecutive(), s.firstBreachAt()));
+                }
+            }
+            log.warn("告警投递失败（已回退触发边沿待下轮重试）ruleId={}", rule.getId(), e);
+            return false;
         }
         log.info("告警规则触发 name={} metric={} actual={} threshold={}",
                 rule.getRuleName(), mk, actual, rule.getThreshold());

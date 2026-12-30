@@ -223,9 +223,15 @@ public class NotificationService {
                         row.getId(), row.getUserId(), ex.toString());
             }
             if (delivered) {
-                boolean removed = digestService.deleteIfUnchanged(row.getId(), row.getItemCount());
-                if (!removed) {
-                    log.debug("摘要投递期间有新条目入队，保留聚合行待下轮刷新 digestId={}", row.getId());
+                // 删行异常不得穿透原投递请求或中断后续聚合行：保留聚合行由下轮按 item_count 条件重试
+                try {
+                    boolean removed = digestService.deleteIfUnchanged(row.getId(), row.getItemCount());
+                    if (!removed) {
+                        log.debug("摘要投递期间有新条目入队，保留聚合行待下轮刷新 digestId={}", row.getId());
+                    }
+                } catch (RuntimeException ex) {
+                    log.warn("摘要删行失败（已投递，保留聚合行待下轮重试）digestId={} err={}",
+                            row.getId(), ex.toString());
                 }
             }
         }
