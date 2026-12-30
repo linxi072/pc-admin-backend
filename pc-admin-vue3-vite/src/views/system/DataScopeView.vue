@@ -151,18 +151,25 @@ async function onRoleChange() {
   await loadRows()
 }
 
+let loadSeq = 0
+
 async function loadRows() {
-  if (!selectedRoleId.value) {
+  const roleId = selectedRoleId.value
+  if (!roleId) {
+    loadSeq++
     rows.value = []
     return
   }
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || roleId !== selectedRoleId.value
   loading.value = true
   error.value = ''
   try {
     const [resList, rules] = await Promise.all([
       listDataScopeResources(),
-      listRoleDataScopes(selectedRoleId.value)
+      listRoleDataScopes(roleId)
     ])
+    if (stale()) return
     const ruleMap = new Map((rules || []).map((r) => [r.resourceCode, r]))
     rows.value = (resList || []).map((res) => {
       const rule = ruleMap.get(res.resourceCode)
@@ -177,10 +184,11 @@ async function loadRows() {
       }
     })
   } catch (e) {
+    if (stale()) return
     error.value = e?.message || '加载失败'
     rows.value = []
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 

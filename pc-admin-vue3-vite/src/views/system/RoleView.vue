@@ -409,10 +409,15 @@ async function loadScopeSummaries(roles) {
   scopeMap.value = map
 }
 
+let editSeq = 0
+let scopeSeq = 0
+
 /** 打开数据权限弹窗：载入该角色已保存的规则。 */
 async function openDataScope(row) {
+  const seq = ++scopeSeq
+  const roleId = row.id
   Object.assign(scopeForm, {
-    roleId: row.id,
+    roleId,
     roleName: row.roleName,
     resourceCode: SUPPORTED_RESOURCES[0].code,
     scopeType: 'ALL',
@@ -420,9 +425,11 @@ async function openDataScope(row) {
   })
   scopeVisible.value = true
   await nextTick()
+  if (seq !== scopeSeq) return
   orgTreeRef.value?.setCheckedKeys([])
   try {
-    const [rules, tree] = await Promise.all([listRoleDataScopes(row.id), orgTree()])
+    const [rules, tree] = await Promise.all([listRoleDataScopes(roleId), orgTree()])
+    if (seq !== scopeSeq || roleId !== scopeForm.roleId || !scopeVisible.value) return
     currentRules.value = rules || []
     orgTreeData.value = tree || []
     const rule = rules.find((x) => x.resourceCode === scopeForm.resourceCode)
@@ -431,6 +438,7 @@ async function openDataScope(row) {
       scopeForm.orgIds = [...(rule.orgIds || [])]
     }
     await nextTick()
+    if (seq !== scopeSeq || roleId !== scopeForm.roleId) return
     // 自定义范围需回显已勾选部门；非自定义时保持空选
     if (scopeForm.scopeType === 'CUSTOM') {
       orgTreeRef.value?.setCheckedKeys(scopeForm.orgIds)
@@ -511,26 +519,30 @@ async function refreshScopeSummary(roleId) {
 }
 
 function openCreate() {
+  const seq = ++editSeq
   isEdit.value = false
   resetForm()
   dialogVisible.value = true
   nextTick(() => {
+    if (seq !== editSeq) return
     programmatic.value = true
     permTreeRef.value?.setCheckedKeys([])
-    nextTick(() => { programmatic.value = false })
+    nextTick(() => { if (seq === editSeq) programmatic.value = false })
   })
 }
 
 async function openEdit(row) {
+  const seq = ++editSeq
   isEdit.value = true
   resetForm()
   let detail
   try {
     detail = await getRole(row.id)
   } catch (e) {
-    ElMessage.error('加载失败')
+    if (seq === editSeq) ElMessage.error('加载失败')
     return
   }
+  if (seq !== editSeq) return
   Object.assign(form, {
     id: detail.id, roleCode: detail.roleCode, roleName: detail.roleName,
     roleType: detail.roleType, status: detail.status, sortNo: detail.sortNo,
@@ -538,6 +550,7 @@ async function openEdit(row) {
   })
   dialogVisible.value = true
   await nextTick()
+  if (seq !== editSeq) return
   // 权限树回填：勾选该角色已分配的菜单 / 接口（统一 key 前缀）
   // 先置 programmatic 抑制级联，避免「勾选菜单」事件把接口权限改写成全量
   programmatic.value = true
@@ -546,7 +559,7 @@ async function openEdit(row) {
     ...(detail.apiIds || []).map((id) => 'A:' + id)
   ].filter((k) => permMenuId.value.has(k) || permApiId.value.has(k))
   permTreeRef.value?.setCheckedKeys(keys)
-  nextTick(() => { programmatic.value = false })
+  nextTick(() => { if (seq === editSeq) programmatic.value = false })
 }
 
 async function onSubmit() {

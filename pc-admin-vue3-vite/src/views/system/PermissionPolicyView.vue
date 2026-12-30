@@ -169,18 +169,26 @@ async function onRoleChange() {
   await Promise.all([loadDataScopeRows(), loadColumnRows()])
 }
 
+let dataScopeSeq = 0
+let columnSeq = 0
+
 async function loadDataScopeRows() {
-  if (!selectedRoleId.value) {
+  const roleId = selectedRoleId.value
+  if (!roleId) {
+    dataScopeSeq++
     rows.value = []
     return
   }
+  const seq = ++dataScopeSeq
+  const stale = () => seq !== dataScopeSeq || roleId !== selectedRoleId.value
   dataScopeLoading.value = true
   error.value = ''
   try {
     const [resList, rules] = await Promise.all([
       listDataScopeResources(),
-      listRoleDataScopes(selectedRoleId.value)
+      listRoleDataScopes(roleId)
     ])
+    if (stale()) return
     const ruleMap = new Map((rules || []).map((r) => [r.resourceCode, r]))
     rows.value = (resList || []).map((res) => {
       const rule = ruleMap.get(res.resourceCode)
@@ -193,25 +201,31 @@ async function loadDataScopeRows() {
       }
     })
   } catch (e) {
+    if (stale()) return
     error.value = e?.message || '加载失败'
     rows.value = []
   } finally {
-    dataScopeLoading.value = false
+    if (!stale()) dataScopeLoading.value = false
   }
 }
 
 async function loadColumnRows() {
-  if (!selectedRoleId.value) {
+  const roleId = selectedRoleId.value
+  if (!roleId) {
+    columnSeq++
     columnResources.value = []
     columnRows.value = []
     return
   }
+  const seq = ++columnSeq
+  const stale = () => seq !== columnSeq || roleId !== selectedRoleId.value
   columnLoading.value = true
   try {
     const [resList, codes] = await Promise.all([
       listColumnPermissionResources(),
-      listRoleColumnPermissions(selectedRoleId.value)
+      listRoleColumnPermissions(roleId)
     ])
+    if (stale()) return
     const codeSet = new Set(codes || [])
     const flat = []
     for (const res of resList || []) {
@@ -231,10 +245,11 @@ async function loadColumnRows() {
     columnResources.value = resList || []
     columnRows.value = flat
   } catch (e) {
+    if (stale()) return
     error.value = e?.message || '加载字段权限失败'
     columnRows.value = []
   } finally {
-    columnLoading.value = false
+    if (!stale()) columnLoading.value = false
   }
 }
 

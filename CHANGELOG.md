@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 权限配置竞态治理：`RoleView` 的角色编辑与数据权限弹窗、`PermissionPolicyView` 的数据范围与字段权限列表、
+  `DataScopeView` 的角色数据范围列表在请求回填前校验代次与目标 `roleId`，
+  封堵快速切换角色导致旧响应覆盖新表单并把 A 角色权限写入 B 角色的越权风险
 - 前端请求代次与竞态治理：`CodegenView` 为选表元信息与生成预览加请求代次；
   `ArticleView` 为列表/编辑/详情加代次隔离；`DashboardTemplateView` 为列表/编辑/预览加代次并清理陈旧预览；
   `JobListView` 为列表与日志抽屉加代次，消除筛选、翻页与自动刷新竞态；
