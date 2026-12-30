@@ -125,7 +125,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshLeft, Delete } from '@element-plus/icons-vue'
 import { listAlerts, getAlertStats, clearAlerts } from '@/api/alertInbox'
@@ -143,24 +143,29 @@ const severityEntries = computed(() => {
   return Object.entries(map).sort((a, b) => b[1] - a[1])
 })
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [list, st] = await Promise.all([
       listAlerts({ severity: query.severity || undefined, status: query.status || undefined, limit: query.limit }),
       getAlertStats()
     ])
+    if (seq !== loadSeq) return
     alerts.value = list || []
     stats.value = st || {}
     denied.value = false
   } catch (e) {
+    if (seq !== loadSeq) return
     if (isForbidden(e)) {
       denied.value = true
       return
     }
     alerts.value = []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -191,6 +196,9 @@ async function onClear() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>
 
 <style scoped>

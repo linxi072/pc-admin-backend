@@ -111,7 +111,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshLeft } from '@element-plus/icons-vue'
 import { getConsumerStatus, pagePoison, retryPoison, discardPoison } from '@/api/kafkaMonitor'
@@ -125,18 +125,23 @@ const keyFilter = ref('')
 const page = ref(1)
 const size = ref(10)
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [st, pg] = await Promise.all([
       getConsumerStatus(),
       pagePoison({ page: page.value, size: size.value, key: keyFilter.value || undefined })
     ])
+    if (seq !== loadSeq) return
     status.value = st || {}
     poison.records = pg?.records || []
     poison.total = pg?.total || 0
     denied.value = false
   } catch (e) {
+    if (seq !== loadSeq) return
     if (isForbidden(e)) {
       denied.value = true
       return
@@ -145,7 +150,7 @@ async function load() {
     poison.records = []
     poison.total = 0
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -205,4 +210,7 @@ async function onDiscard(row) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>

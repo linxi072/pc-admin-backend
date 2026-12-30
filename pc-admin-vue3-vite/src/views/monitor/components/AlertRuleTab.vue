@@ -125,7 +125,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Delete, Refresh, VideoPlay } from '@element-plus/icons-vue'
 import {
@@ -210,20 +210,25 @@ function comparatorLabel(c) {
   return COMPARATOR_OPTIONS.find((o) => o.value === c)?.label?.charAt(0) || c || ''
 }
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await listAlertRules()
+    if (seq !== loadSeq) return
     rules.value = data || []
     denied.value = false
   } catch (e) {
+    if (seq !== loadSeq) return
     if (isForbidden(e)) {
       denied.value = true
       return
     }
     rules.value = []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -341,6 +346,9 @@ async function onEvaluate() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>
 
 <style scoped>

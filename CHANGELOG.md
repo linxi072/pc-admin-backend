@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 可观测中心子组件代次与卸载守卫：`AlertTab`、`AlertRuleTab`、`TraceTab`、`KafkaTab`、
+  `IdempotencyTab`、`NPlusOneTab`、`TenantMetricsTab` 的列表/统计加载统一引入 `loadSeq`
+  （`TraceTab` 指标加载另设 `metricSeq`），并在 `onBeforeUnmount` 作废旧在途响应，
+  防止连续查询或切换 Tab 时旧响应覆盖新状态/误改权限拒绝态
 - 日志与监控页面请求代次：`LoginLogView` / `SmsLogView` / `NotificationRecordView` /
   `IdempotencyRecordView` 的明细+摘要并行加载、`OnlineUserView` 的自动刷新/手动查询与限制列表、
   `RuntimeMonitorView` 的在线统计/会话/异常日志均引入请求代次，并在组件卸载时作废旧在途响应，

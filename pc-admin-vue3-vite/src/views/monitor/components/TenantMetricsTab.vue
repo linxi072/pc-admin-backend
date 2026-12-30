@@ -39,7 +39,7 @@
 
 <script setup>
 
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { listTenantMetrics } from '@/api/tenantMetrics'
 import { fmtEpoch, fmtDuration, fmtShare, isForbidden } from './format'
@@ -48,22 +48,30 @@ const metrics = ref([])
 const loading = ref(false)
 const denied = ref(false)
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await listTenantMetrics()
+    if (seq !== loadSeq) return
     metrics.value = data || []
     denied.value = false
   } catch (e) {
+    if (seq !== loadSeq) return
     if (isForbidden(e)) {
       denied.value = true
       return
     }
     metrics.value = []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>

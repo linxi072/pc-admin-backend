@@ -84,7 +84,7 @@
 
 <script setup>
 
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Delete } from '@element-plus/icons-vue'
 import { listSuspects, getNPlusOneStatus, clearSuspects } from '@/api/nplusOne'
@@ -96,24 +96,29 @@ const loading = ref(false)
 const denied = ref(false)
 const limit = ref(50)
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [list, st] = await Promise.all([
       listSuspects({ limit: limit.value }),
       getNPlusOneStatus()
     ])
+    if (seq !== loadSeq) return
     suspects.value = list || []
     status.value = st || {}
     denied.value = false
   } catch (e) {
+    if (seq !== loadSeq) return
     if (isForbidden(e)) {
       denied.value = true
       return
     }
     suspects.value = []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -133,4 +138,7 @@ async function onClear() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>

@@ -142,7 +142,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshLeft, Refresh, Delete } from '@element-plus/icons-vue'
 import { listSpans, getTraceSummary, listMetrics, clearSpans } from '@/api/observability'
@@ -157,35 +157,46 @@ const denied = ref(false)
 const metricPrefix = ref('')
 const query = reactive({ status: '', traceId: '', limit: 50 })
 
+let loadSeq = 0
+let metricSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const [list, sum] = await Promise.all([
       listSpans({ status: query.status || undefined, traceId: query.traceId || undefined, limit: query.limit }),
       getTraceSummary()
     ])
+    if (seq !== loadSeq) return
     spans.value = list || []
     summary.value = sum || {}
     denied.value = false
   } catch (e) {
+    if (seq !== loadSeq) return
     if (isForbidden(e)) {
       denied.value = true
       return
     }
     spans.value = []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 async function loadMetrics() {
+  const seq = ++metricSeq
+  const prefix = metricPrefix.value || undefined
   metricLoading.value = true
   try {
-    metrics.value = (await listMetrics({ prefix: metricPrefix.value || undefined })) || []
+    const data = (await listMetrics({ prefix })) || []
+    if (seq !== metricSeq) return
+    metrics.value = data
   } catch (e) {
+    if (seq !== metricSeq) return
     metrics.value = []
   } finally {
-    metricLoading.value = false
+    if (seq === metricSeq) metricLoading.value = false
   }
 }
 
@@ -219,6 +230,10 @@ async function onClear() {
 onMounted(() => {
   load()
   loadMetrics()
+})
+onBeforeUnmount(() => {
+  loadSeq++
+  metricSeq++
 })
 </script>
 
