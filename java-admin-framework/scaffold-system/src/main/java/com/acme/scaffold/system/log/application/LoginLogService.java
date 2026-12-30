@@ -120,8 +120,9 @@ public class LoginLogService {
     public Map<String, Object> summary(String username, String result, String loginType,
                                        String failureCode, String ipAddress, String keyword,
                                        LocalDateTime startTime, LocalDateTime endTime) {
-        Condition cond = buildCondition(username, result, loginType, failureCode, ipAddress,
-                keyword, startTime, endTime);
+        // 原生统计不走 SqlWriters.page/count，须显式应用租户作用域装饰
+        Condition cond = SqlWriters.withTenant(LL, buildCondition(username, result, loginType,
+                failureCode, ipAddress, keyword, startTime, endTime));
         Long total = dsl.selectCount().from(LL.table())
                 .where(cond).fetchOne(0, Long.class);
         Long success = dsl.selectCount().from(LL.table())
@@ -204,8 +205,9 @@ public class LoginLogService {
     public List<LoginLogView> listForExport(String username, String result, String loginType,
                                             String failureCode, String ipAddress, String keyword,
                                             LocalDateTime startTime, LocalDateTime endTime, int limit) {
-        Condition cond = buildCondition(username, result, loginType, failureCode, ipAddress,
-                keyword, startTime, endTime);
+        // 导出同样受当前租户作用域约束，防止跨租户审计数据出界
+        Condition cond = SqlWriters.withTenant(LL, buildCondition(username, result, loginType,
+                failureCode, ipAddress, keyword, startTime, endTime));
         int bounded = Math.min(Math.max(limit, 1), EXPORT_MAX_ROWS);
         // 多取一行用于判定是否被截断，便于提示用户缩小范围
         List<SysLoginLogDO> records = dsl.selectFrom(LL.table())

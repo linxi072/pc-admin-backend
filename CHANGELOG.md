@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 登录日志与审批受让人解析租户隔离：`LoginLogService.summary/listForExport` 的原生统计/导出查询
+  与 `AssigneeResolver` 全部角色/部门/用户关联查询统一经 `SqlWriters.withTenant` 装饰，
+  封堵强制多租户下跨租户读取登录日志或错派审批受让人；跨全租户的日志留存清理保持平台口径
 - 实时网关握手容量原子化：`GatewayNode.onHandshake` 将单节点连接上限判定移入 `handshakeLock`
   并与注册同锁执行，消除并发握手同时通过锁外检查突破 `maxConnectionsPerNode` 的竞态；
   满容时仍允许同用户重连顶替旧会话
