@@ -143,28 +143,27 @@ public class ReportService {
     public DrillResultVO drill(ReportQuery query, DrillDimension dimension, String parent) {
         ReportRange.ResolvedWindow w =
                 query.rangeType().resolve(LocalDateTime.now(), query.start(), query.end());
-
+        // 按日下钻必须把基础时间过滤一并收敛到该日，否则「小时序列」实际是整段窗口按小时号合计
+        ReportRange.ResolvedWindow effectiveWindow = w;
+        if (dimension == DrillDimension.TIME_DAY) {
+            LocalDate day = ReportDrillRules.resolveDay(parent, w);
+            effectiveWindow = new ReportRange.ResolvedWindow(
+                    day.atStartOfDay(), day.atTime(23, 59, 59, 999_000_000), ReportRange.BucketMode.HOUR);
+        }
+        ReportRange.ResolvedWindow window = effectiveWindow;
         Condition base = switch (query.type()) {
-            case USAGE, CATEGORY, STATUS -> baseCondition(w.from(), w.to(), query.module(), query.success());
-            case JOB_EXEC -> statCondition(SYS_JOB_LOG, "fire_time", w.from(), w.to(),
+            case USAGE, CATEGORY, STATUS ->
+                    baseCondition(window.from(), window.to(), query.module(), query.success());
+            case JOB_EXEC -> statCondition(SYS_JOB_LOG, "fire_time", window.from(), window.to(),
                     keywordCondition(ReportType.JOB_EXEC, query.keyword()));
-            case LOGIN -> statCondition(SYS_LOGIN_LOG, "occurred_at", w.from(), w.to(),
+            case LOGIN -> statCondition(SYS_LOGIN_LOG, "occurred_at", window.from(), window.to(),
                     keywordCondition(ReportType.LOGIN, query.keyword()));
-            case API_CALL -> statCondition(SYS_OPERATION_LOG, "occurred_at", w.from(), w.to(),
+            case API_CALL -> statCondition(SYS_OPERATION_LOG, "occurred_at", window.from(), window.to(),
                     keywordCondition(ReportType.API_CALL, query.keyword()));
         };
 
         Condition child = DSL.and(base, ReportDrillRules.parentCondition(query.type(), dimension, parent));
-
-        List<ReportSeriesPointVO> series;
-        if (dimension == DrillDimension.TIME_DAY) {
-            LocalDate day = ReportDrillRules.resolveDay(parent, w);
-            ReportRange.ResolvedWindow dayWindow = new ReportRange.ResolvedWindow(
-                    day.atStartOfDay(), day.atTime(23, 59, 59, 999_000_000), ReportRange.BucketMode.HOUR);
-            series = buildSeriesFor(query.type(), dayWindow, child);
-        } else {
-            series = buildSeriesFor(query.type(), w, child);
-        }
+        List<ReportSeriesPointVO> series = buildSeriesFor(query.type(), window, child);
 
         ReportDetailTableVO details =
                 (dimension == DrillDimension.DURATION && query.type() == ReportType.JOB_EXEC)
@@ -174,7 +173,7 @@ public class ReportService {
         return new DrillResultVO(dimension.name(), parent,
                 ReportDrillRules.drillTitle(query.type(), dimension, parent),
                 query.rangeType().name(),
-                w.from().format(WINDOW_FMT), w.to().format(WINDOW_FMT),
+                window.from().format(WINDOW_FMT), window.to().format(WINDOW_FMT),
                 series, details);
     }
 

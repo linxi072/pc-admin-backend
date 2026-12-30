@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 报表按日下钻窗口收敛：`ReportService.drill` 在 `TIME_DAY` 下钻时把基础时间过滤条件
+  与序列分桶一并收敛至所选日期，修复此前「小时序列」实际为整段窗口按小时号合计、
+  且返回窗口与明细范围不一致的问题
 - 机构与流程催办一致性：`OrgService.create` 补齐父机构存在性校验（与 `update` 同口径），
   拒绝非 0 且不存在的 `parentId` 产生悬空引用与错误 `ancestors`；
   `WorkflowMonitorService.remind` 将推送延至事务提交后（回滚不再产生幽灵提醒），
