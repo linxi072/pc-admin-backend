@@ -179,10 +179,11 @@ public class ImMessageService {
         dsl.update(MEMBER.table())
                 .set(MEMBER.field("last_read_message_id", Long.class), maxId)
                 .set(MEMBER.field("updated_at", LocalDateTime.class), LocalDateTime.now())
-                .where(MEMBER.field("user_id", Long.class).eq(userId)
-                        .and(MEMBER.field("conversation_id", Long.class).eq(conversationId))
-                        .and(SqlWriters.notDeleted(MEMBER))
-                        .and(cursorAhead))
+                .where(SqlWriters.withTenant(MEMBER, DSL.and(
+                        MEMBER.field("user_id", Long.class).eq(userId),
+                        MEMBER.field("conversation_id", Long.class).eq(conversationId),
+                        SqlWriters.notDeleted(MEMBER),
+                        cursorAhead)))
                 .execute();
     }
 

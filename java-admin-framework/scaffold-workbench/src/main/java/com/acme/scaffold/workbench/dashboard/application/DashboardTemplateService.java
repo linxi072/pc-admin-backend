@@ -120,7 +120,8 @@ public class DashboardTemplateService {
         try {
             dsl.update(T.table())
                     .set(vc, vc.plus(1))
-                    .where(T.field("id", Long.class).eq(id))
+                    .where(SqlWriters.withTenant(T,
+                            SqlWriters.notDeleted(T).and(T.field("id", Long.class).eq(id))))
                     .execute();
         } catch (RuntimeException e) {
             log.warn("看板模板浏览计数更新失败 templateId={}", id, e);

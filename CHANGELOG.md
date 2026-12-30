@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 看板模板与 IM 已读游标写入隔离：`DashboardTemplateService.view` 与 `ImMessageService`
+  已读游标更新补齐 `SqlWriters.withTenant`（含 `notDeleted`）装饰，
+  与文章/公告/文件/站内信计数写入保持同一隔离口径
 - 计数与已读写入的租户隔离加固：`FileService.download`、`AnnouncementService.get`、
   `AnnouncementReadService.markRead`、`MessageService.markRead/markAllRead` 的原生 `dsl.update`
   统一经 `SqlWriters.withTenant`（并按表追加 `notDeleted`）装饰 WHERE，消除原生更新绕过
