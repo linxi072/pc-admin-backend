@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- OAuth2 同意回跳与日志脱敏：`OAuth2ConsentEndpoint` 复核客户端有效性及 `redirect_uri` 白名单，
+  允许/拒绝响应均回传服务端验签后的 `redirect_uri`/`state`，`ConsentView` 仅据此跳转，
+  封堵未验签 `consent_token` 引发的开放重定向；`utils/logger.js` 统一脱敏 Bearer/JWT/敏感键值，
+  避免 AxiosError 将访问令牌打印至控制台，并补充 `logger.test.js`
 - 监控与通知/短信统计摘要租户隔离：`MonitorService.onlineSummary/errorSummary`、
   `NotificationRecordService.summary`、`SmsRecordService.summary` 的原生统计查询统一经
   `SqlWriters.withTenant` 装饰 WHERE，与对应分页查询保持同一租户作用域

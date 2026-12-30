@@ -136,7 +136,8 @@ async function onAllow() {
       decision: 'allow',
       remember: remember.value
     })
-    const target = buildCodeRedirectUrl(redirectUri.value, data.code, state.value)
+    // 仅使用后端验签并复核白名单后返回的 redirect_uri / state，杜绝未验签 payload 引发开放重定向
+    const target = buildCodeRedirectUrl(data.redirect_uri, data.code, data.state ?? state.value)
     if (!target) {
       ElMessage.error('回调地址缺失，无法完成授权跳转。')
       submitting.value = false
@@ -155,8 +156,11 @@ async function onDeny() {
   submitting.value = true
   // 拒绝也需通知后端（consent_token 验签 + 决策留痕），随后按 OAuth2 规范回跳
   try {
-    await submitConsent({ consent_token: consentToken.value, decision: 'deny' }).catch(() => {})
-    const target = buildConsentErrorUrl(redirectUri.value, state.value)
+    const data = await submitConsent({ consent_token: consentToken.value, decision: 'deny' }).catch(() => null)
+    // 拒绝回跳同样只依据后端验签结果，禁止直接用未验签 consent_token 的 redirect_uri 跳转
+    const target = data?.redirect_uri
+      ? buildConsentErrorUrl(data.redirect_uri, data.state ?? state.value)
+      : null
     if (target) {
       window.location.href = target
       return
