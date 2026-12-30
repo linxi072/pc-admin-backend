@@ -63,13 +63,17 @@ public class NotificationDigestJob {
                 deleted++;
                 continue;
             }
+            boolean delivered = false;
             try {
                 notificationService.dispatch(digestMessage);
+                delivered = true;
             } catch (RuntimeException ex) {
-                // 摘要投递失败（渠道异常等）：行仍按一次性语义删除，审计由 M12 FAILED 记录承担
-                log.warn("摘要刷新投递失败 digestId={} userId={} err={}",
+                // 与阈值刷新路径一致：投递失败（渠道异常/熔断）时保留聚合行待下轮重试，
+                // 避免原消息已记 DIGEST_PENDING 却因删行导致该批通知永久丢失
+                log.warn("摘要兜底刷新投递失败（保留聚合行待重试）digestId={} userId={} err={}",
                         row.getId(), row.getUserId(), ex.toString());
-            } finally {
+            }
+            if (delivered) {
                 digestService.delete(row.getId());
                 deleted++;
             }

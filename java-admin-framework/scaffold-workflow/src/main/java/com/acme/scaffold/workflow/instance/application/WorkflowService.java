@@ -175,6 +175,9 @@ public class WorkflowService {
         businessMetrics.recordApproval(System.currentTimeMillis() - begin);
 
         markTaskCompleted(task.taskId());
+        // 流转到后续节点时补建新活跃任务的扩展行：待办/已办/改派/催办均依赖 wf_task_ext，
+        // 仅发起时建行会让多节点流程的后续节点在管理视图中完全不可见
+        syncActiveTaskExt(task.processInstanceId());
         saveApprovalRecord(request.operationId(), task, request.action().name(),
                 principal.userId(), null, null, request.opinion(), null);
         refreshInstanceStatus(task.processInstanceId());
@@ -288,6 +291,7 @@ public class WorkflowService {
                 .execute();
         saveApprovalRecord(request.operationId(), task, "DELEGATE_RESOLVE",
                 principal.userId(), principal.userId(), delegator, request.opinion(), null);
+        syncActiveTaskExt(task.processInstanceId());
     }
 
     /**
@@ -456,7 +460,16 @@ public class WorkflowService {
                         (a, b) -> a));
     }
 
+    /** 同步引擎当前活跃任务到扩展表（幂等，仅补建尚未建档的任务）。 */
+    private void syncActiveTaskExt(String processInstanceId) {
+        engine.activeTasks(processInstanceId).forEach(t -> saveTaskExt(processInstanceId, t));
+    }
+
     private void saveTaskExt(String processInstanceId, WorkflowEnginePort.TaskInfo t) {
+        if (SqlWriters.count(dsl, WF_TASK_EXT,
+                WF_TASK_EXT.field("task_id", String.class).eq(t.taskId())) > 0) {
+            return;
+        }
         WfTaskExtDO ext = new WfTaskExtDO();
         ext.setTaskId(t.taskId());
         ext.setProcessInstanceId(processInstanceId);

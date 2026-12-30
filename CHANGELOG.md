@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 工作流扩展表与摘要兜底：`WorkflowService` 在 `completeTask/resolveDelegate` 流转后同步补建
+  新活跃任务的 `wf_task_ext` 行（`saveTaskExt` 改为幂等），修复多节点流程后续节点在待办/已办/
+  监控/改派视图全面失真；`NotificationDigestJob` 仅在摘要投递成功时删行，
+  渠道异常时保留聚合行待下轮重试，与阈值刷新路径一致，防止通知永久丢失
 - 表单/脱敏缓存一致性：`FormDefinitionService` 写操作改为事务提交后失效并增加缓存失效代次屏障，
   杜绝提交前清空被并发回源旧定义回填（停用表单仍被渲染/接受提交）；`MaskStrategyService`
   在 `activeStrategies` 回源回填前校验 `cacheVersion` 且 `refreshCache` 先递增代次再清空，
