@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 工作流扩展表原生更新租户隔离：`WorkflowService` 的转办/委派/办结委派/认领/任务完结/实例状态刷新
+  与 `WorkflowInstanceAdminService` 的改派/迁移共 9 处 `dsl.update` 统一经
+  `SqlWriters.withTenant` 装饰，封堵强制多租户下凭 Flowable 全局 taskId 跨租户改写审批状态
 - 看板模板与 IM 已读游标写入隔离：`DashboardTemplateService.view` 与 `ImMessageService`
   已读游标更新补齐 `SqlWriters.withTenant`（含 `notDeleted`）装饰，
   与文章/公告/文件/站内信计数写入保持同一隔离口径

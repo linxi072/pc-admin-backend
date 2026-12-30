@@ -203,7 +203,8 @@ public class WorkflowService {
 
         dsl.update(WF_TASK_EXT.table())
                 .set(WF_TASK_EXT.field("assignee_user_id", Long.class), request.toUserId())
-                .where(WF_TASK_EXT.field("task_id", String.class).eq(task.taskId()))
+                .where(SqlWriters.withTenant(WF_TASK_EXT,
+                        WF_TASK_EXT.field("task_id", String.class).eq(task.taskId())))
                 .execute();
         saveApprovalRecord(request.operationId(), task, "TRANSFER",
                 principal.userId(), fromUserId, request.toUserId(), request.opinion(), null);
@@ -240,7 +241,8 @@ public class WorkflowService {
                 .set(WF_TASK_EXT.field("assignee_user_id", Long.class), request.toUserId())
                 .set(WF_TASK_EXT.field("delegator_user_id", Long.class), fromUserId)
                 .set(WF_TASK_EXT.field("delegation_state", String.class), "PENDING")
-                .where(WF_TASK_EXT.field("task_id", String.class).eq(task.taskId()))
+                .where(SqlWriters.withTenant(WF_TASK_EXT,
+                        WF_TASK_EXT.field("task_id", String.class).eq(task.taskId())))
                 .execute();
         saveApprovalRecord(request.operationId(), task, "DELEGATE",
                 principal.userId(), fromUserId, request.toUserId(), request.opinion(), null);
@@ -287,7 +289,8 @@ public class WorkflowService {
         dsl.update(WF_TASK_EXT.table())
                 .set(WF_TASK_EXT.field("assignee_user_id", Long.class), restoredAssignee)
                 .set(WF_TASK_EXT.field("delegation_state", String.class), "RESOLVED")
-                .where(WF_TASK_EXT.field("task_id", String.class).eq(task.taskId()))
+                .where(SqlWriters.withTenant(WF_TASK_EXT,
+                        WF_TASK_EXT.field("task_id", String.class).eq(task.taskId())))
                 .execute();
         saveApprovalRecord(request.operationId(), task, "DELEGATE_RESOLVE",
                 principal.userId(), principal.userId(), delegator, request.opinion(), null);
@@ -319,7 +322,8 @@ public class WorkflowService {
                 engine.claim(taskId, principal.userId());
                 dsl.update(WF_TASK_EXT.table())
                         .set(WF_TASK_EXT.field("assignee_user_id", Long.class), principal.userId())
-                        .where(WF_TASK_EXT.field("task_id", String.class).eq(taskId))
+                        .where(SqlWriters.withTenant(WF_TASK_EXT,
+                                WF_TASK_EXT.field("task_id", String.class).eq(taskId)))
                         .execute();
             }
             default -> throw new IllegalStateException("未覆盖的认领判定: " + decision);
@@ -488,7 +492,8 @@ public class WorkflowService {
                 .set(WF_TASK_EXT.field("status", String.class), "COMPLETED")
                 .set(WF_TASK_EXT.field("completed_at", Timestamp.class),
                         Timestamp.valueOf(LocalDateTime.now()))
-                .where(WF_TASK_EXT.field("task_id", String.class).eq(taskId))
+                .where(SqlWriters.withTenant(WF_TASK_EXT,
+                        WF_TASK_EXT.field("task_id", String.class).eq(taskId)))
                 .execute();
     }
 
@@ -527,15 +532,17 @@ public class WorkflowService {
                             rejected ? "REJECTED" : "APPROVED")
                     .set(WF_INSTANCE_EXT.field("finished_at", Timestamp.class),
                             Timestamp.valueOf(LocalDateTime.now()))
-                    .where(WF_INSTANCE_EXT.field("process_instance_id", String.class)
-                            .eq(processInstanceId))
+                    .where(SqlWriters.withTenant(WF_INSTANCE_EXT,
+                            WF_INSTANCE_EXT.field("process_instance_id", String.class)
+                                    .eq(processInstanceId)))
                     .execute();
         } else {
             dsl.update(WF_INSTANCE_EXT.table())
                     .set(WF_INSTANCE_EXT.field("current_activity_id", String.class),
                             currentActivity(processInstanceId))
-                    .where(WF_INSTANCE_EXT.field("process_instance_id", String.class)
-                            .eq(processInstanceId))
+                    .where(SqlWriters.withTenant(WF_INSTANCE_EXT,
+                            WF_INSTANCE_EXT.field("process_instance_id", String.class)
+                                    .eq(processInstanceId)))
                     .execute();
         }
     }

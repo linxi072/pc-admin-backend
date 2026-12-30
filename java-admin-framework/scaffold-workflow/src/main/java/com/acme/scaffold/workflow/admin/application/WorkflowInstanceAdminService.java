@@ -72,7 +72,8 @@ public class WorkflowInstanceAdminService {
             engine.setAssignee(task.taskId(), toUserId);
             dsl.update(WF_TASK_EXT.table())
                     .set(WF_TASK_EXT.field("assignee_user_id", Long.class), toUserId)
-                    .where(WF_TASK_EXT.field("task_id", String.class).eq(task.taskId()))
+                    .where(SqlWriters.withTenant(WF_TASK_EXT,
+                            WF_TASK_EXT.field("task_id", String.class).eq(task.taskId())))
                     .execute();
             saveAdminRecord(processInstanceId, task.taskId(), task.activityId(),
                     "REASSIGN", principal.userId(), task.assigneeUserId(), toUserId, "管理员重新指派");
@@ -176,7 +177,8 @@ public class WorkflowInstanceAdminService {
         engine.migrateInstance(processInstanceId, toProcessDefinitionId);
         dsl.update(WF_INSTANCE_EXT.table())
                 .set(WF_INSTANCE_EXT.field("process_definition_id", String.class), toProcessDefinitionId)
-                .where(WF_INSTANCE_EXT.field("process_instance_id", String.class).eq(processInstanceId))
+                .where(SqlWriters.withTenant(WF_INSTANCE_EXT,
+                        WF_INSTANCE_EXT.field("process_instance_id", String.class).eq(processInstanceId)))
                 .execute();
         recordInstanceAction(processInstanceId, "MIGRATE", "to=" + toProcessDefinitionId);
         log.info("实例迁移 processInstanceId={} from={} to={} 操作人={}", processInstanceId, currentDefId,
