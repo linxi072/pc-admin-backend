@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 前端契约与分页逻辑：`PostView` 新建态隐藏后端不支持的 `status` 字段并仅编辑态提交；
+  `CategoryView` 父栏目候选仅排除当前节点及其后代，恢复合法的上级/祖级/兄弟候选；
+  `OnlineUserView`/`PostView`/`UserView`/`TenantView` 切换每页条数时重置页码至 1，
+  防止落到越界空页；`ApiDocView` 过滤 OpenAPI path 下的 null 操作对象避免 computed 崩溃
 - 异步投递与调度补偿可靠性：`NotificationService.flushDigestRows` 将摘要删行异常纳入容错，
   避免已投递摘要的清理失败穿透原通知请求并中断后续聚合行；`JobDagService.triggerReady`
   在下游状态落库失败时撤销已注册的 Quartz 调度，消除脱离 DAG 依赖的孤儿触发器；

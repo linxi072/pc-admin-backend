@@ -96,7 +96,7 @@
           :page-sizes="[10, 20, 50]"
           layout="total, sizes, prev, pager, next, jumper"
           @current-change="load"
-          @size-change="load"
+          @size-change="onSizeChange"
         />
       </div>
     </el-card>
@@ -251,6 +251,12 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function onSizeChange(size) {
+  query.page = 1
+  query.size = size
+  load()
 }
 
 function onSearch() {

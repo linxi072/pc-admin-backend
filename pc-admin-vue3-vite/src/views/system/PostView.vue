@@ -64,7 +64,7 @@
           :page-sizes="[10, 20, 50]"
           layout="total, sizes, prev, pager, next, jumper"
           @current-change="load"
-          @size-change="load"
+          @size-change="onSizeChange"
         />
       </div>
     </el-card>
@@ -80,7 +80,8 @@
         <el-form-item :label="'排序'">
           <el-input-number v-model="form.postSort" :min="0" />
         </el-form-item>
-        <el-form-item :label="'状态'">
+        <!-- 后端 CreatePostRequest 不接受 status（新建固定 ACTIVE），仅编辑态开放状态选择 -->
+        <el-form-item v-if="isEdit" :label="'状态'">
           <el-select v-model="form.status" style="width: 100%">
             <el-option :label="'启用'" value="ACTIVE" />
             <el-option :label="'禁用'" value="DISABLED" />
@@ -136,6 +137,12 @@ async function load() {
   }
 }
 
+function onSizeChange(size) {
+  query.page = 1
+  query.size = size
+  load()
+}
+
 function onSearch() {
   query.page = 1
   load()
@@ -171,7 +178,7 @@ async function onSubmit() {
       postCode: form.postCode,
       postName: form.postName,
       postSort: form.postSort || 0,
-      status: form.status,
+      ...(isEdit.value ? { status: form.status } : {}),
       remark: form.remark || null
     }
     if (isEdit.value) {

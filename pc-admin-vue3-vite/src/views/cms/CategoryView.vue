@@ -124,7 +124,8 @@ const rules = {
 const isEdit = computed(() => form.id != null)
 const dialogTitle = computed(() => (isEdit.value ? '编辑栏目' : '新增栏目'))
 
-// 父栏目下拉排除自身及其后代，避免形成环
+// 父栏目下拉仅排除当前栏目自身及其后代，避免形成环；
+// 不得排除所在根子树（那会误删合法的上级/祖级/兄弟分支候选）。
 const parentOptions = computed(() => {
   const excluded = new Set()
   const collectIds = (nodes) => {
@@ -133,13 +134,18 @@ const parentOptions = computed(() => {
       collectIds(node.children)
     }
   }
-  if (isEdit.value) collectIds(tree.value.filter((n) => containsId(n, form.id)))
+  const current = isEdit.value ? findNode(tree.value, form.id) : null
+  if (current) collectIds([current])
   return flat.value.filter((item) => !excluded.has(item.id))
 })
 
-function containsId(node, targetId) {
-  if (node.id === targetId) return true
-  return (node.children || []).some((child) => containsId(child, targetId))
+function findNode(nodes, targetId) {
+  for (const node of nodes || []) {
+    if (node.id === targetId) return node
+    const found = findNode(node.children, targetId)
+    if (found) return found
+  }
+  return null
 }
 
 const filteredTree = computed(() => {

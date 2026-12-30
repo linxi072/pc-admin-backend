@@ -196,7 +196,7 @@ const operations = computed(() => {
   const list = []
   for (const [path, methods] of Object.entries(paths)) {
     for (const [method, op] of Object.entries(methods || {})) {
-      if (!HTTP.includes(method) || typeof op !== 'object') continue
+      if (!HTTP.includes(method) || !op || typeof op !== 'object') continue
       list.push({
         key: method.toUpperCase() + ' ' + path,
         method: method.toUpperCase(),

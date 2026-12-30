@@ -123,7 +123,7 @@
               :page-sizes="[10, 20, 50]"
               layout="total, sizes, prev, pager, next, jumper"
               @current-change="load"
-              @size-change="load"
+              @size-change="onSizeChange"
             />
           </div>
         </el-tab-pane>
@@ -217,7 +217,7 @@
               :page-sizes="[10, 20, 50]"
               layout="total, sizes, prev, pager, next, jumper"
               @current-change="loadRestrictions"
-              @size-change="loadRestrictions"
+              @size-change="onRestrictionSizeChange"
             />
           </div>
         </el-tab-pane>
@@ -359,6 +359,12 @@ async function load(silent = false) {
   }
 }
 
+function onSizeChange(size) {
+  query.page = 1
+  query.size = size
+  load()
+}
+
 function onSearch() {
   query.page = 1
   load()
@@ -469,6 +475,12 @@ async function loadRestrictions() {
   } finally {
     rLoading.value = false
   }
+}
+
+function onRestrictionSizeChange(size) {
+  rQuery.page = 1
+  rQuery.size = size
+  loadRestrictions()
 }
 
 function onSearchRestrictions() {
