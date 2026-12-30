@@ -325,10 +325,15 @@ function recordActionType(action) {
   return 'info'
 }
 
+let loadSeq = 0
+let detailSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await approvalDashboard()
+    if (seq !== loadSeq) return
     portal.todoTasks = data.todoTasks || []
     portal.doneTasks = data.doneTasks || []
     portal.myInstances = data.myInstances || []
@@ -340,19 +345,22 @@ async function load() {
       stats.startableCount = data.stats.startableCount ?? 0
     }
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
 async function openDetail(processInstanceId) {
   if (!processInstanceId) return
+  const seq = ++detailSeq
   detailVisible.value = true
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await approvalDetail(processInstanceId)
-  } finally {
-    detailLoading.value = false
+    const data = await approvalDetail(processInstanceId)
+    if (seq !== detailSeq || !detailVisible.value) return
+    detail.value = data
+  } catch (e) { /* 已提示 */ } finally {
+    if (seq === detailSeq) detailLoading.value = false
   }
 }
 

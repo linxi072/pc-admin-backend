@@ -538,16 +538,24 @@ async function openDetail(row) {
 
 // ---- 已读回执中心（M8）----
 
+let receiptStatsSeq = 0
+let receiptListSeq = 0
+
 /** 打开回执对话框：拉统计 + 第一页回执。 */
 async function openReceipts(row) {
-  receiptTarget.value = row
+  const seq = ++receiptStatsSeq
+  const target = row
+  const targetId = row.messageId ?? row.id
+  receiptTarget.value = target
   receiptStats.value = null
   receiptQuery.keyword = ''
   receiptQuery.readStatus = ''
   receiptQuery.page = 1
   receiptVisible.value = true
   try {
-    receiptStats.value = await getMessageReadStats(row.messageId ?? row.id)
+    const stats = await getMessageReadStats(targetId)
+    if (seq !== receiptStatsSeq || target !== receiptTarget.value) return
+    receiptStats.value = stats
   } catch (e) {
     // 拦截器已提示；统计缺失时对话框按「统计加载中…」降级
   }
@@ -555,22 +563,27 @@ async function openReceipts(row) {
 }
 
 async function loadReceipts() {
-  if (!receiptTarget.value) return
+  const target = receiptTarget.value
+  if (!target) return
+  const seq = ++receiptListSeq
+  const stale = () => seq !== receiptListSeq || target !== receiptTarget.value || !receiptVisible.value
   receiptLoading.value = true
   try {
-    const data = await pageMessageReceipts(receiptTarget.value.messageId ?? receiptTarget.value.id, {
+    const data = await pageMessageReceipts(target.messageId ?? target.id, {
       page: receiptQuery.page,
       size: receiptQuery.size,
       keyword: receiptQuery.keyword || undefined,
       readStatus: receiptQuery.readStatus || undefined
     })
+    if (stale()) return
     receipts.value = data.records || []
     receiptTotal.value = data.total || 0
   } catch (e) {
+    if (stale()) return
     receipts.value = []
     receiptTotal.value = 0
   } finally {
-    receiptLoading.value = false
+    if (!stale()) receiptLoading.value = false
   }
 }
 
@@ -586,19 +599,25 @@ function onReceiptSizeChange(size) {
 }
 
 async function onRemindUnread() {
-  if (!receiptTarget.value) return
+  const target = receiptTarget.value
+  if (!target) return
+  const targetId = target.messageId ?? target.id
+  const seq = ++receiptStatsSeq
   reminding.value = true
   try {
-    const res = await remindMessageUnread(receiptTarget.value.messageId ?? receiptTarget.value.id)
+    const res = await remindMessageUnread(targetId)
+    if (seq !== receiptStatsSeq || target !== receiptTarget.value) return
     const count = res?.reminded ?? res?.data?.reminded ?? 0
     ElMessage.success(`已向 ${count} 位未读用户发送催办`)
     // 催办后未读数下降，刷新统计与回执
-    receiptStats.value = await getMessageReadStats(receiptTarget.value.messageId ?? receiptTarget.value.id)
+    const stats = await getMessageReadStats(targetId)
+    if (seq !== receiptStatsSeq || target !== receiptTarget.value) return
+    receiptStats.value = stats
     loadReceipts()
   } catch (e) {
     // 拦截器已提示（如「当前没有未读用户」）
   } finally {
-    reminding.value = false
+    if (seq === receiptStatsSeq) reminding.value = false
   }
 }
 

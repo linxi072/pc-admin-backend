@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 审批与回执竞态治理：`PortalView` 的门户汇总与审批详情、`AnnouncementView` / `StationMessageView`
+  的详情与已读回执统计/列表/催办补请求代次及目标对象一致性校验，
+  避免连续切换行或筛选/翻页时旧响应覆盖当前弹窗内容
 - 权限配置竞态治理：`RoleView` 的角色编辑与数据权限弹窗、`PermissionPolicyView` 的数据范围与字段权限列表、
   `DataScopeView` 的角色数据范围列表在请求回填前校验代次与目标 `roleId`，
   封堵快速切换角色导致旧响应覆盖新表单并把 A 角色权限写入 B 角色的越权风险

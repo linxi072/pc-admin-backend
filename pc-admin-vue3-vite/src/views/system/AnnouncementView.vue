@@ -480,15 +480,23 @@ function readPercent(row) {
 
 // ---- 已读回执中心 ----
 
+let receiptStatsSeq = 0
+let receiptListSeq = 0
+let detailSeq = 0
+
 /** 打开回执对话框：拉统计 + 第一页回执。 */
 async function openReceipts(row) {
+  const seq = ++receiptStatsSeq
+  const targetId = row.id
   receiptTarget.value = row
   receiptStats.value = null
   receiptQuery.keyword = ''
   receiptQuery.page = 1
   receiptVisible.value = true
   try {
-    receiptStats.value = await getAnnouncementReadStats(row.id)
+    const stats = await getAnnouncementReadStats(targetId)
+    if (seq !== receiptStatsSeq || targetId !== receiptTarget.value?.id) return
+    receiptStats.value = stats
   } catch (e) {
     // 拦截器已提示；统计缺失时对话框按「统计加载中…」降级
   }
@@ -496,21 +504,26 @@ async function openReceipts(row) {
 }
 
 async function loadReceipts() {
-  if (!receiptTarget.value) return
+  const target = receiptTarget.value
+  if (!target) return
+  const seq = ++receiptListSeq
+  const stale = () => seq !== receiptListSeq || target !== receiptTarget.value || !receiptVisible.value
   receiptLoading.value = true
   try {
-    const data = await pageAnnouncementReceipts(receiptTarget.value.id, {
+    const data = await pageAnnouncementReceipts(target.id, {
       page: receiptQuery.page,
       size: receiptQuery.size,
       keyword: receiptQuery.keyword || undefined
     })
+    if (stale()) return
     receipts.value = data.records || []
     receiptTotal.value = data.total || 0
   } catch (e) {
+    if (stale()) return
     receipts.value = []
     receiptTotal.value = 0
   } finally {
-    receiptLoading.value = false
+    if (!stale()) receiptLoading.value = false
   }
 }
 
@@ -526,26 +539,31 @@ function onReceiptSizeChange(size) {
 }
 
 async function onRemindUnread() {
-  if (!receiptTarget.value) return
+  const target = receiptTarget.value
+  if (!target) return
   reminding.value = true
   try {
-    const res = await remindAnnouncementUnread(receiptTarget.value.id)
+    const res = await remindAnnouncementUnread(target.id)
+    if (target !== receiptTarget.value) return
     const count = res?.reminded ?? res?.data?.reminded ?? 0
     ElMessage.success(`已向 ${count} 位未读用户发送催办`)
   } catch (e) {
     // 拦截器已提示（如「当前没有未读用户」）
   } finally {
-    reminding.value = false
+    if (target === receiptTarget.value) reminding.value = false
   }
 }
 
 async function openDetail(row) {
+  const seq = ++detailSeq
   try {
-    current.value = await getAnnouncement(row.id)
+    const data = await getAnnouncement(row.id)
+    if (seq !== detailSeq) return
+    current.value = data
     detailVisible.value = true
     // 详情即阅读：已发布公告自动落已读回执（懒插入模型）。失败静默——
     // 回执是统计增强，不应阻断用户查看公告本体
-    if (current.value?.status === 'PUBLISHED') {
+    if (data?.status === 'PUBLISHED') {
       try {
         await markAnnouncementRead(row.id)
       } catch (e) {
