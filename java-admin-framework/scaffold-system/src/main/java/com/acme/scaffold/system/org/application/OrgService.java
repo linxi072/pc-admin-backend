@@ -158,7 +158,10 @@ public class OrgService {
         org.setStatus(RecordStatus.normalize(request.status()));
         if (parentId != 0L) {
             SysOrgDO parent = SqlWriters.fetchById(dsl, ORG, SysOrgDO.class, parentId);
-            org.setAncestors(parent == null ? "0" : parent.getAncestors() + "," + parentId);
+            if (parent == null) {
+                throw new BusinessException(CommonErrorCode.NOT_FOUND, "父机构不存在");
+            }
+            org.setAncestors(parent.getAncestors() + "," + parentId);
         } else {
             org.setAncestors("0");
         }

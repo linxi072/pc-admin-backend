@@ -5,6 +5,7 @@ import com.acme.scaffold.common.api.dto.PageResult;
 import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.event.EventPublishers;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
@@ -33,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -223,7 +225,7 @@ public class WorkflowMonitorService {
      *
      * <p>守卫：任务不存在/已办结 → 404；任务无办理人（未认领的池化任务）→ 409
      * （先认领再催办）；距上次催办不足最小间隔 → 429（防消息轰炸，间隔文案透出便于前端提示）。
-     * 推送与记录在同一事务：回滚时不会留下「已催办」却无通知的中间态。</p>
+     * 催办记录随事务提交，实时推送延至提交后执行：回滚时不会留下「用户已收到提醒、库中无催办记录」的幽灵提醒。</p>
      */
     @Transactional
     public void remind(String taskId) {
@@ -246,11 +248,14 @@ public class WorkflowMonitorService {
                 "processInstanceId", task.processInstanceId(),
                 "instanceId", task.processInstanceId(),
                 "reminderUserId", principal.userId());
-        int delivered = realtimePushService.sendToUsers(List.of(task.assigneeUserId()),
-                RealtimePushService.TYPE_TODO_REMINDER, payload);
         saveRemindRecord(task, principal.userId());
-        log.info("催办任务 taskId={} assignee={} 推送触达={} 操作人={}",
-                task.taskId(), task.assigneeUserId(), delivered, principal.userId());
+        // 推送延至事务提交后：回滚时不会产生「用户已收到提醒、库中无催办记录」的幽灵提醒
+        EventPublishers.runAfterCommit(() -> {
+            int delivered = realtimePushService.sendToUsers(List.of(task.assigneeUserId()),
+                    RealtimePushService.TYPE_TODO_REMINDER, payload);
+            log.info("催办任务 taskId={} assignee={} 推送触达={} 操作人={}",
+                    task.taskId(), task.assigneeUserId(), delivered, principal.userId());
+        });
     }
 
     // ------------------------------------------------------------------
@@ -318,11 +323,13 @@ public class WorkflowMonitorService {
 
     /**
      * 催办记录：复用审批记录表（action=REMIND，from/to 为空，opinion 记录最小间隔分钟数便于审计），
-     * traceId 透传便于与链路关联。operation_id 用 {@code remind-<taskId>-<时间戳>} 保证唯一。
+     * traceId 透传便于与链路关联。operation_id 用 {@code remind-<taskId>-<时间戳>-<随机短码>}
+     * 保证同毫秒并发催办也不会产生重复操作标识。
      */
     private void saveRemindRecord(WorkflowEnginePort.TaskInfo task, Long operatorId) {
         WfApprovalRecordDO record = new WfApprovalRecordDO();
-        record.setOperationId("remind-" + task.taskId() + "-" + System.currentTimeMillis());
+        record.setOperationId("remind-" + task.taskId() + "-" + System.currentTimeMillis()
+                + "-" + UUID.randomUUID().toString().substring(0, 8));
         record.setProcessInstanceId(task.processInstanceId());
         record.setTaskId(task.taskId());
         record.setActivityId(task.activityId());

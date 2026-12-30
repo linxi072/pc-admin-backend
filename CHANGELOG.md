@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 机构与流程催办一致性：`OrgService.create` 补齐父机构存在性校验（与 `update` 同口径），
+  拒绝非 0 且不存在的 `parentId` 产生悬空引用与错误 `ancestors`；
+  `WorkflowMonitorService.remind` 将推送延至事务提交后（回滚不再产生幽灵提醒），
+  `operation_id` 追加随机短码避免同毫秒并发催办冲突
 - 工作流扩展表与摘要兜底：`WorkflowService` 在 `completeTask/resolveDelegate` 流转后同步补建
   新活跃任务的 `wf_task_ext` 行（`saveTaskExt` 改为幂等），修复多节点流程后续节点在待办/已办/
   监控/改派视图全面失真；`NotificationDigestJob` 仅在摘要投递成功时删行，
