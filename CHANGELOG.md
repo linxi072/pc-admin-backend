@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 模板/表单/字典竞态治理：`NotificationTemplateView` 的预览变量、渲染预览与发送变量按目标模板代次回填；
+  `FormSubmissionManageView.openDetail` 丢弃过期的提交详情；`DictView.loadData` 校验
+  `dictTypeCode === selectedType.dictCode`，防止旧字典项覆盖新类型并误写入别的类型
 - 审批与回执竞态治理：`PortalView` 的门户汇总与审批详情、`AnnouncementView` / `StationMessageView`
   的详情与已读回执统计/列表/催办补请求代次及目标对象一致性校验，
   避免连续切换行或筛选/翻页时旧响应覆盖当前弹窗内容

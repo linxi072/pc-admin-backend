@@ -207,9 +207,14 @@ function resetQuery() {
   load()
 }
 
+let detailSeq = 0
+
 async function openDetail(row) {
+  const seq = ++detailSeq
   try {
-    detail.value = await getSubmissionDetail(row.id)
+    const data = await getSubmissionDetail(row.id)
+    if (seq !== detailSeq) return
+    detail.value = data
     detailVisible.value = true
   } catch (e) {
     /* 拦截器已统一提示 */

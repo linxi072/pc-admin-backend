@@ -451,22 +451,32 @@ const previewMissing = ref([])
 const renderedText = ref(null)
 const previewing = ref(false)
 
+let previewSeq = 0
+let renderSeq = 0
+let sendSeq = 0
+
 async function openPreview(row) {
+  const seq = ++previewSeq
+  renderSeq++
   previewRow.value = row
   previewVisible.value = true
   previewMissing.value = []
   renderedText.value = null
   try {
-    previewVariables.value = await getTemplateVariables(row.id)
+    const vars = await getTemplateVariables(row.id)
+    if (seq !== previewSeq || row !== previewRow.value) return
+    previewVariables.value = vars || []
     previewVariables.value.forEach((v) => {
       if (!(v in previewVarValues)) previewVarValues[v] = ''
     })
   } catch (e) {
-    previewVariables.value = []
+    if (seq === previewSeq) previewVariables.value = []
   }
 }
 
 function closePreview() {
+  previewSeq++
+  renderSeq++
   previewRow.value = null
   previewVariables.value = []
   previewMissing.value = []
@@ -475,14 +485,17 @@ function closePreview() {
 }
 
 async function renderPreview() {
-  if (!previewRow.value) return
+  const row = previewRow.value
+  if (!row) return
+  const seq = ++renderSeq
   previewing.value = true
   try {
-    const res = await previewNotificationTemplate(previewRow.value.id, { ...previewVarValues })
+    const res = await previewNotificationTemplate(row.id, { ...previewVarValues })
+    if (seq !== renderSeq || row !== previewRow.value) return
     renderedText.value = res.rendered
     previewMissing.value = res.missingVariables || []
-  } finally {
-    previewing.value = false
+  } catch (e) { /* 已提示 */ } finally {
+    if (seq === renderSeq) previewing.value = false
   }
 }
 
@@ -521,21 +534,25 @@ const splitCsv = (s) => (s || '').split(/[,，]/).map((t) => t.trim()).filter(Bo
 const splitCsvIds = (s) => splitCsv(s).map((t) => Number(t)).filter((n) => !Number.isNaN(n))
 
 async function openSend(row) {
+  const seq = ++sendSeq
   sendRow.value = row
   sendVisible.value = true
   Object.assign(sendForm, { receiverIds: '', emails: '', mobiles: '', webhookUrl: '' })
   sendVariables.value = []
   try {
-    sendVariables.value = await getTemplateVariables(row.id)
+    const vars = await getTemplateVariables(row.id)
+    if (seq !== sendSeq || row !== sendRow.value) return
+    sendVariables.value = vars || []
     sendVariables.value.forEach((v) => {
       if (!(v in sendVarValues)) sendVarValues[v] = ''
     })
   } catch (e) {
-    sendVariables.value = []
+    if (seq === sendSeq) sendVariables.value = []
   }
 }
 
 function closeSend() {
+  sendSeq++
   sendRow.value = null
   sendVariables.value = []
   Object.keys(sendVarValues).forEach((k) => delete sendVarValues[k])

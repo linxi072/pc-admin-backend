@@ -204,16 +204,23 @@ async function loadTypes() {
   }
 }
 
+let dataSeq = 0
+
 async function loadData(dictTypeCode) {
   if (!dictTypeCode) {
+    dataSeq++
     dataList.value = []
     return
   }
+  const seq = ++dataSeq
+  const stale = () => seq !== dataSeq || dictTypeCode !== selectedType.value?.dictCode
   dataLoading.value = true
   try {
-    dataList.value = await listDictData(dictTypeCode)
+    const list = await listDictData(dictTypeCode)
+    if (stale()) return
+    dataList.value = list || []
   } finally {
-    dataLoading.value = false
+    if (!stale()) dataLoading.value = false
   }
 }
 
