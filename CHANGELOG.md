@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 前端流程、待办与用户表单状态：`WorkflowDesigner` 发布后同步拉取已发布设计快照、取消发布后清空，
+  修复受让人预览与按钮态滞后；`TaskView.load` 隔离可选的用户候选加载失败，避免主待办列表空白；
+  `UserView` 监听已选角色/部门变化并同步收紧主角色/主部门，防止提交旧 ID 或缺失主值
 - OAuth2 同意回跳与日志脱敏：`OAuth2ConsentEndpoint` 复核客户端有效性及 `redirect_uri` 白名单，
   允许/拒绝响应均回传服务端验签后的 `redirect_uri`/`state`，`ConsentView` 仅据此跳转，
   封堵未验签 `consent_token` 引发的开放重定向；`utils/logger.js` 统一脱敏 Bearer/JWT/敏感键值，

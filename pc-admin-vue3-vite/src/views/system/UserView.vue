@@ -178,7 +178,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Plus, Edit, Key, Delete } from '@element-plus/icons-vue'
 import { pageUsers, createUser, updateUser, deleteUser, resetPassword } from '@/api/user'
@@ -220,6 +220,23 @@ const rules = {
 // 主角色 / 主部门的候选：仅从已选角色 / 部门中挑选
 const selectedRoleOptions = computed(() => roleOptions.value.filter((r) => form.roleIds.includes(r.id)))
 const selectedDeptOptions = computed(() => orgOptions.value.filter((o) => form.deptIds.includes(o.id)))
+
+// 已选角色/部门变化时同步收紧主角色/主部门：
+// 被移出集合时不能把旧 ID 提交给后端，且非空集合须有合法主值（否则提交后无主角色/主部门）。
+watch(
+  () => form.roleIds,
+  (ids) => {
+    if (!ids.includes(form.primaryRoleId)) form.primaryRoleId = ids.length ? ids[0] : null
+  },
+  { deep: true }
+)
+watch(
+  () => form.deptIds,
+  (ids) => {
+    if (!ids.includes(form.primaryDeptId)) form.primaryDeptId = ids.length ? ids[0] : null
+  },
+  { deep: true }
+)
 
 const resetVisible = ref(false)
 const resetRef = ref()

@@ -127,6 +127,7 @@ import { ElMessage } from 'element-plus'
 import { Select, Close, Share, Refresh, Switch, Promotion } from '@element-plus/icons-vue'
 import { myTasks, completeTask, transferTask, delegateTask, resolveDelegateTask } from '@/api/workflow'
 import { pageUsers } from '@/api/user'
+import { logWarn } from '@/utils/logger'
 
 function genOpId() {
   return 'op-' + Date.now() + '-' + Math.floor(Math.random() * 1000)
@@ -149,11 +150,16 @@ const delegateTo = ref(null)
 async function load() {
   loading.value = true
   try {
-    const [tasks, users] = await Promise.all([myTasks(), pageUsers({ page: 1, size: 50 })])
-    rows.value = tasks
-    userOptions.value = users.records
+    rows.value = await myTasks()
   } finally {
     loading.value = false
+  }
+  // 用户候选仅用于转办/委派弹窗，加载失败不得让主待办列表空白
+  try {
+    const users = await pageUsers({ page: 1, size: 50 })
+    userOptions.value = users.records
+  } catch (e) {
+    logWarn('[TaskView] 加载办理人候选失败', e)
   }
 }
 

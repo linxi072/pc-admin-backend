@@ -523,6 +523,12 @@ async function doPublish() {
     const updated = await publishDefinition(id)
     def.status = updated.status
     def.version = updated.version
+    // 同步已发布设计快照，否则「发布并生效」后受让人预览仍停留在发布前版本或 null
+    try {
+      publishedDesign.value = await getPublishedDefinition(def.processKey)
+    } catch {
+      publishedDesign.value = updated
+    }
     ElMessage.success('已发布并生效')
   } finally {
     publishing.value = false
@@ -534,6 +540,8 @@ async function doUnpublish() {
   try {
     const updated = await unpublishDefinition(id)
     def.status = updated.status
+    // 取消发布后同步清空已发布快照，按钮态与受让人预览即时回到草稿态
+    publishedDesign.value = null
     ElMessage.success('已取消发布')
   } finally {
     publishing.value = false
