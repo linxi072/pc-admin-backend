@@ -540,17 +540,16 @@ public class ReportService {
     // 统计视角公共构件
     // ==================================================================
 
-    /** 统计视角基础条件：单租户 + 发生时间落在 [from, to] + 可选关键字。 */
+    /** 统计视角基础条件：按当前租户作用域 + 发生时间落在 [from, to] + 可选关键字。 */
     private Condition statCondition(TableRef t, String timeField, LocalDateTime from, LocalDateTime to,
                                     Condition keywordCond) {
         Condition c = DSL.and(
-                t.field("tenant_id", Long.class).eq(0L),
                 t.field(timeField, LocalDateTime.class).ge(from),
                 t.field(timeField, LocalDateTime.class).le(to));
         if (keywordCond != null) {
             c = DSL.and(c, keywordCond);
         }
-        return c;
+        return SqlWriters.withTenant(t, c);
     }
 
     /**
@@ -758,11 +757,10 @@ public class ReportService {
         return list;
     }
 
-    /** 时间窗基础条件：单租户 + 发生时间落在 [from, to]，可选类别/状态筛选（使用视角）。 */
+    /** 时间窗基础条件：按当前租户作用域 + 发生时间落在 [from, to]，可选类别/状态筛选（使用视角）。 */
     private Condition baseCondition(LocalDateTime from, LocalDateTime to, String module, Boolean success) {
         var t = SYS_OPERATION_LOG;
         Condition c = DSL.and(
-                t.field("tenant_id", Long.class).eq(0L),
                 t.field("occurred_at", LocalDateTime.class).ge(from),
                 t.field("occurred_at", LocalDateTime.class).le(to));
         if (module != null && !module.isBlank()) {
@@ -771,7 +769,7 @@ public class ReportService {
         if (success != null) {
             c = DSL.and(c, t.field("success", Integer.class).eq(success ? 1 : 0));
         }
-        return c;
+        return SqlWriters.withTenant(t, c);
     }
 
     // ==================================================================

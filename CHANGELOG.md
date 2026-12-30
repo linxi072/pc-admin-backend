@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 报表统计租户口径统一：`ReportService.statCondition` 与 `baseCondition` 移除硬编码 `tenant_id=0L`，
+  改由 `SqlWriters.withTenant` 按当前租户作用域生成条件，使原生聚合查询与 `SqlWriters.count` 口径一致
 - 定时任务读写租户口径统一：`JobExecutor.incrementRunCounters`、`SqlJobDagAdapter.setRunning/setStatus`
   经 `SqlWriters.withTenant` 装饰；`JobService.logs/buildCondition` 移除硬编码 `tenant_id=0L`，
   改由 `SqlWriters.page` 统一注入当前租户过滤，修复非 0 租户读不到本租户任务与日志
