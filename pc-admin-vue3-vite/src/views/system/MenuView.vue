@@ -215,6 +215,7 @@ const sorting = ref(false)
 /** 新建/更新成功后高亮的行 id（数秒后自动清除），便于在长列表中定位刚操作的菜单。 */
 const highlightId = ref(null)
 let highlightTimer = null
+let scrollRetryTimer = null
 /** 用户在对话框内手动改过排序值时为 true，此时切换上级菜单不再自动预置 sortNo。 */
 const sortNoTouched = ref(false)
 
@@ -501,7 +502,8 @@ async function highlightRow(id) {
   await nextTick()
   // 表格数据异步渲染，下一 tick 未必已生成 DOM；双保险：先立即试一次，再延后试一次
   scrollRowIntoView()
-  setTimeout(scrollRowIntoView, 50)
+  clearTimeout(scrollRetryTimer)
+  scrollRetryTimer = setTimeout(scrollRowIntoView, 50)
 }
 
 function scrollRowIntoView() {
@@ -594,6 +596,7 @@ onMounted(load)
 
 onBeforeUnmount(() => {
   clearTimeout(highlightTimer)
+  clearTimeout(scrollRetryTimer)
 })
 </script>
 

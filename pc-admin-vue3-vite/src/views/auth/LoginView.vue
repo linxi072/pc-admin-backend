@@ -126,7 +126,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { User, Lock, Key, Refresh, Iphone, Message } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -140,6 +140,8 @@ const formRef = ref()
 const loading = ref(false)
 const form = reactive({ username: '', password: '', captchaAnswer: '' })
 const captcha = reactive({ token: '', question: '' })
+/** 验证码请求代次：连续点击刷新或登录后自动刷新时，旧响应不得覆盖新验证码。 */
+let captchaSeq = 0
 
 // 语言在应用启动时已按浏览器/系统语言自动选定（见 src/i18n），登录页无需手动切换；
 // 校验提示文案直接由 tx() 按当前语言解析。
@@ -261,13 +263,16 @@ async function submitForgot() {
 }
 
 async function fetchCaptcha() {
+  const seq = ++captchaSeq
   try {
     const c = await getCaptcha()
+    if (seq !== captchaSeq) return
     captcha.token = c.token
     captcha.question = c.question
     form.captchaAnswer = ''
   } catch (e) {
     // 验证码为可选安全增强：拉取失败时仅记录，不阻断登录页渲染
+    if (seq !== captchaSeq) return
     captcha.token = ''
     captcha.question = ''
   }
@@ -303,6 +308,10 @@ async function onSubmit() {
 }
 
 onMounted(fetchCaptcha)
+onBeforeUnmount(() => {
+  // 卸载后作废旧在途验证码响应，避免对已销毁组件赋值
+  captchaSeq++
+})
 </script>
 
 <style scoped>

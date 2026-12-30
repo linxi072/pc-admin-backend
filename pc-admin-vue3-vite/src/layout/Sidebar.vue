@@ -14,7 +14,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { authState } from '@/store/auth'
 import MenuTree from './MenuTree.vue'
@@ -56,11 +56,18 @@ async function scrollToActive() {
 /** 路由变化后自动定位激活项。 */
 watch(activeIndex, scrollToActive, { flush: 'post' })
 
+let collapseScrollTimer = null
+
 /** 折叠/展开切换后重新定位（高度骤变可能使激活项移出可视区）。 */
 watch(() => props.collapsed, async () => {
   await nextTick()
   // 折叠后 submenu 以 popup 展示，主体仅 top-level items；延迟等动画完
-  setTimeout(scrollToActive, 210)
+  clearTimeout(collapseScrollTimer)
+  collapseScrollTimer = setTimeout(scrollToActive, 210)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(collapseScrollTimer)
 })
 
 /**
