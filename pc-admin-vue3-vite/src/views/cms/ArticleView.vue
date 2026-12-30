@@ -196,14 +196,20 @@ function formatTime(value) {
   return String(value).replace('T', ' ').slice(0, 19)
 }
 
+let listSeq = 0
+let editSeq = 0
+let detailSeq = 0
+
 async function load() {
+  const seq = ++listSeq
   loading.value = true
   try {
     const data = await pageArticles({ ...query })
+    if (seq !== listSeq) return
     rows.value = data.records || []
     total.value = data.total ?? 0
   } finally {
-    loading.value = false
+    if (seq === listSeq) loading.value = false
   }
 }
 
@@ -240,31 +246,42 @@ function resetForm() {
 }
 
 function openCreate() {
+  editSeq++
   resetForm()
   dialogVisible.value = true
 }
 
 async function openEdit(row) {
+  const seq = ++editSeq
   resetForm()
-  const detail = await getArticle(row.id)
-  Object.assign(form, {
-    id: detail.id,
-    categoryId: detail.categoryId,
-    title: detail.title,
-    summary: detail.summary || '',
-    content: detail.content || '',
-    author: detail.author || '',
-    coverUrl: detail.coverUrl || ''
-  })
-  dialogVisible.value = true
+  try {
+    const detail = await getArticle(row.id)
+    if (seq !== editSeq) return
+    Object.assign(form, {
+      id: detail.id,
+      categoryId: detail.categoryId,
+      title: detail.title,
+      summary: detail.summary || '',
+      content: detail.content || '',
+      author: detail.author || '',
+      coverUrl: detail.coverUrl || ''
+    })
+    dialogVisible.value = true
+  } catch (e) { /* 已提示 */ }
 }
 
 async function openDetail(row) {
-  detailData.value = await getArticle(row.id)
-  detailVisible.value = true
-  // 浏览计数由后端自增，成功后再更新本地展示
-  await viewArticle(row.id).catch(() => {})
-  row.viewCount = (row.viewCount ?? 0) + 1
+  const seq = ++detailSeq
+  detailData.value = {}
+  try {
+    detailData.value = await getArticle(row.id)
+    if (seq !== detailSeq) return
+    detailVisible.value = true
+    // 浏览计数由后端自增，成功后再更新本地展示
+    await viewArticle(row.id).catch(() => {})
+    if (seq !== detailSeq) return
+    row.viewCount = (row.viewCount ?? 0) + 1
+  } catch (e) { /* 已提示 */ }
 }
 
 function onSubmit() {

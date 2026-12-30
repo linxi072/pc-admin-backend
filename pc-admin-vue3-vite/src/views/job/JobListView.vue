@@ -456,7 +456,10 @@ async function loadAllJobs() {
   }
 }
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const res = await jobPage({
@@ -467,13 +470,15 @@ async function load() {
       page: query.page,
       size: query.size
     })
+    if (seq !== loadSeq) return
     rows.value = res?.records || []
     total.value = res?.total || 0
   } catch (e) {
+    if (seq !== loadSeq) return
     rows.value = []
     total.value = 0
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -684,19 +689,22 @@ async function onTriggerDownstream(row) {
 
 // ---------------- 执行日志 ----------------
 const logDialog = reactive({ visible: false, loading: false, jobName: '', rows: [] })
+let logSeq = 0
 
 async function openLogs(row) {
+  const seq = ++logSeq
   logDialog.visible = true
   logDialog.loading = true
   logDialog.jobName = row.jobName
   logDialog.rows = []
   try {
     const res = await jobLogs(row.id, { page: 1, size: 30 })
+    if (seq !== logSeq || !logDialog.visible) return
     logDialog.rows = res?.records || []
   } catch (e) {
-    logDialog.rows = []
+    if (seq === logSeq) logDialog.rows = []
   } finally {
-    logDialog.loading = false
+    if (seq === logSeq) logDialog.loading = false
   }
 }
 

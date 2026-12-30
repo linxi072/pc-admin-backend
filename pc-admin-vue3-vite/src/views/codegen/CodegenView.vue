@@ -166,7 +166,10 @@ async function loadTables() {
   }
 }
 
+let metaSeq = 0
+
 async function onTableChange(tableName) {
+  const seq = ++metaSeq
   meta.value = null
   if (!tableName) {
     form.moduleName = ''
@@ -176,6 +179,7 @@ async function onTableChange(tableName) {
   }
   try {
     const m = await codegenTableMeta(tableName)
+    if (seq !== metaSeq || form.tableName !== tableName) return
     meta.value = m
     // 自动带出：模块名 / 功能名（表注释）/ 类名（可覆盖）
     form.moduleName = toModuleName(tableName)
@@ -195,15 +199,19 @@ function currentOption() {
   }
 }
 
+let previewSeq = 0
+
 async function onPreview() {
+  const seq = ++previewSeq
   previewing.value = true
   try {
     const list = await codegenPreview(currentOption())
+    if (seq !== previewSeq) return
     files.value = list || []
     activeTab.value = list && list.length ? list[0].path : ''
     if (!list || !list.length) ElMessage.warning('未生成任何文件')
   } catch (e) { /* 已提示 */ } finally {
-    previewing.value = false
+    if (seq === previewSeq) previewing.value = false
   }
 }
 

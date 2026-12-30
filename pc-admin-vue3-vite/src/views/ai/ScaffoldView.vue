@@ -97,16 +97,19 @@ import { generateScaffold } from '@/api/ai'
 const form = reactive({ moduleName: '', prompt: '' })
 const loading = ref(false)
 const result = ref(null)
+let genSeq = 0
 
 async function onGenerate() {
   if (!form.prompt || !form.prompt.trim()) {
     ElMessage.warning('请输入提示词')
     return
   }
+  const seq = ++genSeq
   loading.value = true
   result.value = null
   try {
     const data = await generateScaffold({ moduleName: form.moduleName || null, prompt: form.prompt.trim() })
+    if (seq !== genSeq) return
     result.value = data || {}
     if (!result.value.tableSpec && !result.value.ddl) {
       ElMessage.warning('AI 未返回有效结果，请调整提示词后重试。')
@@ -114,11 +117,13 @@ async function onGenerate() {
   } catch (e) {
     // 拦截器已统一提示
   } finally {
-    loading.value = false
+    if (seq === genSeq) loading.value = false
   }
 }
 
 function onReset() {
+  genSeq++
+  loading.value = false
   form.moduleName = ''
   form.prompt = ''
   result.value = null

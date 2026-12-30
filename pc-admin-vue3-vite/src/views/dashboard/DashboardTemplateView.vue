@@ -311,14 +311,20 @@ function onDrop(targetIndex) {
 
 // ---------- 列表与操作 ----------
 
+let listSeq = 0
+let editSeq = 0
+let previewSeq = 0
+
 async function load() {
+  const seq = ++listSeq
   loading.value = true
   try {
     const data = await pageDashboardTemplates({ ...query })
+    if (seq !== listSeq) return
     rows.value = data.records || []
     total.value = data.total ?? 0
   } finally {
-    loading.value = false
+    if (seq === listSeq) loading.value = false
   }
 }
 
@@ -340,6 +346,7 @@ function onSortChange({ prop, order }) {
 }
 
 function openCreate() {
+  editSeq++
   form.id = null
   form.templateCode = ''
   form.templateName = ''
@@ -352,24 +359,28 @@ function openCreate() {
 }
 
 async function openEdit(row) {
-  const detail = await getDashboardTemplate(row.id)
-  form.id = detail.id
-  form.templateCode = detail.templateCode || ''
-  form.templateName = detail.templateName || ''
-  form.description = detail.description || ''
-  form.status = detail.status || 'DRAFT'
-  // 解析存量 layoutJson；空/坏数据回退为空卡片池
-  const raw = detail.layoutJson && detail.layoutJson.trim() ? detail.layoutJson : '{}'
-  layoutJsonText.value = raw
+  const seq = ++editSeq
   try {
-    layoutCards.value = jsonToCards(raw)
-    jsonError.value = ''
-  } catch {
-    layoutCards.value = []
-    jsonError.value = ''
-  }
-  editorTab.value = 'basic'
-  dialogVisible.value = true
+    const detail = await getDashboardTemplate(row.id)
+    if (seq !== editSeq) return
+    form.id = detail.id
+    form.templateCode = detail.templateCode || ''
+    form.templateName = detail.templateName || ''
+    form.description = detail.description || ''
+    form.status = detail.status || 'DRAFT'
+    // 解析存量 layoutJson；空/坏数据回退为空卡片池
+    const raw = detail.layoutJson && detail.layoutJson.trim() ? detail.layoutJson : '{}'
+    layoutJsonText.value = raw
+    try {
+      layoutCards.value = jsonToCards(raw)
+      jsonError.value = ''
+    } catch {
+      layoutCards.value = []
+      jsonError.value = ''
+    }
+    editorTab.value = 'basic'
+    dialogVisible.value = true
+  } catch (e) { /* 已提示 */ }
 }
 
 function onSubmit() {
@@ -415,15 +426,19 @@ function onSubmit() {
 }
 
 async function openPreview(row) {
+  const seq = ++previewSeq
   previewVisible.value = true
   previewLoading.value = true
+  previewTemplate.value = null
   try {
-    previewTemplate.value = await getDashboardTemplate(row.id)
+    const detail = await getDashboardTemplate(row.id)
+    if (seq !== previewSeq || !previewVisible.value) return
+    previewTemplate.value = detail
     // 打开预览即计一次浏览
     viewDashboardTemplate(row.id).catch(() => {})
     row.viewCount = (row.viewCount ?? 0) + 1
-  } finally {
-    previewLoading.value = false
+  } catch (e) { /* 已提示 */ } finally {
+    if (seq === previewSeq) previewLoading.value = false
   }
 }
 

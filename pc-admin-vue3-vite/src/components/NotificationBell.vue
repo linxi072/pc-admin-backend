@@ -90,11 +90,16 @@ const marking = ref(false)
 
 let pollTimer = null
 let offRealtime = null
+let summarySeq = 0
+let recentSeq = 0
+let readSeq = 0
 
 /** 未读汇总：铃铛角标权威来源。`@/api/http` 已拆包，直接拿到 data。 */
 async function loadSummary() {
+  const seq = ++summarySeq
   try {
     const data = await getSummary()
+    if (seq !== summarySeq) return
     // 防御：后端契约为 {announcementUnread, messageUnread, totalUnread}，任一缺失时本地兜底求和
     if (data && typeof data.totalUnread === 'number') {
       total.value = data.totalUnread
@@ -108,14 +113,16 @@ async function loadSummary() {
 
 /** 抽屉打开时加载近期未读条目。 */
 async function loadRecent() {
+  const seq = ++recentSeq
   loading.value = true
   try {
     const data = await getRecent()
+    if (seq !== recentSeq) return
     items.value = Array.isArray(data) ? data : []
   } catch (e) {
-    items.value = []
+    if (seq === recentSeq) items.value = []
   } finally {
-    loading.value = false
+    if (seq === recentSeq) loading.value = false
   }
 }
 
@@ -138,9 +145,11 @@ function goAll() {
 }
 
 async function handleMarkAllRead() {
+  const seq = ++readSeq
   marking.value = true
   try {
     const res = await markAllRead()
+    if (seq !== readSeq) return
     const marked = res?.marked ?? 0
     ElMessage.success(marked > 0 ? `已将 ${marked} 条通知标记为已读` : '当前没有未读通知')
     total.value = 0
@@ -149,7 +158,7 @@ async function handleMarkAllRead() {
   } catch (e) {
     // 错误已在 http 层统一提示
   } finally {
-    marking.value = false
+    if (seq === readSeq) marking.value = false
   }
 }
 

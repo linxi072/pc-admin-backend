@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 前端请求代次与竞态治理：`CodegenView` 为选表元信息与生成预览加请求代次；
+  `ArticleView` 为列表/编辑/详情加代次隔离；`DashboardTemplateView` 为列表/编辑/预览加代次并清理陈旧预览；
+  `JobListView` 为列表与日志抽屉加代次，消除筛选、翻页与自动刷新竞态；
+  `ScaffoldView` 支持重置作废在途生成；`NotificationBell` 为汇总/近期列表/全部已读加代次，
+  避免旧响应覆盖新状态与误报角标
 - 代码生成与 AI 建表健壮性：`CodeTemplates` 为生成的 `*Query` / `*Controller` / `*Service` /
   `*ServiceImpl` 补齐 `BigDecimal` 与 `java.time` 按需 import（修复含小数/日期列的生成源码无法编译）；
   `DdlRenderer` 对列注释做 MySQL 字符串字面量转义，防止模型输出含单引号时截断或注入 DDL；
