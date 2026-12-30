@@ -114,11 +114,6 @@ public final class GatewayNode {
             return HandshakeOutcome.rejected(HandshakeStatus.CAPACITY_EXCEEDED,
                     settings.closeCodeCapacity(), "节点熔断中，拒绝新握手");
         }
-        if (registry.userCount() >= settings.maxConnectionsPerNode()) {
-            backpressure.onCircuitBreakRejected();
-            return HandshakeOutcome.rejected(HandshakeStatus.CAPACITY_EXCEEDED,
-                    settings.closeCodeCapacity(), "节点连接数达上限: " + settings.maxConnectionsPerNode());
-        }
         HandshakeAuthenticator.AuthResult authResult = auth.authenticate(token, now);
         if (!authResult.ok()) {
             backpressure.onAuthRejected();
@@ -129,6 +124,14 @@ public final class GatewayNode {
         String userId = authResult.userId();
         final Session session;
         synchronized (handshakeLock) {
+            // 容量判定与注册共用握手锁，防止并发握手同时通过锁外检查突破单节点上限；
+            // 同用户重连仅顶替旧连接、不增加用户数，满容时仍应允许。
+            if (registry.userCount() >= settings.maxConnectionsPerNode()
+                    && registry.findConn(userId).isEmpty()) {
+                backpressure.onCircuitBreakRejected();
+                return HandshakeOutcome.rejected(HandshakeStatus.CAPACITY_EXCEEDED,
+                        settings.closeCodeCapacity(), "节点连接数达上限: " + settings.maxConnectionsPerNode());
+            }
             String evicted = registry.register(channel.connId(), userId, gatewayId, now);
             if (evicted != null) {
                 Session old = sessions.remove(evicted);

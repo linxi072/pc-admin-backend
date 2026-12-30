@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 实时网关握手容量原子化：`GatewayNode.onHandshake` 将单节点连接上限判定移入 `handshakeLock`
+  并与注册同锁执行，消除并发握手同时通过锁外检查突破 `maxConnectionsPerNode` 的竞态；
+  满容时仍允许同用户重连顶替旧会话
 - JWT 密钥引导顺序与 WebSocket 握手撤销语义：`JwtProvider` 移除构造期缓存的临时密钥并补齐
   `@DependsOn("secretBootstrap")`（`RsaKeyProvider` 同步补齐），避免 vault 模式下签发密钥与
   解码密钥不一致；`JwtHandshakeAuthenticator` 校验 `token_use` 与 `tokenVersion`，
