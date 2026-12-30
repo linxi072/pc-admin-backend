@@ -293,7 +293,8 @@ public class FileService {
         Result<Record3<String, Integer, BigDecimal>> rs = dsl
                 .select(SqlTables.SYS_FILE.field("source_module", String.class), DSL.count(), DSL.sum(SqlTables.SYS_FILE.field("file_size", Long.class)))
                 .from(FILE.table())
-                .where(SqlWriters.notDeleted(FILE))
+                // 原生分组统计不走 SqlWriters.page/count，须显式追加当前租户作用域
+                .where(SqlWriters.withTenant(FILE, SqlWriters.notDeleted(FILE)))
                 .groupBy(SqlTables.SYS_FILE.field("source_module", String.class))
                 .orderBy(DSL.count().desc())
                 .fetch();

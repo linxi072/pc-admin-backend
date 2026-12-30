@@ -321,7 +321,8 @@ public class NotificationDigestService {
         if (itemCount != null) {
             cond = DSL.and(cond, DIGEST.field("item_count", Integer.class).eq(itemCount));
         }
-        return dsl.deleteFrom(DIGEST.table()).where(cond).execute() > 0;
+        return dsl.deleteFrom(DIGEST.table())
+                .where(SqlWriters.withTenant(DIGEST, cond)).execute() > 0;
     }
 
     // ------------------------------------------------------------------

@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 原生统计与登录限制写入租户隔离：`FileService.stats`、`IdempotencyRecordService.summary` 的
+  `lastCreatedAt`、`NotificationDigestService.deleteIfUnchanged` 与 `LoginRestrictionService`
+  限制/下线/解除写条件统一经 `SqlWriters.withTenant` 装饰，解除前另按当前租户校验目标用户存在性，
+  封堵跨租户统计泄漏与跨租户解除登录限制
 - 前端验证码竞态与定时器生命周期：`LoginView.fetchCaptcha` 引入请求代次并在卸载时作废在途响应，
   防止旧验证码覆盖新验证码；`MenuView` 50ms 滚动补试与 `Sidebar` 210ms 折叠滚动定时器
   纳入句柄管理并在组件卸载时清理

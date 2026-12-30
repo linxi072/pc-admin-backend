@@ -130,9 +130,9 @@ public class LoginRestrictionService {
                         SysOnlineSessionDO.STATUS_OFFLINE)
                 .set(OS.field("offline_reason", String.class),
                         OnlineUserService.REASON_RESTRICTED)
-                .where(OS.field("user_id", Long.class).eq(userId)
+                .where(SqlWriters.withTenant(OS, OS.field("user_id", Long.class).eq(userId)
                         .and(OS.field("status", String.class)
-                                .eq(SysOnlineSessionDO.STATUS_ONLINE)))
+                                .eq(SysOnlineSessionDO.STATUS_ONLINE))))
                 .execute();
         return restriction.getId();
     }
@@ -143,15 +143,18 @@ public class LoginRestrictionService {
         if (userId == null) {
             return 0;
         }
+        // 与 restrict 同口径校验目标用户属于当前租户，防止凭全局 userId 跨租户解除限制并污染 released_by
+        FetchSupport.requirePresent(SqlWriters.fetchById(dsl, USER, SysUserDO.class, userId), "用户不存在");
         CurrentOperator operator = currentOperator();
         return dsl.update(LR.table())
                 .set(SqlTables.SYS_LOGIN_RESTRICTION.field("status", String.class), SysLoginRestrictionDO.STATUS_RELEASED)
                 .set(SqlTables.SYS_LOGIN_RESTRICTION.field("released_at", java.time.LocalDateTime.class), LocalDateTime.now())
                 .set(SqlTables.SYS_LOGIN_RESTRICTION.field("released_by", Long.class), operator.id())
                 .set(SqlTables.SYS_LOGIN_RESTRICTION.field("release_type", String.class), SysLoginRestrictionDO.RELEASE_MANUAL)
-                .where(SqlTables.SYS_LOGIN_RESTRICTION.field("user_id", Long.class).eq(userId)
-                        .and(SqlTables.SYS_LOGIN_RESTRICTION.field("status", String.class)
-                                .eq(SysLoginRestrictionDO.STATUS_ACTIVE)))
+                .where(SqlWriters.withTenant(LR,
+                        SqlTables.SYS_LOGIN_RESTRICTION.field("user_id", Long.class).eq(userId)
+                                .and(SqlTables.SYS_LOGIN_RESTRICTION.field("status", String.class)
+                                        .eq(SysLoginRestrictionDO.STATUS_ACTIVE))))
                 .execute();
     }
 

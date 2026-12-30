@@ -99,6 +99,8 @@ public class IdempotencyRecordService {
         LocalDateTime now = LocalDateTime.now();
         Condition cond = buildCondition(status, apiScope, userId, keyword, startTime, endTime, now);
         var table = SqlTables.SYS_IDEMPOTENCY_RECORD;
+        // lastCreatedAt 走原生 select，须与 SqlWriters.count 保持同一租户作用域
+        cond = SqlWriters.withTenant(table, cond);
         long total = SqlWriters.count(dsl, table, cond);
         long processing = countByStatus(cond, IdempotencyStatus.PROCESSING);
         long success = countByStatus(cond, IdempotencyStatus.SUCCESS);
