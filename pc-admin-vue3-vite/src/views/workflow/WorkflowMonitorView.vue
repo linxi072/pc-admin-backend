@@ -323,16 +323,27 @@ const versionRows = ref([])
 const versionKey = ref('')
 const definitions = ref([])
 
+let versionSeq = 0
+
 async function loadVersions() {
-  if (!versionKey.value) {
+  const key = versionKey.value
+  if (!key) {
+    versionSeq++
     versionRows.value = []
     return
   }
+  const seq = ++versionSeq
+  const stale = () => seq !== versionSeq || key !== versionKey.value
   versionLoading.value = true
   try {
-    versionRows.value = (await definitionVersions(versionKey.value)) || []
+    const list = await definitionVersions(key)
+    if (stale()) return
+    versionRows.value = list || []
+  } catch {
+    if (stale()) return
+    versionRows.value = []
   } finally {
-    versionLoading.value = false
+    if (!stale()) versionLoading.value = false
   }
 }
 

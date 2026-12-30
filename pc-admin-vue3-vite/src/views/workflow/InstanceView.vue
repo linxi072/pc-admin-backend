@@ -180,8 +180,11 @@ function parseSchema(json) {
   }
 }
 
+let processSeq = 0
+
 /** 切换流程定义时，查询其是否已发布设计；已发布则隐藏审批人/主管选择框并加载动态业务字段。 */
 async function onProcessChange(key) {
+  const seq = ++processSeq
   designPublished.value = false
   formSchemaFields.value = []
   showErrors.value = false
@@ -190,6 +193,7 @@ async function onProcessChange(key) {
   for (const k in formValues) delete formValues[k]
   try {
     const published = await getPublishedDefinition(key)
+    if (seq !== processSeq || key !== startForm.processKey) return
     designPublished.value = !!published
     if (published) {
       // 设计已发布：审批人/主管由设计解析，清空手动选择
@@ -199,7 +203,7 @@ async function onProcessChange(key) {
       formSchemaFields.value = parseSchema(published.formSchema)
     }
   } catch {
-    designPublished.value = false
+    if (seq === processSeq) designPublished.value = false
   }
 }
 

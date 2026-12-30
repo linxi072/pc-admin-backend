@@ -219,14 +219,18 @@ function buildParams() {
   }
 }
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const page = await runningInstances(buildParams())
+    if (seq !== loadSeq) return
     rows.value = page.records || []
     total.value = page.total || 0
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 

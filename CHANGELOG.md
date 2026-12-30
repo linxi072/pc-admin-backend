@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 工作流前端请求代次：`InstanceView.onProcessChange` 校验目标 `processKey` 与代次，防止旧流程设计覆盖新表单；
+  `WorkflowMonitorView.loadVersions` 与 `InstanceAdminView.load` 丢弃过期版本链/列表响应
 - 通知摘要并发与丢消息治理：`NotificationDigestService.enqueue` 捕获多实例并发首插的
   `DuplicateKeyException` 后回读胜者行合并条目，避免 500 与消息丢失；
   新增 `deleteIfUnchanged(id, itemCount)`，阈值刷新与兜底 Job 仅在条目数未增长时删行，
