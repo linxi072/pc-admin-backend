@@ -199,6 +199,7 @@ import {
   viewDashboardTemplate
 } from '@/api/dashboardTemplate'
 import { statusTag } from '@/utils/status'
+import { validateOrWarn } from '@/utils/validate'
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -383,46 +384,44 @@ async function openEdit(row) {
   } catch (e) { /* 已提示 */ }
 }
 
-function onSubmit() {
-  formRef.value?.validate(async (valid) => {
-    if (!valid) return
-    // 布局 JSON 以 textarea 最新内容为准（允许直接手写 JSON）；非法 JSON 阻断提交
-    if (jsonError.value) {
-      ElMessage.warning('布局 JSON 存在错误，请先修正再提交')
-      editorTab.value = 'layout'
-      return
+async function onSubmit() {
+  if (!(await validateOrWarn(formRef.value))) return
+  // 布局 JSON 以 textarea 最新内容为准（允许直接手写 JSON）；非法 JSON 阻断提交
+  if (jsonError.value) {
+    ElMessage.warning('布局 JSON 存在错误，请先修正再提交')
+    editorTab.value = 'layout'
+    return
+  }
+  try {
+    JSON.parse(layoutJsonText.value)
+  } catch (e) {
+    jsonError.value = `布局 JSON 非法：${e.message}`
+    editorTab.value = 'layout'
+    return
+  }
+  submitting.value = true
+  try {
+    const body = {
+      id: form.id,
+      templateCode: form.templateCode,
+      templateName: form.templateName,
+      description: form.description,
+      status: form.status,
+      layoutJson: layoutJsonText.value
     }
-    try {
-      JSON.parse(layoutJsonText.value)
-    } catch (e) {
-      jsonError.value = `布局 JSON 非法：${e.message}`
-      editorTab.value = 'layout'
-      return
+    if (isEdit.value) {
+      await updateDashboardTemplate(body)
+      ElMessage.success('更新成功')
+    } else {
+      delete body.id
+      await createDashboardTemplate(body)
+      ElMessage.success('创建成功')
     }
-    submitting.value = true
-    try {
-      const body = {
-        id: form.id,
-        templateCode: form.templateCode,
-        templateName: form.templateName,
-        description: form.description,
-        status: form.status,
-        layoutJson: layoutJsonText.value
-      }
-      if (isEdit.value) {
-        await updateDashboardTemplate(body)
-        ElMessage.success('更新成功')
-      } else {
-        delete body.id
-        await createDashboardTemplate(body)
-        ElMessage.success('创建成功')
-      }
-      dialogVisible.value = false
-      await load()
-    } finally {
-      submitting.value = false
-    }
-  })
+    dialogVisible.value = false
+    await load()
+  } finally {
+    submitting.value = false
+  }
 }
 
 async function openPreview(row) {

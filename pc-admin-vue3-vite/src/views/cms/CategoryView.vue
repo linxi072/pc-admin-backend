@@ -97,6 +97,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Edit, Delete, Refresh } from '@element-plus/icons-vue'
 import { listCategories, treeCategories, createCategory, updateCategory, deleteCategory } from '@/api/cms'
 import { statusTag } from '@/utils/status'
+import { validateOrWarn } from '@/utils/validate'
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -204,34 +205,32 @@ function openEdit(row) {
   dialogVisible.value = true
 }
 
-function onSubmit() {
-  formRef.value?.validate(async (valid) => {
-    if (!valid) return
-    submitting.value = true
-    try {
-      const body = {
-        id: form.id,
-        parentId: form.parentId,
-        categoryCode: form.categoryCode,
-        categoryName: form.categoryName,
-        description: form.description,
-        sortNo: form.sortNo,
-        status: form.status
-      }
-      if (isEdit.value) {
-        await updateCategory(body)
-        ElMessage.success('更新成功')
-      } else {
-        delete body.id
-        await createCategory(body)
-        ElMessage.success('创建成功')
-      }
-      dialogVisible.value = false
-      await load()
-    } finally {
-      submitting.value = false
+async function onSubmit() {
+  if (!(await validateOrWarn(formRef.value))) return
+  submitting.value = true
+  try {
+    const body = {
+      id: form.id,
+      parentId: form.parentId,
+      categoryCode: form.categoryCode,
+      categoryName: form.categoryName,
+      description: form.description,
+      sortNo: form.sortNo,
+      status: form.status
     }
-  })
+    if (isEdit.value) {
+      await updateCategory(body)
+      ElMessage.success('更新成功')
+    } else {
+      delete body.id
+      await createCategory(body)
+      ElMessage.success('创建成功')
+    }
+    dialogVisible.value = false
+    await load()
+  } finally {
+    submitting.value = false
+  }
 }
 
 async function onDelete(row) {

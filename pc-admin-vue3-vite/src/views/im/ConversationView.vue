@@ -116,6 +116,7 @@ import {
   quitConversation,
   deleteConversation
 } from '@/api/im'
+import { validateOrWarn } from '@/utils/validate'
 
 const router = useRouter()
 const loading = ref(false)
@@ -194,32 +195,30 @@ function parseMemberIds(text) {
     .filter((n) => Number.isFinite(n) && n > 0)
 }
 
-function onCreateSubmit() {
-  createFormRef.value?.validate(async (valid) => {
-    if (!valid) return
-    const memberIds = parseMemberIds(memberIdsText.value)
-    if (memberIds.length === 0) {
-      ElMessage.warning('请至少输入一个成员 ID')
-      return
-    }
-    if (createForm.conversationType === 'P2P' && memberIds.length !== 1) {
-      ElMessage.warning('单聊仅允许 1 名对方成员')
-      return
-    }
-    submitting.value = true
-    try {
-      await createConversation({
-        conversationType: createForm.conversationType,
-        title: createForm.title,
-        memberIds
-      })
-      ElMessage.success('创建成功')
-      createVisible.value = false
-      await load()
-    } finally {
-      submitting.value = false
-    }
-  })
+async function onCreateSubmit() {
+  if (!(await validateOrWarn(createFormRef.value))) return
+  const memberIds = parseMemberIds(memberIdsText.value)
+  if (memberIds.length === 0) {
+    ElMessage.warning('请至少输入一个成员 ID')
+    return
+  }
+  if (createForm.conversationType === 'P2P' && memberIds.length !== 1) {
+    ElMessage.warning('单聊仅允许 1 名对方成员')
+    return
+  }
+  submitting.value = true
+  try {
+    await createConversation({
+      conversationType: createForm.conversationType,
+      title: createForm.title,
+      memberIds
+    })
+    ElMessage.success('创建成功')
+    createVisible.value = false
+    await load()
+  } finally {
+    submitting.value = false
+  }
 }
 
 function goMessage(row) {
@@ -232,19 +231,17 @@ function openAddMember(row) {
   addMemberVisible.value = true
 }
 
-function onAddMemberSubmit() {
-  addMemberFormRef.value?.validate(async (valid) => {
-    if (!valid) return
-    submitting.value = true
-    try {
-      await addMember(addMemberForm.conversationId, addMemberForm.userId)
-      ElMessage.success('成员已添加')
-      addMemberVisible.value = false
-      await load()
-    } finally {
-      submitting.value = false
-    }
-  })
+async function onAddMemberSubmit() {
+  if (!(await validateOrWarn(addMemberFormRef.value))) return
+  submitting.value = true
+  try {
+    await addMember(addMemberForm.conversationId, addMemberForm.userId)
+    ElMessage.success('成员已添加')
+    addMemberVisible.value = false
+    await load()
+  } finally {
+    submitting.value = false
+  }
 }
 
 async function onQuit(row) {

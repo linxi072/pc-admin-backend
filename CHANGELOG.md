@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 表单校验收口与路由标题字典：`ArticleView` / `CategoryView` / `DashboardTemplateView` /
+  `ConversationView` 共 5 处回调式 `validate` 统一改为 `validateOrWarn`，校验失败给出明确文字提示；
+  补齐 `route.workflowMonitor` / `route.maskStrategy` 两个缺失的面包屑标题键
 - 路由守卫与 API 契约加固：`routeAccess` 前缀放行不再以公共路径 `/dashboard` 作跳板，
   且目标路由声明 `permission` 时须命中同资源前缀的已授权菜单权限，封堵独立子菜单旁路；
   `request` 改为完整透传 axios 配置（与 `requestRaw` 一致）；`getConfigByKey` 与表单编码相关 API

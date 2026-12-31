@@ -139,6 +139,7 @@ import {
   listCategories
 } from '@/api/cms'
 import { statusTag } from '@/utils/status'
+import { validateOrWarn } from '@/utils/validate'
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -284,26 +285,24 @@ async function openDetail(row) {
   } catch (e) { /* 已提示 */ }
 }
 
-function onSubmit() {
-  formRef.value?.validate(async (valid) => {
-    if (!valid) return
-    submitting.value = true
-    try {
-      const body = { ...form }
-      if (isEdit.value) {
-        await updateArticle(body)
-        ElMessage.success('更新成功')
-      } else {
-        delete body.id
-        await createArticle(body)
-        ElMessage.success('创建成功')
-      }
-      dialogVisible.value = false
-      await load()
-    } finally {
-      submitting.value = false
+async function onSubmit() {
+  if (!(await validateOrWarn(formRef.value))) return
+  submitting.value = true
+  try {
+    const body = { ...form }
+    if (isEdit.value) {
+      await updateArticle(body)
+      ElMessage.success('更新成功')
+    } else {
+      delete body.id
+      await createArticle(body)
+      ElMessage.success('创建成功')
     }
-  })
+    dialogVisible.value = false
+    await load()
+  } finally {
+    submitting.value = false
+  }
 }
 
 async function onPublish(row) {
