@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 告警 Webhook 重试去重：`AlertRuleService` 以「规则 ID + 本轮越限起点」派生确定性合成告警 ID，
+  `AlertReceiverService.ingestSynthetic` 按 ID 去重；Webhook 传输失败回退 firing 边沿后
+  下轮重试仅重新投递，不再向收件箱与事件流写入重复告警；补充 `AlertRuleServiceTest` 回归
 - DAG 依赖等待态编辑恢复：`JobService.update` 原仅对 `RUNNING` 任务重启调度，
   编辑 `WAITING` 下游会将其强制改为 `PAUSED`，导致上游成功事件不再驱动该任务、依赖链卡死；
   现对 `RUNNING`/`WAITING` 一并按新配置恢复（依赖未满足时重新置 `WAITING`）

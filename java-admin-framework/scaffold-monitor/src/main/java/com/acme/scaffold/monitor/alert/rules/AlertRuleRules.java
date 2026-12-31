@@ -208,6 +208,14 @@ public final class AlertRuleRules {
      * summary 携带指标当前值与阈值关系，便于排障直接定位。
      */
     public static AlertInboxEntry buildEntry(AlertRuleDO rule, BigDecimal actual, Instant now) {
+        return buildEntry(rule, actual, now, UUID.randomUUID().toString());
+    }
+
+    /**
+     * 以显式告警 ID 构造合成告警条目：同一触发周期的重试须复用同一 ID，
+     * 避免收件箱与事件流因 Webhook 失败回退 firing 边沿而重复入库。
+     */
+    public static AlertInboxEntry buildEntry(AlertRuleDO rule, BigDecimal actual, Instant now, String id) {
         String displayName = safe(rule.getRuleName(), "未命名规则");
         String severity = safe(rule.getSeverity(), Severity.WARNING.name());
         String metricLabel = safe(rule.getMetricKey(), "?");
@@ -216,7 +224,7 @@ public final class AlertRuleRules {
         String summary = String.format("规则「%s」触发：指标 %s 当前值 %s%s %s 阈值 %s%s",
                 displayName, metricLabel, actual, unit, symbol, rule.getThreshold(), unit);
         return new AlertInboxEntry(
-                UUID.randomUUID().toString(),
+                id,
                 now,
                 STATUS_FIRING,
                 "[规则] " + displayName,

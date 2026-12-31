@@ -52,6 +52,37 @@ class AlertRuleServiceTest {
         assertEquals(5, sampler.calls, "无启用规则时不应采样");
     }
 
+    @Test
+    void failedWebhookRetryDoesNotDuplicateInboxEntry() {
+        AlertRuleDO rule = rule(1L, "规则1");
+        FakeStore store = new FakeStore(new ArrayList<>(List.of(rule)));
+        FakeSampler sampler = new FakeSampler(new BigDecimal("90"));
+        AlertReceiverService receiver = new AlertReceiverService(new AlertProperties(), e -> { });
+        int[] dispatchCalls = {0};
+        AlertDispatchService dispatcher = new AlertDispatchService() {
+            @Override public void dispatch(AlertRuleDO r, AlertInboxEntry entry, BigDecimal actual) {
+                dispatchCalls[0]++;
+                if (dispatchCalls[0] == 1) {
+                    throw new IllegalStateException("webhook unavailable");
+                }
+            }
+        };
+        AlertRuleService service = new AlertRuleService(store, sampler, receiver, dispatcher);
+
+        Instant now = Instant.parse("2026-12-29T00:00:00Z");
+        assertEquals(0, service.evaluateTick(now), "首次投递失败应回退 firing 边沿待重试");
+        assertEquals(1, receiver.inboxSize());
+        assertEquals(1, service.evaluateTick(now.plusSeconds(60)), "下轮应重试投递");
+        assertEquals(2, dispatchCalls[0]);
+        assertEquals(1, receiver.inboxSize(), "同一越限周期重试不得重复入箱");
+
+        sampler.value = new BigDecimal("10");
+        assertEquals(0, service.evaluateTick(now.plusSeconds(120)));
+        sampler.value = new BigDecimal("95");
+        assertEquals(1, service.evaluateTick(now.plusSeconds(180)));
+        assertEquals(2, receiver.inboxSize(), "恢复后再次越限应产生新告警条目");
+    }
+
     private static AlertRuleDO rule(long id, String name) {
         AlertRuleDO d = new AlertRuleDO();
         d.setId(id);

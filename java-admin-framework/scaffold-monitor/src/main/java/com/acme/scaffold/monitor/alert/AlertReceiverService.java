@@ -86,6 +86,10 @@ public class AlertReceiverService {
         if (entry == null) {
             return 0;
         }
+        // 同 ID 重试（如告警 Webhook 失败后回退 firing 边沿再评估）只入箱一次，避免重复告警
+        if (entry.getId() != null && inbox.stream().anyMatch(e -> entry.getId().equals(e.getId()))) {
+            return 0;
+        }
         inbox.addFirst(entry);
         while (inbox.size() > capacity && inbox.pollLast() != null) {
             // 环形裁剪：队尾出队直至不超过容量

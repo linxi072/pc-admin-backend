@@ -194,19 +194,26 @@ public class AlertRuleService {
         // 不可变状态 + 代次锁：采样期间规则被更新/删除时丢弃旧配置的评估结果，
         // 不得再 putIfAbsent 重建已被 resetBreachState 移除的边沿状态
         Decision[] outcome = new Decision[1];
+        BreachState[] state = new BreachState[1];
         synchronized (stateLock) {
             if (epoch != stateEpoch) {
                 return false;
             }
             breachState.compute(rule.getId(), (k, prev) -> {
                 outcome[0] = transition(prev == null ? BreachState.INITIAL : prev, breached, now, need, forDur);
-                return outcome[0].state();
+                state[0] = outcome[0].state();
+                return state[0];
             });
         }
         if (!outcome[0].fire()) {
             return false;
         }
-        AlertInboxEntry entry = AlertRuleRules.buildEntry(rule, actual, now);
+        // 以「规则 + 本轮越限起点」派生确定性 ID：投递失败回退边沿后下轮重试沿用同一 ID，
+        // 收件箱与事件流不会为同一次告警重复入库；恢复后再次越限起点变化则生成新条目
+        String episodeId = java.util.UUID.nameUUIDFromBytes(
+                (rule.getId() + ":" + state[0].firstBreachAt()).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString();
+        AlertInboxEntry entry = AlertRuleRules.buildEntry(rule, actual, now, episodeId);
         try {
             receiver.ingestSynthetic(entry);
             dispatcher.dispatch(rule, entry, actual);
