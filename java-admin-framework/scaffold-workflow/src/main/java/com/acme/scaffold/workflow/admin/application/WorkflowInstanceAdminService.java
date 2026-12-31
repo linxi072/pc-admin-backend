@@ -72,6 +72,9 @@ public class WorkflowInstanceAdminService {
             engine.setAssignee(task.taskId(), toUserId);
             dsl.update(WF_TASK_EXT.table())
                     .set(WF_TASK_EXT.field("assignee_user_id", Long.class), toUserId)
+                    // 重新指派已解除原委派关系，清理历史委派态与委托人避免待办视图误判
+                    .set(WF_TASK_EXT.field("delegation_state", String.class), (String) null)
+                    .set(WF_TASK_EXT.field("delegator_user_id", Long.class), (Long) null)
                     .where(SqlWriters.withTenant(WF_TASK_EXT,
                             WF_TASK_EXT.field("task_id", String.class).eq(task.taskId())))
                     .execute();

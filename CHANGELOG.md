@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 委派待办态转办旁路封堵：`WorkflowService.transfer` 与 `completeTask` 对齐，拒绝处于
+  `PENDING` 委派态的任务被转办，强制先走 `resolveDelegate` 交还原审批人；
+  `transfer` 与 `WorkflowInstanceAdminService.reassign` 同步清理 `wf_task_ext` 中
+  失效的 `delegation_state`/`delegator_user_id`，避免待办视图误判委派关系
 - 全局错误边界去重与 IM 跳转 ID 契约：`http.js` 为已由拦截器弹出 `ElMessage.error` 的异常打上
   `HTTP_ERROR_REPORTED` 标记，`main.js` 在 `unhandledrejection` 中跳过重复「页面渲染出错」通知
   （独立无依赖标记模块，不增加首屏包体）；`ImConversationView` 从路由 query 定位会话改为

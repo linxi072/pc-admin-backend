@@ -208,10 +208,19 @@ public class WorkflowService {
         if (fromUserId == null || !fromUserId.equals(principal.userId())) {
             throw new BusinessException(CommonErrorCode.FORBIDDEN, "只能转办自己待办的任务");
         }
+        // 与 completeTask 同口径：委派待办态必须先由被委托人 resolveDelegate 交还原审批人，
+        // 不允许借转办绕过委派归还链路（否则原审批人将永久失去该任务所有权）
+        if ("PENDING".equals(task.delegationState())) {
+            throw new BusinessException(CommonErrorCode.CONFLICT,
+                    "委派任务需先办结委派并交还原审批人，再由原审批人转办");
+        }
         engine.setAssignee(task.taskId(), request.toUserId());
 
         dsl.update(WF_TASK_EXT.table())
                 .set(WF_TASK_EXT.field("assignee_user_id", Long.class), request.toUserId())
+                // 转办后原委派痕迹不再成立，清理扩展表遗留状态避免视图误判委派态
+                .set(WF_TASK_EXT.field("delegation_state", String.class), (String) null)
+                .set(WF_TASK_EXT.field("delegator_user_id", Long.class), (Long) null)
                 .where(SqlWriters.withTenant(WF_TASK_EXT,
                         WF_TASK_EXT.field("task_id", String.class).eq(task.taskId())))
                 .execute();
