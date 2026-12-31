@@ -113,6 +113,7 @@ public class ProfileController {
         validateImageContent(file, ext);
 
         Long userId = securityContextFacade.requireCurrentPrincipal().userId();
+        String oldAvatarUrl = profileService.getProfile().avatarUrl();
         // 文件名完全由服务端生成，杜绝路径穿越与覆盖攻击
         String filename = userId + "_" + LocalDateTime.now().format(FILE_TS) + "_"
                 + UUID.randomUUID().toString().substring(0, 8) + "." + ext;
@@ -131,7 +132,31 @@ public class ProfileController {
             throw new BusinessException(com.acme.scaffold.common.error.CommonErrorCode.INTERNAL_ERROR,
                     "头像上传失败，请稍后重试");
         }
-        return Result.success(profileService.updateAvatar(AVATAR_URL_PREFIX + filename));
+        Result<ProfileView> result = Result.success(profileService.updateAvatar(AVATAR_URL_PREFIX + filename));
+        // 仅在数据库头像地址更新成功后清理旧文件，避免重复上传导致 uploads/avatar 无界增长
+        deleteOldAvatar(oldAvatarUrl, filename);
+        return result;
+    }
+
+    private void deleteOldAvatar(String oldUrl, String newFilename) {
+        if (oldUrl == null || !oldUrl.startsWith(AVATAR_URL_PREFIX)) {
+            return;
+        }
+        String oldName = oldUrl.substring(AVATAR_URL_PREFIX.length());
+        // 严格白名单校验，防止历史脏数据借清理路径触发目录穿越
+        if (oldName.isBlank() || oldName.equals(newFilename) || oldName.contains("..")
+                || !oldName.matches("[A-Za-z0-9_.-]+")) {
+            return;
+        }
+        try {
+            Path dir = Paths.get(avatarDir).toAbsolutePath().normalize();
+            Path old = dir.resolve(oldName).normalize();
+            if (old.startsWith(dir)) {
+                Files.deleteIfExists(old);
+            }
+        } catch (IOException e) {
+            log.warn("旧头像文件清理失败 filename={}", oldName, e);
+        }
     }
 
     // ==================== 密码 ====================
@@ -214,7 +239,9 @@ public class ProfileController {
         boolean jpeg = (header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8;
         boolean png = (header[0] & 0xFF) == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G';
         boolean gif = "GIF8".equalsIgnoreCase(new String(header, 0, 4));
-        boolean webp = header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F';
+        // RIFF 仅表示容器格式，还须校验偏移 8..11 的 WEBP 标识，防止 AVI/WAV 改名绕过
+        boolean webp = read >= 12 && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                && "WEBP".equals(new String(header, 8, 4, java.nio.charset.StandardCharsets.US_ASCII));
 
         boolean valid = switch (ext) {
             case "jpg", "jpeg" -> jpeg;

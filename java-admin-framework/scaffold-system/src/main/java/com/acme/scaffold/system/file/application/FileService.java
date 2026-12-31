@@ -210,8 +210,10 @@ public class FileService {
     }
 
     /**
-     * 批量逻辑删除（部分成功语义，V50）：单个 ID 失败（不存在/异常）不影响其余，
-     * 逐项 try-catch 吞异常（事务内不传播即不回滚），返回成功数与失败明细。
+     * 批量逻辑删除（部分成功语义，V50）：单个 ID 的业务失败（不存在/引用冲突等）不影响其余，
+     * 仅捕获 {@link BusinessException}；底层 {@code DataAccessException} 会让事务标记为
+     * rollback-only，吞掉它只会在提交阶段转为 UnexpectedRollbackException 使整批丢失，
+     * 故基础设施异常直接传播由全局异常处理器映射。
      */
     @Transactional
     public BatchDeleteView batchDelete(List<Long> ids) {
@@ -231,9 +233,6 @@ public class FileService {
                 deleted++;
             } catch (BusinessException e) {
                 failures.add(new BatchDeleteFailure(id, e.getMessage()));
-            } catch (RuntimeException e) {
-                log.warn("批量删除单项失败 fileId={}", id, e);
-                failures.add(new BatchDeleteFailure(id, "删除失败，请稍后重试"));
             }
         }
         return new BatchDeleteView(deleted, failures);

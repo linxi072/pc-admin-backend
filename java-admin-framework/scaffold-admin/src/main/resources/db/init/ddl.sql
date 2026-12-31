@@ -323,7 +323,8 @@ CREATE TABLE `wf_approval_record` (
     `attachment_refs` JSON NULL,
     `snapshot` JSON NULL,
     `trace_id` VARCHAR(64) NULL,
-    `occurred_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    `occurred_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY `uk_wf_approval_tenant_operation` (`tenant_id`, `operation_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_dict_type` (

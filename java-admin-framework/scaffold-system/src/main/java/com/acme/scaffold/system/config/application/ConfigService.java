@@ -73,12 +73,33 @@ public class ConfigService {
      * 主动刷新配置缓存（M36 热更新）：清空后从库重新全量加载，使直接改库或经参数中心界面
      * 的调整立即生效，无需重启。供 {@code POST /api/system/configs/refresh} 调用，亦由定时任务周期触发。
      */
+    /** 刷新与写失效共用锁，避免整表替换与单键失效交错导致旧值覆盖新值。 */
+    private final Object refreshLock = new Object();
+
     public void forceRefresh() {
-        List<ConfigVO> all = list();
-        ConcurrentHashMap<String, ConfigVO> fresh = new ConcurrentHashMap<>();
-        all.forEach(vo -> fresh.put(vo.configKey(), vo));
-        cacheGeneration.incrementAndGet();
-        cache = fresh;
+        synchronized (refreshLock) {
+            long before = cacheGeneration.get();
+            List<ConfigVO> all = list();
+            if (cacheGeneration.get() != before) {
+                // 读库期间有写操作提交并失效缓存，重读一次避免将旧快照回填为新缓存
+                all = list();
+            }
+            ConcurrentHashMap<String, ConfigVO> fresh = new ConcurrentHashMap<>();
+            all.forEach(vo -> fresh.put(vo.configKey(), vo));
+            cacheGeneration.incrementAndGet();
+            cache = fresh;
+        }
+    }
+
+    private void invalidateConfigs(String... keys) {
+        synchronized (refreshLock) {
+            cacheGeneration.incrementAndGet();
+            for (String key : keys) {
+                if (key != null) {
+                    cache.remove(key);
+                }
+            }
+        }
     }
 
     /**
@@ -129,10 +150,7 @@ public class ConfigService {
         c.setEditable(req.editable() == null ? 1 : req.editable());
         c.setStatus(RecordStatus.normalize(req.status()));
         SqlWriters.insert(dsl, CONFIG, c);
-        EventPublishers.runAfterCommit(() -> {
-            cacheGeneration.incrementAndGet();
-            cache.remove(req.configKey());
-        });
+        EventPublishers.runAfterCommit(() -> invalidateConfigs(req.configKey()));
         return c.getId();
     }
 
@@ -153,21 +171,14 @@ public class ConfigService {
         c.setEditable(req.editable() == null ? existing.getEditable() : req.editable());
         c.setStatus(RecordStatus.mergeOrKeep(req.status(), existing.getStatus()));
         SqlWriters.updateById(dsl, CONFIG, id, c);
-        EventPublishers.runAfterCommit(() -> {
-            cacheGeneration.incrementAndGet();
-            cache.remove(oldKey);
-            cache.remove(req.configKey());
-        });
+        EventPublishers.runAfterCommit(() -> invalidateConfigs(oldKey, req.configKey()));
     }
 
     @Transactional
     public void delete(Long id) {
         SysConfigDO existing = FetchSupport.requirePresent(SqlWriters.fetchById(dsl, CONFIG, SysConfigDO.class, id), "配置不存在");
         SqlWriters.delete(dsl, CONFIG, id, true);
-        EventPublishers.runAfterCommit(() -> {
-            cacheGeneration.incrementAndGet();
-            cache.remove(existing.getConfigKey());
-        });
+        EventPublishers.runAfterCommit(() -> invalidateConfigs(existing.getConfigKey()));
     }
 
     private ConfigVO toVO(SysConfigDO c) {

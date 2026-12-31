@@ -512,6 +512,8 @@ public class WorkflowService {
         record.setSnapshot(snapshot);
         record.setTraceId(org.slf4j.MDC.get("traceId"));
         record.setOccurredAt(LocalDateTime.now());
+        // ddl.sql 对 (tenant_id, operation_id) 建有唯一键：并发同 operationId 时由数据库最终仲裁，
+        // 避免「existsOperation 先查后插」竞态写入重复审批记录
         SqlWriters.insert(dsl, WF_APPROVAL_RECORD, record);
     }
 

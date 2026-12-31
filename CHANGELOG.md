@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 配置缓存、批量删除、头像与审批幂等：`ConfigService.forceRefresh` 与写失效共用锁并校验代次，
+  避免整表替换把新配置冲回旧值；`FileService.batchDelete` 仅捕获业务异常，避免吞掉
+  `DataAccessException` 触发 UnexpectedRollbackException；`ProfileController` 补全 WebP 的 RIFF/WEBP
+  双魔数校验并在更新成功后清理旧头像文件；`wf_approval_record` 增加 `(tenant_id, operation_id)`
+  唯一键作为并发审批操作最终仲裁
 - 看板趋势与定时任务/站内信事务一致性：`DashboardService.trend` 在 6 次聚合查询前先钳制 `days` 至
   `[1,90]`，避免超大天数触发全历史扫描与 DATETIME 溢出；`JobService.update` 先落库 PAUSED 中间态再取消旧调度，
   消除 DB 失败时的「假运行中」；`JobExecutor.recordResult` 将计数自增、状态刷新与执行日志纳入同一短事务，
