@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 特性禁用识别与重复提交防护：新增 `isFeatureDisabled` 统一识别 403 与 404 `COMMON_470`，
+  `ChaosView`/`ConfigCenterView` 不再把功能禁用误显示为「暂无数据」；`FileManagementView`
+  在哈希预检前即置上传锁，`ImConversationView` 阻止 Enter 连按重复发消息并捕获失败；
+  `MaskStrategyView`/`NotificationTemplateView` 捕获业务提交拒绝避免全局崩溃提示
 - 流程发起防重：`WorkflowService.start` 补 `@Idempotent` 并在引擎启动前按业务类型/业务单据号
   校验运行中实例，阻断双击与网络重试产生重复流程、扩展行与待办推送
 - 内容状态、文件类型与插件生命周期：`CmsStatus` 补齐文章/栏目状态白名单校验并统一归一化；

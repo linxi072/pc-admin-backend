@@ -82,6 +82,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Delete, Refresh, CircleClose } from '@element-plus/icons-vue'
 import { listFaults, injectFault, releaseFault, clearFaults } from '@/api/chaos'
+import { isFeatureDisabled } from '@/utils/featureDisabled'
 
 const faults = ref([])
 const loading = ref(false)
@@ -97,10 +98,6 @@ const form = reactive({
   probability: 1,
   description: ''
 })
-
-function isForbidden(err) {
-  return err?.response?.status === 403
-}
 
 function typeLabel(type) {
   if (type === 'LATENCY') return '延迟'
@@ -130,7 +127,7 @@ async function load() {
     faults.value = data || []
     denied.value = false
   } catch (e) {
-    if (isForbidden(e)) {
+    if (isFeatureDisabled(e)) {
       denied.value = true
       return
     }

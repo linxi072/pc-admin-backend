@@ -301,6 +301,8 @@ function onExceed() {
 
 /** 上传：先做客户端预校验（模块必填 / 大小 / 扩展名），再秒传预检，最后调用后端公共上传接口。 */
 async function onSubmit() {
+  // 预检含大文件哈希计算与网络请求，必须在入口即置 loading 并阻止重复点击
+  if (uploading.value) return
   if (!uploadForm.sourceModule) {
     ElMessage.warning('请选择或输入来源功能模块')
     return
@@ -320,9 +322,9 @@ async function onSubmit() {
     ElMessage.error(`不支持的文件类型：.${ext}`)
     return
   }
-  await precheckDedup(picked)
   uploading.value = true
   try {
+    await precheckDedup(picked)
     const view = await uploadFile(picked, uploadForm.sourceModule, uploadForm.bizId || undefined)
     ElMessage.success(view?.deduplicated ? '上传成功（秒传复用，未占用额外空间）' : '上传成功')
     uploadRef.value?.clearFiles()

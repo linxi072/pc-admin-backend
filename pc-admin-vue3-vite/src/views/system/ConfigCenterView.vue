@@ -52,6 +52,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { getConfigStatus, getConfigSnapshot, refreshConfig } from '@/api/configCenter'
+import { isFeatureDisabled } from '@/utils/featureDisabled'
 
 const status = ref({})
 const statusLoading = ref(false)
@@ -61,10 +62,6 @@ const denied = ref(false)
 const prefix = ref('')
 const lastRefreshCount = ref(null)
 const snapshotRows = ref([])
-
-function isForbidden(err) {
-  return err?.response?.status === 403
-}
 
 let loadSeq = 0
 
@@ -86,7 +83,7 @@ async function load() {
     denied.value = false
   } catch (e) {
     if (stale()) return
-    if (isForbidden(e)) {
+    if (isFeatureDisabled(e)) {
       denied.value = true
       return
     }

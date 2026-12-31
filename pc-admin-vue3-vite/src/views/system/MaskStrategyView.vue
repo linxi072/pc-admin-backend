@@ -452,6 +452,8 @@ async function onSubmit() {
     }
     dialogVisible.value = false
     load()
+  } catch (e) {
+    // 响应拦截器已统一提示业务错误，避免冒泡触发全局「页面渲染出错」
   } finally {
     saving.value = false
   }

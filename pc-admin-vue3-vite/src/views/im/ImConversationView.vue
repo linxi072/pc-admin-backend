@@ -215,6 +215,8 @@ async function loadMessages() {
 }
 
 async function onSend() {
+  // Enter 键不受按钮 loading 限制，需显式防重避免连按重复发送
+  if (sending.value) return
   const content = draft.value.trim()
   if (!content) return
   sending.value = true
@@ -223,6 +225,8 @@ async function onSend() {
     draft.value = ''
     await loadMessages()
     await loadConversations()
+  } catch (e) {
+    // 响应拦截器已统一提示业务错误
   } finally {
     sending.value = false
   }
