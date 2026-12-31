@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- DAG 下游触发原子化：`JobDagPort.claimRunning` 以 `WHERE status='WAITING'` 原子 CAS 抢占
+  下游触发权，仅胜出者注册 Quartz；调度或落库失败时恢复 WAITING 并撤销已注册触发器，
+  消除并发上游重复注册孤儿触发器与覆盖 PAUSED 状态的竞态
 - 多 Sheet XLSX 规范修复：`XlsxDataExporter` 补齐 `xl/_rels/workbook.xml.rels` 中指向
   `styles.xml` 的关系声明，避免 Excel 打开带表头样式的导出文件时提示内容损坏；补充单测
 - 混沌工程自锁防护：`ChaosService.arm` 预校验 Ant 路径模式，非法模式直接 400；

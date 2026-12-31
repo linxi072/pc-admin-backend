@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -171,37 +172,51 @@ public class JobDagService {
             return false;
         }
         Instant now = Instant.now();
-        String ref;
         Instant nextFire;
         switch (type) {
-            case CRON -> {
-                ref = schedulerPort.scheduleCron(job.getId(), job.getCronExpression());
-                nextFire = JobNextFire.compute(type, job.getCronExpression(), null, null,
-                        null, null, now, ZONE);
-            }
+            case CRON -> nextFire = JobNextFire.compute(type, job.getCronExpression(), null, null,
+                    null, null, now, ZONE);
             case SIMPLE -> {
                 JobIntervalUnit unit = JobService.intervalUnitOrNull(job.getIntervalUnit());
                 if (unit == null || job.getIntervalValue() == null || job.getIntervalValue() <= 0) {
                     return false;
                 }
-                ref = schedulerPort.scheduleInterval(job.getId(), unit.toDuration(job.getIntervalValue()));
                 nextFire = JobNextFire.compute(type, null, job.getIntervalValue(), unit,
                         null, toInstant(job.getLastFireTime()), now, ZONE);
             }
-            case ONE_TIME -> {
-                nextFire = now.plusSeconds(2);
-                ref = schedulerPort.scheduleOneTime(job.getId(), nextFire);
-            }
+            case ONE_TIME -> nextFire = now.plusSeconds(2);
             default -> {
                 return false;
             }
         }
+        // 先以 WAITING→RUNNING 原子 CAS 抢占触发权，再注册调度：并发上游仅胜出者注册，
+        // 避免重复注册孤儿 Quartz 触发器或覆盖管理员刚设置的 PAUSED 状态
+        String pendingRef = "dag-pending-" + UUID.randomUUID();
+        if (!dagPort.claimRunning(job.getId(), pendingRef, LocalDateTime.ofInstant(nextFire, ZONE))) {
+            return false;
+        }
+        String ref;
+        try {
+            ref = switch (type) {
+                case CRON -> schedulerPort.scheduleCron(job.getId(), job.getCronExpression());
+                case SIMPLE -> schedulerPort.scheduleInterval(job.getId(),
+                        JobService.intervalUnitOrNull(job.getIntervalUnit())
+                                .toDuration(job.getIntervalValue()));
+                case ONE_TIME -> schedulerPort.scheduleOneTime(job.getId(), nextFire);
+                default -> throw new IllegalStateException("unsupported trigger type: " + type);
+            };
+        } catch (RuntimeException ex) {
+            dagPort.setStatus(job.getId(), JobStatus.WAITING.name());
+            log.warn("依赖触发下游任务调度注册失败，已恢复 WAITING id={} type={}", job.getId(), type, ex);
+            throw ex;
+        }
         try {
             dagPort.setRunning(job.getId(), ref, LocalDateTime.ofInstant(nextFire, ZONE));
         } catch (RuntimeException ex) {
-            // 撤销刚注册的调度，避免 DB 写失败后留下脱离 DAG 依赖约束、反复触发的孤儿触发器
+            // 撤销刚注册的调度并恢复 WAITING，避免留下脱离 DAG 依赖约束、反复触发的孤儿触发器
             try {
                 cancelRegisteredRef(type, ref);
+                dagPort.setStatus(job.getId(), JobStatus.WAITING.name());
             } catch (RuntimeException cleanup) {
                 ex.addSuppressed(cleanup);
             }

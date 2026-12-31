@@ -97,6 +97,18 @@ public class SqlJobDagAdapter implements JobDagPort {
     }
 
     @Override
+    public boolean claimRunning(Long id, String schedulerRef, LocalDateTime nextFireTime) {
+        var t = SYS_JOB;
+        return dsl.update(t.table())
+                .set(t.field("status", String.class), JobStatus.RUNNING.name())
+                .set(t.field("scheduler_ref", String.class), schedulerRef)
+                .set(t.field("next_fire_time", LocalDateTime.class), nextFireTime)
+                .where(SqlWriters.withTenant(t, t.field("id", Long.class).eq(id)
+                        .and(t.field("status", String.class).eq(JobStatus.WAITING.name()))))
+                .execute() > 0;
+    }
+
+    @Override
     public void setRunning(Long id, String schedulerRef, LocalDateTime nextFireTime) {
         var t = SYS_JOB;
         dsl.update(t.table())

@@ -36,6 +36,13 @@ public interface JobDagPort {
     /** 批量返回「任务ID → 依赖它的任务ID列表」映射，用于列表/详情批量填充。 */
     Map<Long, List<Long>> dependentsMap(Set<Long> ids);
 
+    /**
+     * 原子占位：仅当任务当前仍为 WAITING 时翻为 RUNNING 并登记调度引用与下次执行时间。
+     *
+     * @return 是否由本调用方赢得竞争（受影响行数 = 1）
+     */
+    boolean claimRunning(Long id, String schedulerRef, LocalDateTime nextFireTime);
+
     /** 将任务状态置为 RUNNING 并记录调度引用与下次执行时间（完成驱动即时触发时调用）。 */
     void setRunning(Long id, String schedulerRef, LocalDateTime nextFireTime);
 
