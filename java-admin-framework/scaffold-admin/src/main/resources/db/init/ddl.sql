@@ -53,7 +53,9 @@ CREATE TABLE `sys_user` (
     `notify_mobile` TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '短信通知开关',
     `show_login_log` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '是否展示我的登录记录',
     `mask_mobile` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '对外展示时脱敏手机号',
-    `discoverable` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '允许被其他用户搜索到'
+    `discoverable` TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '允许被其他用户搜索到',
+    UNIQUE KEY `uk_username` (`username`),
+    UNIQUE KEY `uk_mobile` (`mobile`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_org` (
@@ -97,7 +99,8 @@ CREATE TABLE `sys_role` (
     `created_by` BIGINT UNSIGNED NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_by` BIGINT UNSIGNED NULL,
-    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY `uk_role_code` (`role_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_user_role` (
@@ -639,7 +642,8 @@ CREATE TABLE `sys_announcement_read` (
     `announcement_id` BIGINT UNSIGNED NOT NULL,
     `user_id` BIGINT UNSIGNED NOT NULL,
     `read_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY `uk_ann_user` (`tenant_id`, `announcement_id`, `user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_notification_template` (

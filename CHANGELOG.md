@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 数据库唯一约束与并发开通幂等：`sys_user` 补齐 `uk_username`/`uk_mobile`、`sys_role` 补齐
+  `uk_role_code`、`sys_announcement_read` 补齐 `uk_ann_user`；`RoleService`/`UserService`/
+  `TenantProvisioningService` 捕获唯一键冲突映射 409，租户开通端点补 `@Idempotent`
 - 表单校验收口与路由标题字典：`ArticleView` / `CategoryView` / `DashboardTemplateView` /
   `ConversationView` 共 5 处回调式 `validate` 统一改为 `validateOrWarn`，校验失败给出明确文字提示；
   补齐 `route.workflowMonitor` / `route.maskStrategy` 两个缺失的面包屑标题键

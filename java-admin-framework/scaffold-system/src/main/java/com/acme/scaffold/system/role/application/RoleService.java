@@ -21,6 +21,7 @@ import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +56,12 @@ public class RoleService {
         role.setRoleType(request.roleType() == null ? "BUSINESS" : request.roleType());
         role.setStatus(RecordStatus.normalize(request.status()));
         role.setSortNo(request.sortNo() == null ? 0 : request.sortNo());
-        SqlWriters.insert(dsl, ROLE, role);
+        try {
+            SqlWriters.insert(dsl, ROLE, role);
+        } catch (DataIntegrityViolationException e) {
+            // 并发创建同编码角色由 uk_role_code 最终仲裁
+            throw new BusinessException(CommonErrorCode.CONFLICT, "角色编码已存在");
+        }
         assignMenus(role.getId(), request.menuIds());
         assignApis(role.getId(), request.apiIds());
         return role.getId();

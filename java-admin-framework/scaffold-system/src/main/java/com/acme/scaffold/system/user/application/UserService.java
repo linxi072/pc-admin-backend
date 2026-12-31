@@ -60,6 +60,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -126,7 +127,7 @@ public class UserService {
         request.roleIds().forEach(this::requireRole);
         request.deptIds().forEach(this::requireOrg);
         // 手机 / 邮箱唯一性预校验：与 ProfileService.bindContact/updateProfile 同一契约。
-        // 手机有 uk_tenant_mobile 兜底（冲突时 409 但提示不可读），邮箱无唯一索引，
+        // 用户名与手机由 uk_username / uk_mobile 唯一键兜底并发；邮箱无唯一索引，
         // 不预校验会静默落入库，与个人中心「该邮箱已被其他账号绑定」的承诺相悖。
         assertContactAvailable("mobile", request.mobile(), null);
         assertContactAvailable("email", request.email(), null);
@@ -142,7 +143,12 @@ public class UserService {
         user.setPasswordChangedAt(LocalDateTime.now());
         // 设计文档 §5.3：首次登录强制改密（password_expired=1），新用户必须先改密再进入系统
         user.setPasswordExpired(1);
-        SqlWriters.insert(dsl, USER, user);
+        try {
+            SqlWriters.insert(dsl, USER, user);
+        } catch (DataIntegrityViolationException e) {
+            // 并发创建同用户名/手机号由 uk_username / uk_mobile 最终仲裁
+            throw BusinessException.conflict("用户名或手机号已存在");
+        }
 
         // 记录初始口令到密码历史，纳入「禁止复用最近 5 次」安全基线
         passwordHistoryService.record(user.getId(), encodedPassword);

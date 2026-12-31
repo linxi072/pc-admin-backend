@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,7 +84,8 @@ public class TenantProvisioningService {
 
         // 4) 在目标租户作用域下创建 部门 / 角色 / 管理员
         final TenantProvisioningView[] holder = new TenantProvisioningView[1];
-        TenantContext.runWith(tenantId, false, () -> {
+        try {
+            TenantContext.runWith(tenantId, false, () -> {
             Long deptId = orgService.create(new CreateOrgRequest(0L, deptCode,
                     tenant.tenantName() + "-默认部门", "DEPARTMENT", 0, null, "ACTIVE"));
 
@@ -103,7 +105,12 @@ public class TenantProvisioningService {
                     List.of(roleId), roleId, List.of(deptId), deptId, null));
 
             holder[0] = new TenantProvisioningView(tenantId, adminId, roleId, deptId, adminUsername, roleCode);
-        });
+            });
+        } catch (DataIntegrityViolationException e) {
+            // 并发开通同一租户由 uk_role_code / uk_username / uk_mobile 最终仲裁
+            throw new BusinessException(CommonErrorCode.CONFLICT,
+                    "该租户已开通或管理员账号已存在（" + roleCode + "）");
+        }
 
         log.info("租户开通完成：tenantId={}, adminUserId={}, roleCode={}", tenantId, holder[0].adminUserId(), roleCode);
         return holder[0];
