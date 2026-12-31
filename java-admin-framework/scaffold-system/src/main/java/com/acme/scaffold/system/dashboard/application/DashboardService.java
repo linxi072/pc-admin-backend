@@ -73,14 +73,17 @@ public class DashboardService {
      */
     public DashboardTrend trend(int days) {
         LocalDate today = LocalDate.now();
+        // 先钳制天数再下发 6 次聚合查询：此前仅在 buildTrend 内部钳制，
+        // 超大 days 会先触发全历史 GROUP BY 甚至 DATETIME 溢出导致静默空趋势
+        int bounded = DashboardRules.clampDays(days);
         return DashboardRules.buildTrend(
-                statsPort.dailyNewUsers(days),
-                statsPort.dailyNewTenants(days),
-                statsPort.dailyActiveTenants(days),
-                statsPort.dailyLoginLogs(days),
-                statsPort.dailyOperationLogs(days),
-                statsPort.dailyNotifications(days),
-                days,
+                statsPort.dailyNewUsers(bounded),
+                statsPort.dailyNewTenants(bounded),
+                statsPort.dailyActiveTenants(bounded),
+                statsPort.dailyLoginLogs(bounded),
+                statsPort.dailyOperationLogs(bounded),
+                statsPort.dailyNotifications(bounded),
+                bounded,
                 today,
                 System.currentTimeMillis());
     }

@@ -1,5 +1,6 @@
 package com.acme.scaffold.job.service;
 
+import com.acme.scaffold.common.event.EventPublishers;
 import com.acme.scaffold.common.text.TextUtils;
 import com.acme.scaffold.job.domain.JobExecutionContext;
 import com.acme.scaffold.job.domain.JobHandler;
@@ -20,10 +21,11 @@ import java.util.HashSet;
 
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 任务执行器：调度器到点触发后由 Quartz Job 回调本类的 {@link #run(Long)}。
@@ -32,13 +34,13 @@ import org.springframework.stereotype.Component;
  * total_runs / success_runs / failure_runs / last_status / last_error / last_duration_ms}）→ 写入执行日志。
  *
  * <p>事务边界：<b>不</b>将整个执行包在事务内。处理器可能包含较慢的外部调用，长事务会占用连接并放大锁范围；
- * 统计与日志的写入各自为独立短事务即可，失败不掩盖业务执行结果。
+ * 执行结果回写（计数自增 + 任务状态 + 执行日志）在同一短事务内原子提交，随后按提交后回调驱动下游 DAG，
+ * 避免计数已增而日志丢失、或 DAG 与落库结果口径不一致。
  *
  * <p>一次性任务（ONE_TIME）执行完成后置为 {@link JobStatus#COMPLETED} 并清空下次执行时间。
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class JobExecutor implements JobInvoker {
     private static final SqlTables.TableRef SYS_JOB = SqlTables.SYS_JOB;
     private static final SqlTables.TableRef SYS_JOB_LOG = SqlTables.SYS_JOB_LOG;
@@ -49,6 +51,15 @@ public class JobExecutor implements JobInvoker {
     private final DSLContext dsl;
     private final JobHandlerRegistry handlerRegistry;
     private final JobDagService jobDagService;
+    private final TransactionTemplate resultTx;
+
+    public JobExecutor(DSLContext dsl, JobHandlerRegistry handlerRegistry, JobDagService jobDagService,
+                       PlatformTransactionManager transactionManager) {
+        this.dsl = dsl;
+        this.handlerRegistry = handlerRegistry;
+        this.jobDagService = jobDagService;
+        this.resultTx = new TransactionTemplate(transactionManager);
+    }
 
     /** 供调度器回调的入口（由 SystemJob 经 Spring 注入本 Bean 后调用）。 */
     public void run(Long jobId) {
@@ -96,16 +107,6 @@ public class JobExecutor implements JobInvoker {
         long cost = System.currentTimeMillis() - start;
         LocalDateTime finishedTime = LocalDateTime.now();
         recordResult(job, fireTime, finishedTime, cost, success, error, fireInstant);
-
-        // 依赖编排：成功执行后驱动就绪的下游任务（失败不影响本次结果）。onJobSuccess 内部已做幂等与异常隔离，
-        // 此处再包一层 try/catch 确保 DAG 编排异常绝不回滚或掩盖本次任务执行结果。
-        if (success) {
-            try {
-                jobDagService.onJobSuccess(jobId);
-            } catch (Exception e) {
-                log.error("任务成功后驱动下游依赖失败（不影响本次执行结果）jobId={}", jobId, e);
-            }
-        }
     }
 
     private void recordResult(SysJobDO job, LocalDateTime fireTime, LocalDateTime finishedTime,
@@ -153,28 +154,43 @@ public class JobExecutor implements JobInvoker {
             patch.setStatus(JobStatus.PAUSED.name());
         }
 
-        // 统计计数用数据库侧自增（total_runs = total_runs + 1 等），避免并发执行时
-        // 基于同一旧快照覆盖写导致少计；last_* 等单值列仍按快照覆盖写。
-        incrementRunCounters(job.getId(), success);
+        // 计数自增 + 状态刷新 + 执行日志在同一短事务内原子提交，任一失败整体回滚
+        resultTx.executeWithoutResult(status -> {
+            // 统计计数用数据库侧自增（total_runs = total_runs + 1 等），避免并发执行时
+            // 基于同一旧快照覆盖写导致少计；last_* 等单值列仍按快照覆盖写。
+            incrementRunCounters(job.getId(), success);
 
-        if (nullColumns.isEmpty()) {
-            SqlWriters.updateById(dsl, SYS_JOB, job.getId(), patch);
-        } else {
-            SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, job.getId(), patch, nullColumns);
-        }
+            if (nullColumns.isEmpty()) {
+                SqlWriters.updateById(dsl, SYS_JOB, job.getId(), patch);
+            } else {
+                SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, job.getId(), patch, nullColumns);
+            }
 
-        SysJobLogDO logRow = new SysJobLogDO();
-        logRow.setJobId(job.getId());
-        logRow.setJobName(job.getJobName());
-        logRow.setTaskKey(job.getTaskKey());
-        logRow.setTriggerType(job.getTriggerType());
-        logRow.setFireTime(fireTime);
-        logRow.setFinishedTime(finishedTime);
-        logRow.setDurationMs(cost);
-        logRow.setStatus(success ? "SUCCESS" : "FAILED");
-        logRow.setErrorMessage(error == null ? null : TextUtils.truncate(error, MAX_LOG_ERROR_LEN));
-        logRow.setTraceId(MDC.get("traceId"));
-        SqlWriters.insert(dsl, SYS_JOB_LOG, logRow);
+            SysJobLogDO logRow = new SysJobLogDO();
+            logRow.setJobId(job.getId());
+            logRow.setJobName(job.getJobName());
+            logRow.setTaskKey(job.getTaskKey());
+            logRow.setTriggerType(job.getTriggerType());
+            logRow.setFireTime(fireTime);
+            logRow.setFinishedTime(finishedTime);
+            logRow.setDurationMs(cost);
+            logRow.setStatus(success ? "SUCCESS" : "FAILED");
+            logRow.setErrorMessage(error == null ? null : TextUtils.truncate(error, MAX_LOG_ERROR_LEN));
+            logRow.setTraceId(MDC.get("traceId"));
+            SqlWriters.insert(dsl, SYS_JOB_LOG, logRow);
+
+            // 下游依赖须在本次结果提交后驱动，保证 DAG 与落库/日志口径一致
+            if (success) {
+                Long jobId = job.getId();
+                EventPublishers.runAfterCommit(() -> {
+                    try {
+                        jobDagService.onJobSuccess(jobId);
+                    } catch (Exception e) {
+                        log.error("任务成功后驱动下游依赖失败（不影响本次执行结果）jobId={}", jobId, e);
+                    }
+                });
+            }
+        });
     }
 
     /**

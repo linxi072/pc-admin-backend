@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 看板趋势与定时任务/站内信事务一致性：`DashboardService.trend` 在 6 次聚合查询前先钳制 `days` 至
+  `[1,90]`，避免超大天数触发全历史扫描与 DATETIME 溢出；`JobService.update` 先落库 PAUSED 中间态再取消旧调度，
+  消除 DB 失败时的「假运行中」；`JobExecutor.recordResult` 将计数自增、状态刷新与执行日志纳入同一短事务，
+  并在提交后触发下游 DAG；`MessageService.doSend` 延迟到事务提交后推送未读提醒，杜绝幽灵角标
 - 可观测中心子组件代次与卸载守卫：`AlertTab`、`AlertRuleTab`、`TraceTab`、`KafkaTab`、
   `IdempotencyTab`、`NPlusOneTab`、`TenantMetricsTab` 的列表/统计加载统一引入 `loadSeq`
   （`TraceTab` 指标加载另设 `metricSeq`），并在 `onBeforeUnmount` 作废旧在途响应，

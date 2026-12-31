@@ -171,9 +171,6 @@ public class JobService {
         dagService.validateDependencyEdit(id, deps);
 
         boolean wasRunning = JobStatus.RUNNING.name().equals(existing.getStatus());
-        if (wasRunning) {
-            cancelSchedule(existing);
-        }
 
         SysJobDO patch = new SysJobDO();
         applyEditableFields(patch, dto.jobName(), dto.jobGroup(), dto.taskKey(), type,
@@ -198,12 +195,15 @@ public class JobService {
         } else {
             patch.setDependsOn(JobDagRules.serializeDependsOn(deps));
         }
+        // 先落库中间态（PAUSED + 清空 scheduler_ref），再取消旧调度并按新配置重启：
+        // 避免 DB 写失败时 Quartz 已取消而库内仍为 RUNNING 的「假运行中」
         SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch, nullColumns);
         log.info("更新定时任务 id={} name={} type={}（原运行中={}；依赖={}）",
                 id, dto.jobName(), type, wasRunning, patch.getDependsOn());
 
         if (wasRunning) {
-            // 按新配置重启，保证「即时生效」
+            cancelSchedule(existing);
+            // 按新配置重启，保证「即时生效」；失败时库内已为 PAUSED，不会残留假运行态
             start(id);
         }
     }

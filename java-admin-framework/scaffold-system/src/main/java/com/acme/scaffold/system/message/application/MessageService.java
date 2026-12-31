@@ -5,6 +5,7 @@ import com.acme.scaffold.common.api.dto.KeysetPageQuery;
 import com.acme.scaffold.common.api.dto.KeysetPageResult;
 import com.acme.scaffold.common.api.dto.PageResult;
 import com.acme.scaffold.common.context.SecurityContextFacade;
+import com.acme.scaffold.common.event.EventPublishers;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.idempotency.Idempotent;
@@ -148,9 +149,12 @@ public class MessageService {
         }
         SqlWriters.batchInsert(dsl, RC, receipts);
         log.info("站内信发送完成 messageId={} 接收人数={}", msg.getId(), validUserIds.size());
-        // 实时推送未读提醒给在线接收人；离线用户进入页面时通过 REST 拉取全量未读（保证至少一次可见）
-        realtimePushService.sendToUsers(validUserIds, RealtimePushService.TYPE_UNREAD_MESSAGE,
-                Map.of("messageId", msg.getId(), "title", msg.getTitle(), "msgType", msg.getMsgType()));
+        // 事务提交后再推送未读提醒：回滚时客户端不会收到携带不存在 messageId 的幽灵角标；
+        // 离线用户进入页面时通过 REST 拉取全量未读（保证至少一次可见）
+        Map<String, Object> payload = Map.of("messageId", msg.getId(), "title", msg.getTitle(),
+                "msgType", msg.getMsgType());
+        EventPublishers.runAfterCommit(() -> realtimePushService.sendToUsers(
+                validUserIds, RealtimePushService.TYPE_UNREAD_MESSAGE, payload));
         return validUserIds.size();
     }
 
