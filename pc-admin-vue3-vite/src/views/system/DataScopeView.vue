@@ -142,6 +142,8 @@ async function loadRoles() {
   roleLoading.value = true
   try {
     roles.value = (await listRoles()) || []
+  } catch (e) {
+    // 拦截器已统一提示
   } finally {
     roleLoading.value = false
   }

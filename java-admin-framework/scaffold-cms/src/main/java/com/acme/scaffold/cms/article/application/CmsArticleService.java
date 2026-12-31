@@ -50,7 +50,8 @@ public class CmsArticleService {
             "title", "title",
             "viewCount", "view_count",
             "publishedAt", "published_at",
-            "createdAt", "created_at");
+            "createdAt", "created_at",
+            "updatedAt", "updated_at");
 
     private static final SqlTables.TableRef ARTICLE = SqlTables.CMS_ARTICLE;
 

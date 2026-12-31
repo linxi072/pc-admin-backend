@@ -48,7 +48,8 @@ public class DashboardTemplateService {
             "templateName", "template_name",
             "status", "status",
             "viewCount", "view_count",
-            "createdAt", "created_at");
+            "createdAt", "created_at",
+            "updatedAt", "updated_at");
 
     private static final Set<String> STATUSES = Set.of("DRAFT", "PUBLISHED", "OFFLINE");
 

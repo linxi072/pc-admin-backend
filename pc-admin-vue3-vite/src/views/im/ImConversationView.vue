@@ -143,7 +143,8 @@ const activeTitle = computed(() => {
 })
 
 function isMine(msg) {
-  return myUserId.value != null && Number(msg.senderId) === Number(myUserId.value)
+  return myUserId.value != null && msg.senderId != null
+    && String(msg.senderId) === String(myUserId.value)
 }
 function isRecalled(msg) {
   return msg.status === 'RECALLED' || msg.content == null
@@ -171,6 +172,8 @@ async function loadConversations() {
   try {
     const data = await listMyConversations()
     conversations.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    // 拦截器已统一提示
   } finally {
     loadingConversations.value = false
   }

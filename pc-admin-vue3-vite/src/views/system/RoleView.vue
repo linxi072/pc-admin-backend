@@ -207,7 +207,7 @@ const scopeMap = ref({})
 // 当前角色已拉取的全部数据权限规则（跨资源），切换资源时复用，不重新请求
 const currentRules = ref([])
 const scopeForm = reactive({
-  roleId: null, roleName: '', resourceCode: 'system:user', scopeType: 'ALL', orgIds: []
+  roleId: null, roleName: '', resourceCode: 'system:user', scopeType: 'SELF', orgIds: []
 })
 
 const scopeHint = computed(() => {
@@ -420,7 +420,8 @@ async function openDataScope(row) {
     roleId,
     roleName: row.roleName,
     resourceCode: SUPPORTED_RESOURCES[0].code,
-    scopeType: 'ALL',
+    // 未配置资源默认与后端 fail-closed 策略一致（仅本人），不预设 ALL 造成越权
+    scopeType: 'SELF',
     orgIds: []
   })
   scopeVisible.value = true
@@ -455,7 +456,7 @@ function onResourceChange() {
     scopeForm.scopeType = rule.scopeType
     scopeForm.orgIds = [...(rule.orgIds || [])]
   } else {
-    scopeForm.scopeType = 'ALL'
+    scopeForm.scopeType = 'SELF'
     scopeForm.orgIds = []
   }
   nextTick(() => {

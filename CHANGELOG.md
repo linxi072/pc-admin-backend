@@ -24,6 +24,14 @@
 
 ### Fixed
 
+- 数据权限默认范围与排序白名单：`RoleView` 新建/切换未配置资源的数据权限默认 `SELF`
+  （与后端 fail-closed 策略一致，避免误授 `ALL`）；`DashboardTemplateService`、`AuditLogService`、
+  `CmsArticleService` 排序白名单补齐 `updatedAt`/`operatorName` 及下划线列，使前端排序列真实生效
+- IM 雪花 ID 字符串透传：`ConversationView.parseMemberIds` 不再经 `Number()` 转换，
+  `ImConversationView.isMine` 改字符串比较，避免 18 位雪花 ID 精度丢失导致成员丢失或消息错归属
+- 异步加载异常收口：`DataScopeView`/`PermissionPolicyView` 的 `loadRoles`、`ArticleView.loadCategories`、
+  `ConfigView.load`、`ImConversationView.loadConversations` 补齐 `catch`，避免请求失败触发
+  全局 `unhandledrejection` 误报「页面渲染出错」
 - 菜单状态与配置默认值契约：`MenuView` 状态由 `ENABLED` 修正为后端 `RecordStatus.ACTIVE`；
   `ConfigView` 编辑回填 `defaultValue`/`editable`，`ConfigService.update` 对 null 默认值保留原值，
   避免编辑配置时清空工厂默认值

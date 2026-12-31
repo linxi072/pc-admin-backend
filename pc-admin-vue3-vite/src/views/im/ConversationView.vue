@@ -186,13 +186,13 @@ function openCreate() {
   createVisible.value = true
 }
 
+/** 成员 ID 以十进制字符串透传，避免 18 位雪花 ID 经 Number() 舍入失真。 */
 function parseMemberIds(text) {
-  return String(text || '')
+  const ids = String(text || '')
     .split(/[,，\s]+/)
     .map((s) => s.trim())
-    .filter(Boolean)
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0)
+    .filter((s) => /^[1-9]\d*$/.test(s))
+  return Array.from(new Set(ids))
 }
 
 async function onCreateSubmit() {

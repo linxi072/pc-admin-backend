@@ -172,6 +172,8 @@ async function load() {
   loading.value = true
   try {
     groups.value = await listConfigGroups()
+  } catch (e) {
+    // 拦截器已统一提示
   } finally {
     loading.value = false
   }

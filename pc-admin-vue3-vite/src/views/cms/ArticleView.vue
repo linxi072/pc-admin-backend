@@ -215,8 +215,12 @@ async function load() {
 }
 
 async function loadCategories() {
-  const data = await listCategories()
-  categories.value = Array.isArray(data) ? data : []
+  try {
+    const data = await listCategories()
+    categories.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    // 拦截器已统一提示
+  }
 }
 
 function onSearch() {

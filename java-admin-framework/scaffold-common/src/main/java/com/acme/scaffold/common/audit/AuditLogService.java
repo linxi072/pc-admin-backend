@@ -60,7 +60,8 @@ public class AuditLogService {
             "operatorId", "operator_id",
             "durationMs", "duration_ms",
             "success", "success",
-            "occurredAt", "occurred_at");
+            "occurredAt", "occurred_at",
+            "operatorName", "operator_name");
 
     /** 「最近动态」面板单次最多返回条数（与 WorkbenchController 的入参上限保持一致）。 */
     private static final int RECENT_ACTIVITIES_MAX = 50;
