@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 多 Sheet XLSX 规范修复：`XlsxDataExporter` 补齐 `xl/_rels/workbook.xml.rels` 中指向
+  `styles.xml` 的关系声明，避免 Excel 打开带表头样式的导出文件时提示内容损坏；补充单测
 - 混沌工程自锁防护：`ChaosService.arm` 预校验 Ant 路径模式，非法模式直接 400；
   `ChaosRegistry.match` 跳过历史坏规则，`ChaosFilter` 对 `/api/system/chaos` 控制面免注入，
   保证 `disarm` 接口始终可达；补充 `ChaosFilterTest` 回归

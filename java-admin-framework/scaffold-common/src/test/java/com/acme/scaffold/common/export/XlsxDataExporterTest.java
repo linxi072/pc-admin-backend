@@ -26,6 +26,16 @@ class XlsxDataExporterTest {
         assertTrue(sheetXml.contains("\uFFFD"));
     }
 
+    @Test
+    void workbookRelsDeclaresStylesPartForStyledSheets() throws IOException {
+        XlsxSheet sheet = new XlsxSheet("测试", List.of("内容"), List.of(List.of("值")));
+        String rels = zipEntry(XlsxDataExporter.exportWorkbook(List.of(sheet)),
+                "xl/_rels/workbook.xml.rels");
+        assertTrue(rels.contains("Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\""),
+                "styles.xml 必须由 workbook 关系显式引用");
+        assertTrue(rels.contains("Target=\"styles.xml\""));
+    }
+
     private static String zipEntry(byte[] xlsx, String name) throws IOException {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(xlsx))) {
             ZipEntry entry;

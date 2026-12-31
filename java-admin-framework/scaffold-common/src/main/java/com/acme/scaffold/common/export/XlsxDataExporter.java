@@ -173,7 +173,7 @@ public final class XlsxDataExporter {
         return sb.toString();
     }
 
-    /** 多 Sheet 版工作簿关系：rId1..rIdN → sheet1..sheetN（rId 后缀即文件序号，无独立 styles 关系——样式由 sheet 内 s= 索引）。 */
+    /** 多 Sheet 版工作簿关系：rId1..rIdN → sheet1..sheetN，末尾独立关系指向 styles.xml。 */
     private static String multiSheetWorkbookRelsXml(int sheetCount) {
         StringBuilder sb = new StringBuilder(96 + 128 * sheetCount);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
@@ -183,6 +183,10 @@ public final class XlsxDataExporter {
                     .append("\" Type=\"").append(NS_REL).append("/worksheet")
                     .append("\" Target=\"worksheets/sheet").append(i).append(".xml\"/>");
         }
+        // 按 ECMA-376，styles 部件必须由 workbook 关系显式引用；sheet 单元格的 s="1" 只是 cellXfs 下标
+        sb.append("<Relationship Id=\"rId").append(sheetCount + 1)
+                .append("\" Type=\"").append(NS_REL).append("/styles")
+                .append("\" Target=\"styles.xml\"/>");
         sb.append("</Relationships>");
         return sb.toString();
     }
