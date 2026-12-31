@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 流程催办并发限流：`WorkflowMonitorService.remind` 按最小间隔分桶生成确定性 `operation_id`，
+  借助 `uk_wf_approval_tenant_operation` 唯一键裁决并发请求，冲突映射 429，避免重复推送提醒
 - 监控分页与报表导出参数边界：`KafkaMonitorService.listPoison` 按 `PageQuery` 钳制 page/size，
   避免负数 size 触发 `subList` 越界 500；`ReportExportTask` 对 `CUSTOM` 时间范围回退默认 `LAST_7D`，
   消除导出模板必然校验失败

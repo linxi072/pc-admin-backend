@@ -27,6 +27,7 @@ import com.acme.scaffold.workflow.monitor.dto.MonitorStatsView;
 import com.acme.scaffold.workflow.monitor.dto.OverdueTaskView;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -34,9 +35,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -248,7 +249,7 @@ public class WorkflowMonitorService {
                 "processInstanceId", task.processInstanceId(),
                 "instanceId", task.processInstanceId(),
                 "reminderUserId", principal.userId());
-        saveRemindRecord(task, principal.userId());
+        saveRemindRecord(task, principal.userId(), remindOperationId(taskId, now));
         // 推送延至事务提交后：回滚时不会产生「用户已收到提醒、库中无催办记录」的幽灵提醒
         EventPublishers.runAfterCommit(() -> {
             int delivered = realtimePushService.sendToUsers(List.of(task.assigneeUserId()),
@@ -322,14 +323,22 @@ public class WorkflowMonitorService {
     }
 
     /**
-     * 催办记录：复用审批记录表（action=REMIND，from/to 为空，opinion 记录最小间隔分钟数便于审计），
-     * traceId 透传便于与链路关联。operation_id 用 {@code remind-<taskId>-<时间戳>-<随机短码>}
-     * 保证同毫秒并发催办也不会产生重复操作标识。
+     * 催办操作标识：按最小间隔分桶生成确定性 {@code operation_id}，
+     * 由 {@code uk_wf_approval_tenant_operation} 唯一键裁决并发请求，同一时间窗仅一次成功。
      */
-    private void saveRemindRecord(WorkflowEnginePort.TaskInfo task, Long operatorId) {
+    private String remindOperationId(String taskId, LocalDateTime now) {
+        long intervalMinutes = Math.max(1L, properties.getRemindMinIntervalMinutes());
+        long epochMinute = now.atZone(ZoneId.systemDefault()).toEpochSecond() / 60;
+        return "remind-" + taskId + "-" + Math.floorDiv(epochMinute, intervalMinutes);
+    }
+
+    /**
+     * 催办记录：复用审批记录表（action=REMIND，from/to 为空，opinion 记录最小间隔分钟数便于审计），
+     * traceId 透传便于与链路关联。唯一键冲突即视为并发重复催办，映射 429。
+     */
+    private void saveRemindRecord(WorkflowEnginePort.TaskInfo task, Long operatorId, String operationId) {
         WfApprovalRecordDO record = new WfApprovalRecordDO();
-        record.setOperationId("remind-" + task.taskId() + "-" + System.currentTimeMillis()
-                + "-" + UUID.randomUUID().toString().substring(0, 8));
+        record.setOperationId(operationId);
         record.setProcessInstanceId(task.processInstanceId());
         record.setTaskId(task.taskId());
         record.setActivityId(task.activityId());
@@ -338,6 +347,11 @@ public class WorkflowMonitorService {
         record.setOpinion("minInterval=" + properties.getRemindMinIntervalMinutes());
         record.setTraceId(org.slf4j.MDC.get("traceId"));
         record.setOccurredAt(LocalDateTime.now());
-        SqlWriters.insert(dsl, WF_APPROVAL_RECORD, record);
+        try {
+            SqlWriters.insert(dsl, WF_APPROVAL_RECORD, record);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(CommonErrorCode.RATE_LIMITED,
+                    "催办太频繁，请间隔 " + properties.getRemindMinIntervalMinutes() + " 分钟后再试");
+        }
     }
 }
