@@ -13,6 +13,7 @@ import './styles/theme-tokens.css'
 import './styles/element-theme.css'
 import { initTheme } from './utils/theme'
 import { logError } from './utils/logger'
+import { HTTP_ERROR_REPORTED } from './utils/httpErrorReported'
 
 const app = createApp(App)
 
@@ -52,6 +53,8 @@ app.config.errorHandler = (err, instance, info) => reportError(err, info)
 // 同样不应导致静默白屏，统一汇聚到同一上报通道。
 window.addEventListener('unhandledrejection', (e) => {
   logError('[未处理的 Promise 拒绝]', e.reason)
+  // HTTP 拦截器已以 ElMessage.error 提示过的业务/HTTP 错误不再叠加「页面渲染出错」
+  if (e.reason?.[HTTP_ERROR_REPORTED]) return
   reportError(e.reason instanceof Error ? e.reason : new Error(String(e.reason)), 'unhandledrejection')
 })
 

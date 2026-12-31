@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 全局错误边界去重与 IM 跳转 ID 契约：`http.js` 为已由拦截器弹出 `ElMessage.error` 的异常打上
+  `HTTP_ERROR_REPORTED` 标记，`main.js` 在 `unhandledrejection` 中跳过重复「页面渲染出错」通知
+  （独立无依赖标记模块，不增加首屏包体）；`ImConversationView` 从路由 query 定位会话改为
+  十进制字符串比较，避免 18 位雪花 ID 经 `Number()` 舍入错配；补充 `http.test.js` 回归
 - 系统模块原生 DSL 租户作用域补齐：`MessageService.pageMine` 收件明细查询与
   `SqlWriters.count` 对齐同一租户条件，消除总数与明细错位；消息/公告阅读人关键字子查询、
   用户角色与部门子查询、通知渠道总开关与地址反查、在线会话心跳/登出/强制下线、

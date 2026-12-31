@@ -6,6 +6,9 @@ import { closeRealtime } from './realtime'
 
 import { isSuccessResult, ResultError } from './result'
 import { resolveErrorMessage } from '../utils/httpError'
+import { HTTP_ERROR_REPORTED, markHttpErrorReported } from '../utils/httpErrorReported'
+
+export { HTTP_ERROR_REPORTED }
 
 const realAxios = axios.create({ baseURL: API_BASE, timeout: 15000 })
 
@@ -67,7 +70,7 @@ async function handleHttpError(err) {
   }
   const msg = await resolveErrorMessage(err)
   ElMessage.error(msg)
-  return Promise.reject(err)
+  return markHttpErrorReported(err)
 }
 
 // 请求拦截：注入 JWT 与设备标识
@@ -80,7 +83,7 @@ realAxios.interceptors.response.use(
     if (isSuccessResult(body)) return body.data
     const msg = body?.message || '请求失败'
     ElMessage.error(msg)
-    return Promise.reject(new ResultError(msg, body?.code, body?.data))
+    return markHttpErrorReported(new ResultError(msg, body?.code, body?.data))
   },
   handleHttpError
 )

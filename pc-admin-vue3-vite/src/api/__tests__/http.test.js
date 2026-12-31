@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ error: null, request: vi.fn() }))
+const h = vi.hoisted(() => ({ ok: null, error: null, request: vi.fn() }))
 const m = vi.hoisted(() => ({
   clearAuth: vi.fn(),
   closeRealtime: vi.fn(),
@@ -8,12 +8,13 @@ const m = vi.hoisted(() => ({
   currentRoute: { value: { fullPath: '/system/user' } }
 }))
 
+vi.mock('element-plus', () => ({ ElMessage: { error: vi.fn() } }))
 vi.mock('axios', () => ({
   default: {
     create: () => ({
       interceptors: {
         request: { use: vi.fn() },
-        response: { use: vi.fn((_ok, err) => { h.error = err }) }
+        response: { use: vi.fn((ok, err) => { if (!h.ok) h.ok = ok; h.error = err }) }
       },
       request: (cfg) => h.request(cfg)
     })
@@ -24,7 +25,7 @@ vi.mock('../realtime', () => ({ closeRealtime: m.closeRealtime }))
 vi.mock('../../router', () => ({ default: { replace: m.replace, currentRoute: m.currentRoute } }))
 vi.mock('../../utils/httpError', () => ({ resolveErrorMessage: vi.fn(async () => 'error') }))
 
-import { request, requestRaw } from '../http'
+import { HTTP_ERROR_REPORTED, request, requestRaw } from '../http'
 
 describe('http 拦截器与原始请求通道', () => {
   beforeEach(() => {
@@ -79,5 +80,13 @@ describe('http 拦截器与原始请求通道', () => {
       .rejects.toBeTruthy()
     expect(m.clearAuth).not.toHaveBeenCalled()
     expect(m.replace).not.toHaveBeenCalled()
+  })
+
+  it('HTTP 错误与业务 Result 错误均标记为已提示，避免全局错误边界重复弹窗', async () => {
+    const httpErr = { response: { status: 500 }, config: { url: 'mock/server-error' } }
+    await expect(h.error(httpErr)).rejects.toMatchObject({ [HTTP_ERROR_REPORTED]: true })
+
+    await expect(h.ok({ data: { code: 'COMMON_400', message: '参数错误' } }))
+      .rejects.toMatchObject({ name: 'ResultError', [HTTP_ERROR_REPORTED]: true })
   })
 })

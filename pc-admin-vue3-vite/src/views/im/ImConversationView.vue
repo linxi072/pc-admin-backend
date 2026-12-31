@@ -254,9 +254,12 @@ async function onRecall(msg) {
 onMounted(async () => {
   await Promise.all([loadMyId(), loadConversations()])
   // 支持从会话管理页跳转定位：/im/message?conversationId=x
-  const targetId = Number(route.query.conversationId)
+  // 会话 ID 为 18 位雪花 ID，必须以字符串比较，避免 Number() 舍入后错配或找不到
+  const targetId = typeof route.query.conversationId === 'string'
+    ? route.query.conversationId.trim()
+    : ''
   if (targetId) {
-    const conv = conversations.value.find((c) => Number(c.id) === targetId)
+    const conv = conversations.value.find((c) => String(c.id) === targetId)
     if (conv) await selectConversation(conv)
   }
   // 顶部总未读（失败静默，不影响主流程）
