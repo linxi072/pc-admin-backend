@@ -184,13 +184,15 @@ public class MessageService {
             conds.add(USER.field("id", Long.class).in(
                     dsl.select(USER_ROLE.field("user_id", Long.class))
                             .from(USER_ROLE.table())
-                            .where(USER_ROLE.field("role_id", Long.class).in(roleIds))));
+                            .where(SqlWriters.withTenant(USER_ROLE,
+                                    USER_ROLE.field("role_id", Long.class).in(roleIds)))));
         }
         if (orgIds != null && !orgIds.isEmpty()) {
             conds.add(USER.field("id", Long.class).in(
                     dsl.select(USER_ORG.field("user_id", Long.class))
                             .from(USER_ORG.table())
-                            .where(USER_ORG.field("org_id", Long.class).in(orgIds))));
+                            .where(SqlWriters.withTenant(USER_ORG,
+                                    USER_ORG.field("org_id", Long.class).in(orgIds)))));
         }
         if (conds.isEmpty()) {
             return Set.of();
@@ -230,7 +232,8 @@ public class MessageService {
                         RC.field("message_id", Long.class),
                         RC.field("is_read", Integer.class))
                 .from(RC.table())
-                .where(DSL.and(conds))
+                // 与上方 SqlWriters.count 保持同一租户作用域，避免行数与明细错位
+                .where(SqlWriters.withTenant(RC, DSL.and(conds)))
                 // 未读优先，其次接收时间倒序
                 .orderBy(RC.field("is_read", Integer.class).asc(),
                         RC.field("id", Long.class).desc())

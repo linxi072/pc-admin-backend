@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 系统模块原生 DSL 租户作用域补齐：`MessageService.pageMine` 收件明细查询与
+  `SqlWriters.count` 对齐同一租户条件，消除总数与明细错位；消息/公告阅读人关键字子查询、
+  用户角色与部门子查询、通知渠道总开关与地址反查、在线会话心跳/登出/强制下线、
+  角色字段权限与数据权限原生删除均补齐 `SqlWriters.withTenant`，避免跨租户读写
 - 数据权限默认范围与排序白名单：`RoleView` 新建/切换未配置资源的数据权限默认 `SELF`
   （与后端 fail-closed 策略一致，避免误授 `ALL`）；`DashboardTemplateService`、`AuditLogService`、
   `CmsArticleService` 排序白名单补齐 `updatedAt`/`operatorName` 及下划线列，使前端排序列真实生效

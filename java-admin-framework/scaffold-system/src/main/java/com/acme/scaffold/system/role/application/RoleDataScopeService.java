@@ -191,11 +191,14 @@ public class RoleDataScopeService {
         List<Long> ruleIds = existing.stream().map(SysRoleDataScopeDO::getId).toList();
         // 关联表无外键约束，必须先删子表再删主表，否则残留孤儿数据
         dsl.delete(SqlTables.SYS_ROLE_DATA_SCOPE_ORG.table())
-                .where(SqlTables.SYS_ROLE_DATA_SCOPE_ORG.field("rule_id", Long.class).in(ruleIds))
+                .where(SqlWriters.withTenant(SqlTables.SYS_ROLE_DATA_SCOPE_ORG,
+                        SqlTables.SYS_ROLE_DATA_SCOPE_ORG.field("rule_id", Long.class).in(ruleIds)))
                 .execute();
         dsl.delete(SqlTables.SYS_ROLE_DATA_SCOPE.table())
-                .where(SqlTables.SYS_ROLE_DATA_SCOPE.field("role_id", Long.class).eq(roleId))
-                .and(SqlTables.SYS_ROLE_DATA_SCOPE.field("resource_code", String.class).eq(resourceCode))
+                .where(SqlWriters.withTenant(SqlTables.SYS_ROLE_DATA_SCOPE,
+                        SqlTables.SYS_ROLE_DATA_SCOPE.field("role_id", Long.class).eq(roleId)
+                                .and(SqlTables.SYS_ROLE_DATA_SCOPE.field("resource_code", String.class)
+                                        .eq(resourceCode))))
                 .execute();
     }
 

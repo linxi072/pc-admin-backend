@@ -131,7 +131,7 @@ public class RoleColumnPermissionService {
     /** 删除该角色的全部字段权限记录。 */
     private void deleteAll(Long roleId) {
         dsl.delete(RCP.table())
-                .where(RCP.field("role_id", Long.class).eq(roleId))
+                .where(SqlWriters.withTenant(RCP, RCP.field("role_id", Long.class).eq(roleId)))
                 .execute();
     }
 

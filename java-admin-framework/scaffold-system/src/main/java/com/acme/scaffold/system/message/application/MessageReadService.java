@@ -101,8 +101,9 @@ public class MessageReadService {
             String kw = "%" + query.keyword().trim() + "%";
             conds.add(rc.field("user_id", Long.class).in(
                     dsl.select(usr.field("id", Long.class)).from(usr.table())
-                            .where(DSL.or(usr.field("display_name", String.class).like(kw),
-                                    usr.field("username", String.class).like(kw)))));
+                            .where(SqlWriters.withTenant(usr,
+                                    DSL.or(usr.field("display_name", String.class).like(kw),
+                                            usr.field("username", String.class).like(kw))))));
         }
 
         var q = query.toPageQuery();

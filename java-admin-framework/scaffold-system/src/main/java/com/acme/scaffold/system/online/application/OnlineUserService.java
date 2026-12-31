@@ -118,10 +118,11 @@ public class OnlineUserService implements OnlineSessionReleasePort {
         dsl.update(OS.table())
                 .set(OS.field("last_active_at", Timestamp.class),
                         Timestamp.valueOf(LocalDateTime.now()))
-                .where(OS.field("user_id", Long.class).eq(userId)
-                        .and(OS.field("device_id", String.class).eq(deviceId))
-                        .and(OS.field("status", String.class)
-                                .eq(SysOnlineSessionDO.STATUS_ONLINE)))
+                .where(SqlWriters.withTenant(OS,
+                        OS.field("user_id", Long.class).eq(userId)
+                                .and(OS.field("device_id", String.class).eq(deviceId))
+                                .and(OS.field("status", String.class)
+                                        .eq(SysOnlineSessionDO.STATUS_ONLINE))))
                 .execute();
     }
 
@@ -154,9 +155,10 @@ public class OnlineUserService implements OnlineSessionReleasePort {
         return dsl.update(OS.table())
                 .set(OS.field("status", String.class), SysOnlineSessionDO.STATUS_OFFLINE)
                 .set(OS.field("offline_reason", String.class), reason)
-                .where(OS.field("user_id", Long.class).eq(userId)
-                        .and(OS.field("status", String.class)
-                                .eq(SysOnlineSessionDO.STATUS_ONLINE)))
+                .where(SqlWriters.withTenant(OS,
+                        OS.field("user_id", Long.class).eq(userId)
+                                .and(OS.field("status", String.class)
+                                        .eq(SysOnlineSessionDO.STATUS_ONLINE))))
                 .execute();
     }
 
@@ -306,7 +308,7 @@ public class OnlineUserService implements OnlineSessionReleasePort {
                             SysOnlineSessionDO.STATUS_OFFLINE)
                     .set(OS.field("offline_reason", String.class),
                             REASON_FORCE_LOGOUT)
-                    .where(OS.field("id", Long.class).eq(row.getId()))
+                    .where(SqlWriters.withTenant(OS, OS.field("id", Long.class).eq(row.getId())))
                     .execute();
             affected++;
             log.info("强制下线会话 userId={} deviceId={} ip={}", row.getUserId(), row.getDeviceId(),

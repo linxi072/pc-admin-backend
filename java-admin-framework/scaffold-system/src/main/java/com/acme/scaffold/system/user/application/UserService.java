@@ -371,13 +371,15 @@ public class UserService {
             conds.add(USER.field("id", Long.class).in(
                     dsl.select(USER_ROLE.field("user_id", Long.class))
                             .from(USER_ROLE.table())
-                            .where(USER_ROLE.field("role_id", Long.class).eq(query.roleId()))));
+                            .where(SqlWriters.withTenant(USER_ROLE,
+                                    USER_ROLE.field("role_id", Long.class).eq(query.roleId())))));
         }
         if (query.orgId() != null) {
             conds.add(USER.field("id", Long.class).in(
                     dsl.select(USER_ORG.field("user_id", Long.class))
                             .from(USER_ORG.table())
-                            .where(USER_ORG.field("org_id", Long.class).eq(query.orgId()))));
+                            .where(SqlWriters.withTenant(USER_ORG,
+                                    USER_ORG.field("org_id", Long.class).eq(query.orgId())))));
         }
         // 数据权限：SELF -> id = 当前用户；DEPT/DEPT_AND_CHILD/CUSTOM -> 主部门所在机构集合；ALL -> 不加条件。
         // sys_user 已无 org_id 单列，DataScopeConditions 内部改走 sys_user_org 关联表。

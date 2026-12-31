@@ -146,7 +146,8 @@ public class RoleService {
                 .stream().map(SysRoleDataScopeDO::getId).toList();
         if (!ruleIds.isEmpty()) {
             dsl.delete(SqlTables.SYS_ROLE_DATA_SCOPE_ORG.table())
-                    .where(SqlTables.SYS_ROLE_DATA_SCOPE_ORG.field("rule_id", Long.class).in(ruleIds))
+                    .where(SqlWriters.withTenant(SqlTables.SYS_ROLE_DATA_SCOPE_ORG,
+                            SqlTables.SYS_ROLE_DATA_SCOPE_ORG.field("rule_id", Long.class).in(ruleIds)))
                     .execute();
         }
         SqlWriters.deleteByColumn(dsl, SqlTables.SYS_ROLE_DATA_SCOPE, "role_id", id);

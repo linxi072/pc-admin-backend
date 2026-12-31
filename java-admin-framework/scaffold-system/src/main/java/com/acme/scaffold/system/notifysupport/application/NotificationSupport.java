@@ -45,7 +45,8 @@ public final class NotificationSupport {
             return out;
         }
         dsl.select(idField, addrField).from(user.table())
-                .where(DSL.and(addrField.in(distinct), SqlWriters.notDeleted(user)))
+                .where(SqlWriters.withTenant(user,
+                        DSL.and(addrField.in(distinct), SqlWriters.notDeleted(user))))
                 .fetch()
                 .forEach(r -> {
                     String addr = r.get(addrField);

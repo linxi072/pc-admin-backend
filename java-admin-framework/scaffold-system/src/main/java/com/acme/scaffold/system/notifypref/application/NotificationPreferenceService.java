@@ -353,7 +353,8 @@ public class NotificationPreferenceService {
         Field<Integer> switchField = USER.field(column, Integer.class);
         Map<Long, Boolean> out = new HashMap<>(userIds.size() * 2);
         dsl.select(idField, switchField).from(USER.table())
-                .where(DSL.and(idField.in(userIds), SqlWriters.notDeleted(USER)))
+                .where(SqlWriters.withTenant(USER,
+                        DSL.and(idField.in(userIds), SqlWriters.notDeleted(USER))))
                 .fetch()
                 .forEach(r -> out.put(r.get(idField),
                         NotificationPreferenceRules.channelSwitch(r.get(switchField), channel)));
