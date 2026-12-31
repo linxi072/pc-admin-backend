@@ -260,7 +260,7 @@ const router = useRouter()
 // 雪花 ID 以字符串透传：后端已按字符串序列化下发，Number() 转换会超出 2^53 精度损失
 const id = route.params.id == null ? null : String(route.params.id)
 
-const def = reactive({ id, processName: '', description: '', status: 'DRAFT', version: 0 })
+const def = reactive({ id, processKey: '', processName: '', description: '', status: 'DRAFT', version: 0 })
 const nodes = ref([])
 const edges = ref([])
 const selectedIndex = ref(-1)
@@ -457,6 +457,7 @@ async function loadRefData() {
 
 async function load() {
   const d = await getDefinition(id)
+  def.processKey = d.processKey
   def.processName = d.processName
   def.description = d.description
   def.status = d.status
@@ -523,12 +524,8 @@ async function doPublish() {
     const updated = await publishDefinition(id)
     def.status = updated.status
     def.version = updated.version
-    // 同步已发布设计快照，否则「发布并生效」后受让人预览仍停留在发布前版本或 null
-    try {
-      publishedDesign.value = await getPublishedDefinition(def.processKey)
-    } catch {
-      publishedDesign.value = updated
-    }
+    // 直接复用发布接口返回的完整设计视图，避免 processKey 缺失时请求 /published/undefined 得到 null
+    publishedDesign.value = updated
     ElMessage.success('已发布并生效')
   } finally {
     publishing.value = false
