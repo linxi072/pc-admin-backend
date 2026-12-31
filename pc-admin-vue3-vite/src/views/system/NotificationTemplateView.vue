@@ -532,8 +532,8 @@ function sendNeedField(field) {
 
 /** 逗号分隔字符串 → 字符串数组（去空白/空项，兼容中英文逗号）。 */
 const splitCsv = (s) => (s || '').split(/[,，]/).map((t) => t.trim()).filter(Boolean)
-/** 逗号分隔字符串 → 数字数组。 */
-const splitCsvIds = (s) => splitCsv(s).map((t) => Number(t)).filter((n) => !Number.isNaN(n))
+/** 逗号分隔字符串 → 十进制 ID 字符串数组（保留 18 位雪花 ID 精度）。 */
+const splitCsvIds = (s) => splitCsv(s).filter((t) => /^[1-9]\d*$/.test(t))
 
 async function openSend(row) {
   const seq = ++sendSeq

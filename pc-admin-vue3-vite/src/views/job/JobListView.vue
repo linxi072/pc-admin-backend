@@ -212,7 +212,7 @@
               v-for="j in dependencyOptions"
               :key="j.id"
               :label="j.jobName"
-              :value="Number(j.id)"
+              :value="j.id"
             />
           </el-select>
           <div class="hint">{{ '配置后本任务进入「等待依赖」状态，待上游任务成功执行后才被自动触发；可留空。' }}</div>
@@ -247,7 +247,7 @@
           <el-date-picker
             v-model="form.oneTimeAt"
             type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss"
+            value-format="YYYY-MM-DD HH:mm:ss"
             :placeholder="'选择执行时间（须晚于当前时间）'"
             style="width: 100%"
           />
@@ -557,10 +557,10 @@ function openCreate() {
   dialog.visible = true
 }
 
-/** ISO("2026-10-11T10:00:00") → 截断到秒（对齐选择器 value-format，保留 T 分隔符）。 */
+/** 后端时间("2026-10-11T10:00:00" 或空格分隔) → 对齐选择器与 DTO 的 "YYYY-MM-DD HH:mm:ss"。 */
 function toPickerValue(iso) {
   if (!iso) return ''
-  return String(iso).slice(0, 19)
+  return String(iso).slice(0, 19).replace('T', ' ')
 }
 
 function openEdit(row) {

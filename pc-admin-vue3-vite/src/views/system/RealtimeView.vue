@@ -271,14 +271,12 @@ function buildPayload(text) {
   }
 }
 
-/** 解析目标用户 ID 文本：按非数字切分，过滤空串与非法值。 */
+/** 解析目标用户 ID 文本：按非数字切分，保留十进制字符串以免 18 位雪花 ID 经 Number 失真。 */
 function parseUserIds(text) {
   const ids = (text || '')
     .split(/[^\d]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .map((s) => Number(s))
-    .filter((n) => Number.isInteger(n) && n > 0)
+    .filter((s) => /^[1-9]\d*$/.test(s))
   return Array.from(new Set(ids))
 }
 

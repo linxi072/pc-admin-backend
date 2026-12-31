@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 前端时间与雪花 ID 契约：`JobListView` 单次执行时间选择器对齐后端 `yyyy-MM-dd HH:mm:ss`
+  且 `dependsOn` 以字符串透传；`RealtimeView`/`PortalView`/`NotificationTemplateView` 手工输入
+  用户 ID 不再经 JS `Number()` 转换，避免 18 位雪花 ID 精度丢失
 - 审计留存清理失败可观测：`AuditLogService.purgeBefore` 不再吞异常返回 0，
   `AuditRetentionJob` 以 ERROR 区分清理失败与「无过期记录」，避免审计表膨胀被静默掩盖
 - Kafka 毒消息死信留痕一致性：`OrderedKafkaConsumer` 死信 LRU 淘汰时同步清理对应位点失败计数，

@@ -401,9 +401,10 @@ function openAssign(row, mode) {
 }
 
 async function submitAssign() {
-  const toUserId = Number(targetUserId.value)
-  if (!Number.isFinite(toUserId) || toUserId <= 0) {
-    ElMessage.warning('请填写必填项')
+  // 雪花 ID 超出 2^53，须以十进制字符串透传并由 Jackson 反序列化为 Long
+  const toUserId = String(targetUserId.value ?? '').trim()
+  if (!/^[1-9]\d*$/.test(toUserId)) {
+    ElMessage.warning('请填写有效的目标用户 ID')
     return
   }
   acting.value = true
