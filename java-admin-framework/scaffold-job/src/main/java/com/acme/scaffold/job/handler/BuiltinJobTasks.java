@@ -23,6 +23,10 @@ public class BuiltinJobTasks {
         tasks.put(taskKey, task);
     }
 
+    public void unregister(String taskKey) {
+        tasks.remove(taskKey);
+    }
+
     public Runnable get(String taskKey) {
         return taskKey == null ? null : tasks.get(taskKey);
     }

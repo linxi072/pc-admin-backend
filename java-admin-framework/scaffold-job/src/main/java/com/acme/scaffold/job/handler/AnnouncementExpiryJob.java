@@ -20,15 +20,11 @@ public class AnnouncementExpiryJob {
 
     private final AnnouncementService announcementService;
 
-    /** 扫描并下线已过有效期的公告。 */
+    /** 扫描并下线已过有效期的公告；异常交由 {@link BuiltinQuartzJob} 记失败并触发 Quartz 重试。 */
     public void offlineExpired() {
-        try {
-            int count = announcementService.offlineExpired();
-            if (count > 0) {
-                log.info("已自动下线过期公告 {} 条", count);
-            }
-        } catch (Exception e) {
-            log.error("自动下线过期公告失败", e);
+        int count = announcementService.offlineExpired();
+        if (count > 0) {
+            log.info("已自动下线过期公告 {} 条", count);
         }
     }
 }

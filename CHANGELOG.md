@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 内置周期任务注册与失败语义：`QuartzConfig.register` 失败时撤销 `BuiltinJobTasks` 条目并快速失败启动，
+  避免内置任务静默缺失；`AnnouncementExpiryJob` 不再吞异常，交由 `BuiltinQuartzJob` 记录失败并触发重试
 - DAG 下游触发原子化：`JobDagPort.claimRunning` 以 `WHERE status='WAITING'` 原子 CAS 抢占
   下游触发权，仅胜出者注册 Quartz；调度或落库失败时恢复 WAITING 并撤销已注册触发器，
   消除并发上游重复注册孤儿触发器与覆盖 PAUSED 状态的竞态

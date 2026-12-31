@@ -138,7 +138,9 @@ public class QuartzConfig implements ApplicationRunner {
             scheduler.scheduleJob(detail, trigger);
             log.info("已注册 Quartz 内置周期任务 id={} cron={} (quartz={})", id, cron, quartzCron);
         } catch (Exception e) {
-            log.error("注册 Quartz 内置周期任务失败 id={} cron={}", id, cron, e);
+            builtinJobTasks.unregister(id);
+            log.error("注册 Quartz 内置周期任务失败，启动失败以避免任务静默缺失 id={} cron={}", id, cron, e);
+            throw new IllegalStateException("注册 Quartz 内置周期任务失败 id=" + id, e);
         }
     }
 }
