@@ -39,7 +39,7 @@ public final class FileValidator {
      * 魔数二次校验，杜绝「改扩展名伪装」。仅校验图片与 PDF，其余类型按扩展名放行。
      */
     public static void verifyContent(String ext, InputStream in) {
-        byte[] header = new byte[8];
+        byte[] header = new byte[12];
         int read;
         try {
             read = in.readNBytes(header, 0, header.length);
@@ -53,7 +53,10 @@ public final class FileValidator {
             case "jpg", "jpeg" -> (header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8;
             case "png" -> (header[0] & 0xFF) == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G';
             case "gif" -> "GIF8".equalsIgnoreCase(new String(header, 0, 4));
-            case "webp" -> header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F';
+            // RIFF 仅是容器头，还须校验偏移 8..11 的 WEBP 标识，防止 AVI/WAV 改名绕过
+            case "webp" -> read >= 12
+                    && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                    && "WEBP".equals(new String(header, 8, 4, java.nio.charset.StandardCharsets.US_ASCII));
             case "pdf" -> "%PDF".equalsIgnoreCase(new String(header, 0, 4));
             default -> true;
         };

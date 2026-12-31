@@ -1,5 +1,8 @@
 package com.acme.scaffold.cms.support;
 
+import com.acme.scaffold.common.exception.BusinessException;
+import java.util.Locale;
+
 /**
  * 内容发布态。以 VARCHAR 持久化，应用层负责校验与流转。
  *
@@ -20,5 +23,31 @@ public enum CmsStatus {
 
     public static boolean isPublishable(String status) {
         return PUBLISHED.name().equals(status);
+    }
+
+    /** 归一化并校验文章状态，拒绝任意非法字符串落库为脏发布态。 */
+    public static String requireArticleStatus(String status) {
+        if (status == null) {
+            return DRAFT.name();
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        for (CmsStatus value : values()) {
+            if (value.name().equals(normalized)) {
+                return normalized;
+            }
+        }
+        throw BusinessException.badRequest("文章状态非法: " + status);
+    }
+
+    /** 归一化并校验栏目启用态（ACTIVE / DISABLED）。 */
+    public static String requireCategoryStatus(String status) {
+        if (status == null) {
+            return CATEGORY_ACTIVE;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (CATEGORY_ACTIVE.equals(normalized) || CATEGORY_DISABLED.equals(normalized)) {
+            return normalized;
+        }
+        throw BusinessException.badRequest("栏目状态非法: " + status);
     }
 }

@@ -72,7 +72,7 @@ public class CmsCategoryService {
         entity.setDescription(req.getDescription());
         entity.setParentId(normalizeParentId(req.getParentId()));
         entity.setSortNo(req.getSortNo() == null ? 0 : req.getSortNo());
-        entity.setStatus(req.getStatus() == null ? CmsStatus.CATEGORY_ACTIVE : req.getStatus());
+        entity.setStatus(CmsStatus.requireCategoryStatus(req.getStatus()));
         entity.setCreatedBy(currentOperator());
         entity.setUpdatedBy(currentOperator());
         SqlWriters.insert(dsl, CATEGORY, entity);
@@ -98,7 +98,7 @@ public class CmsCategoryService {
         existing.setDescription(req.getDescription());
         existing.setParentId(normalizeParentId(req.getParentId()));
         existing.setSortNo(req.getSortNo() == null ? 0 : req.getSortNo());
-        existing.setStatus(req.getStatus() == null ? CmsStatus.CATEGORY_ACTIVE : req.getStatus());
+        existing.setStatus(CmsStatus.requireCategoryStatus(req.getStatus()));
         existing.setUpdatedBy(currentOperator());
         SqlWriters.updateById(dsl, CATEGORY, existing.getId(), existing);
     }

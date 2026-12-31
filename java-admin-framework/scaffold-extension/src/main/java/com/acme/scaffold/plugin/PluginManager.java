@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.context.ApplicationContext;
@@ -188,6 +189,18 @@ public class PluginManager {
             throw failure;
         }
         log.info("插件 {} 已卸载，撤销扩展 {} 个", pluginId, handle.descriptors().size());
+    }
+
+    /** 容器关闭时逐项卸载已加载插件，释放 URLClassLoader 与 Bean，避免热重启累积泄漏。 */
+    @PreDestroy
+    public synchronized void closeAll() {
+        for (String pluginId : loadedPluginIds()) {
+            try {
+                unloadPlugin(pluginId);
+            } catch (IOException | RuntimeException ex) {
+                log.warn("容器关闭时卸载插件失败 pluginId={}", pluginId, ex);
+            }
+        }
     }
 
     /** 已加载插件 id（字典序，便于诊断输出稳定）。 */

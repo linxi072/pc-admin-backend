@@ -41,6 +41,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -160,7 +162,9 @@ public class FileService {
         record.setStoredName(storedName);
         record.setStoragePath(abs.toString());
         record.setFileSize(file.getSize());
-        record.setContentType(file.getContentType());
+        // 媒体类型由服务端按已校验扩展名推导，杜绝客户端可控 Content-Type 写入导致下载解析 500
+        record.setContentType(MediaTypeFactory.getMediaType("file." + ext)
+                .orElse(MediaType.APPLICATION_OCTET_STREAM).toString());
         record.setContentHash(contentHash);
         record.setSourceModule(sourceModule.trim());
         record.setBizId(bizId);

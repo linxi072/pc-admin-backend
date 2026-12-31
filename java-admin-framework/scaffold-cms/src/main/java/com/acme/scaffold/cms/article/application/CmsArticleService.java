@@ -5,6 +5,7 @@ import com.acme.scaffold.cms.article.domain.model.CmsArticleDO;
 import com.acme.scaffold.cms.article.dto.ArticleCreateRequest;
 import com.acme.scaffold.cms.article.dto.ArticleUpdateRequest;
 import com.acme.scaffold.cms.article.dto.ArticleView;
+import com.acme.scaffold.cms.support.CmsStatus;
 import com.acme.scaffold.common.api.dto.PageQuery;
 import com.acme.scaffold.common.api.dto.PageResult;
 import com.acme.scaffold.common.context.CurrentPrincipal;
@@ -73,7 +74,7 @@ public class CmsArticleService {
         entity.setContent(req.getContent());
         entity.setAuthor(req.getAuthor() != null ? req.getAuthor() : currentOperator());
         entity.setCoverUrl(req.getCoverUrl());
-        entity.setStatus(req.getStatus() == null ? "DRAFT" : req.getStatus());
+        entity.setStatus(CmsStatus.requireArticleStatus(req.getStatus()));
         boolean published = "PUBLISHED".equals(entity.getStatus());
         if (published) {
             entity.setPublishedAt(LocalDateTime.now());
@@ -105,13 +106,14 @@ public class CmsArticleService {
         boolean becamePublished = false;
         boolean clearOfflineAt = false;
         if (req.getStatus() != null) {
-            becamePublished = "PUBLISHED".equals(req.getStatus())
-                    && !"PUBLISHED".equals(existing.getStatus());
-            existing.setStatus(req.getStatus());
+            String status = CmsStatus.requireArticleStatus(req.getStatus());
+            becamePublished = CmsStatus.PUBLISHED.name().equals(status)
+                    && !CmsStatus.PUBLISHED.name().equals(existing.getStatus());
+            existing.setStatus(status);
             if (becamePublished) {
                 existing.setPublishedAt(LocalDateTime.now());
             }
-            if (!"OFFLINE".equals(req.getStatus())) {
+            if (!CmsStatus.OFFLINE.name().equals(status)) {
                 existing.setOfflineAt(null);
                 clearOfflineAt = true;
             }

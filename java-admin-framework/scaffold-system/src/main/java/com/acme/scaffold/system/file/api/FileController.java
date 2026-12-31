@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -103,11 +104,18 @@ public class FileController {
     public ResponseEntity<Resource> download(@PathVariable Long id) {
         FileDownload fd = fileService.download(id);
         String encoded = URLEncoder.encode(fd.originalName(), StandardCharsets.UTF_8).replace("+", "%20");
+        MediaType contentType = MediaType.APPLICATION_OCTET_STREAM;
+        if (fd.contentType() != null && !fd.contentType().isBlank()) {
+            try {
+                contentType = MediaType.parseMediaType(fd.contentType());
+            } catch (InvalidMediaTypeException e) {
+                // 历史脏数据回退为二进制流，避免下载 500
+                log.debug("文件记录 contentType 非法，回退 application/octet-stream: {}", fd.contentType());
+            }
+        }
         return ResponseEntity.status(HttpStatus.OK)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
-                .contentType(fd.contentType() == null
-                        ? MediaType.APPLICATION_OCTET_STREAM
-                        : MediaType.parseMediaType(fd.contentType()))
+                .contentType(contentType)
                 .body(fd.resource());
     }
 

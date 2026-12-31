@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 内容状态、文件类型与插件生命周期：`CmsStatus` 补齐文章/栏目状态白名单校验并统一归一化；
+  上传文件媒体类型改由服务端按扩展名推导、下载侧对历史非法值回退 `application/octet-stream`；
+  `FileValidator` WebP 魔数补校验偏移 8..11 的 `WEBP` 标识；`PluginManager` 增加 `@PreDestroy`
+  在容器关闭时卸载插件并释放类加载器
 - 数据库唯一约束与并发开通幂等：`sys_user` 补齐 `uk_username`/`uk_mobile`、`sys_role` 补齐
   `uk_role_code`、`sys_announcement_read` 补齐 `uk_ann_user`；`RoleService`/`UserService`/
   `TenantProvisioningService` 捕获唯一键冲突映射 409，租户开通端点补 `@Idempotent`
