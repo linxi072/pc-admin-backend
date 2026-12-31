@@ -38,9 +38,11 @@ public class AuditRetentionJob {
             int removed = auditLogService.purgeBefore(cutoff);
             if (removed > 0) {
                 log.info("清理过期审计日志 {} 条（留存 {} 天）", removed, retentionDays);
+            } else {
+                log.debug("审计日志留存清理完成，无过期记录（留存 {} 天）", retentionDays);
             }
         } catch (Exception e) {
-            log.warn("审计日志留存清理执行异常", e);
+            log.error("审计日志留存清理失败（cutoff 无法清理，请检查数据库连接与权限）", e);
         }
     }
 }

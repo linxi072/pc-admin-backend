@@ -380,15 +380,11 @@ public class AuditLogService {
         if (cutoff == null) {
             return 0;
         }
-        try {
-            // sys_operation_log 无 deleted 列，过期数据直接物理删除（与留存清理语义一致）
-            return dsl.deleteFrom(SqlTables.SYS_OPERATION_LOG.table())
-                    .where(SqlTables.SYS_OPERATION_LOG.field("occurred_at", LocalDateTime.class).lt(cutoff))
-                    .execute();
-        } catch (Exception e) {
-            log.error("清理过期审计日志失败 cutoff={}", cutoff, e);
-            return 0;
-        }
+        // sys_operation_log 无 deleted 列，过期数据直接物理删除（与留存清理语义一致）。
+        // 不吞异常：返回 0 必须与「没有过期数据」区分，否则清理失败会被静默误判为无需清理。
+        return dsl.deleteFrom(SqlTables.SYS_OPERATION_LOG.table())
+                .where(SqlTables.SYS_OPERATION_LOG.field("occurred_at", LocalDateTime.class).lt(cutoff))
+                .execute();
     }
 
     /** 转义 LIKE 通配符，避免用户输入的 % / _ 被当作模式匹配。 */

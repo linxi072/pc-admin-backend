@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 审计留存清理失败可观测：`AuditLogService.purgeBefore` 不再吞异常返回 0，
+  `AuditRetentionJob` 以 ERROR 区分清理失败与「无过期记录」，避免审计表膨胀被静默掩盖
 - Kafka 毒消息死信留痕一致性：`OrderedKafkaConsumer` 死信 LRU 淘汰时同步清理对应位点失败计数，
   `discardPoison` 同样清理位点计数，保证重投不会仅凭旧计数静默跳过并提交位移；补充淘汰回归单测
 - 内置周期任务注册与失败语义：`QuartzConfig.register` 失败时撤销 `BuiltinJobTasks` 条目并快速失败启动，
