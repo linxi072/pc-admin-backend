@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 看板模板状态机守卫：`DashboardTemplateService` 新建强制 DRAFT、更新校验状态白名单且禁止绕过发布接口；
+  `publish`/`unpublish` 改为带前置状态条件的原子更新，拒绝重复发布与非法状态流转
 - 告警 Webhook 失败重试：`AlertDispatchService` 对网络/HTTP 传输失败向上抛出，使
   `AlertRuleService.evaluateRule` 的 firing 边沿回退生效并在下周期重试；非法/内网地址仍直接拒绝
 - 流程催办并发限流：`WorkflowMonitorService.remind` 按最小间隔分桶生成确定性 `operation_id`，

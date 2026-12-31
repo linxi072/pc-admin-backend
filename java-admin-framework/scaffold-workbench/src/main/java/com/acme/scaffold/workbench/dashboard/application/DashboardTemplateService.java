@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +50,8 @@ public class DashboardTemplateService {
             "viewCount", "view_count",
             "createdAt", "created_at");
 
+    private static final Set<String> STATUSES = Set.of("DRAFT", "PUBLISHED", "OFFLINE");
+
     private static final SqlTables.TableRef T = SqlTables.DASHBOARD_TEMPLATE;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
@@ -65,7 +68,8 @@ public class DashboardTemplateService {
         entity.setTemplateName(req.getTemplateName());
         entity.setDescription(req.getDescription());
         entity.setLayoutJson(req.getLayoutJson());
-        entity.setStatus(req.getStatus() == null ? "DRAFT" : req.getStatus());
+        // 新建一律进入 DRAFT，禁止通过 create 直接绕过发布流程置为 PUBLISHED
+        entity.setStatus("DRAFT");
         entity.setViewCount(0L);
         entity.setCreatedBy(currentOperator());
         entity.setUpdatedBy(currentOperator());
@@ -85,32 +89,58 @@ public class DashboardTemplateService {
             existing.setLayoutJson(req.getLayoutJson());
         }
         if (req.getStatus() != null) {
-            existing.setStatus(req.getStatus());
+            String status = normalizeStatus(req.getStatus());
+            if ("PUBLISHED".equals(status) && !"PUBLISHED".equals(existing.getStatus())) {
+                throw new BusinessException(CommonErrorCode.CONFLICT, "请通过发布接口上线看板模板");
+            }
+            existing.setStatus(status);
         }
         existing.setUpdatedBy(currentOperator());
         SqlWriters.updateById(dsl, T, existing.getId(), existing);
     }
 
-    /**
-     * 发布模板：DRAFT / OFFLINE → PUBLISHED。
-     */
+    /** 发布模板：DRAFT / OFFLINE → PUBLISHED（条件更新原子裁决并发与重复发布）。 */
     @Transactional
     public void publish(Long id) {
         DashboardTemplateDO existing = requireExisting(id);
-        existing.setStatus("PUBLISHED");
-        existing.setUpdatedBy(currentOperator());
-        SqlWriters.updateById(dsl, T, existing.getId(), existing);
+        int updated = dsl.update(T.table())
+                .set(T.field("status", String.class), "PUBLISHED")
+                .set(T.field("updated_by", String.class), currentOperator())
+                .where(SqlWriters.withTenant(T, DSL.and(
+                        SqlWriters.notDeleted(T),
+                        T.field("id", Long.class).eq(id),
+                        T.field("status", String.class).in("DRAFT", "OFFLINE"))))
+                .execute();
+        if (updated == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "当前状态不允许发布看板模板");
+        }
         log.info("看板模板已发布 templateId={} code={}", existing.getId(), existing.getTemplateCode());
     }
 
-    /** 撤销发布：PUBLISHED → OFFLINE。 */
+    /** 撤销发布：PUBLISHED → OFFLINE（条件更新保证仅已发布模板可撤销）。 */
     @Transactional
     public void unpublish(Long id) {
         DashboardTemplateDO existing = requireExisting(id);
-        existing.setStatus("OFFLINE");
-        existing.setUpdatedBy(currentOperator());
-        SqlWriters.updateById(dsl, T, existing.getId(), existing);
+        int updated = dsl.update(T.table())
+                .set(T.field("status", String.class), "OFFLINE")
+                .set(T.field("updated_by", String.class), currentOperator())
+                .where(SqlWriters.withTenant(T, DSL.and(
+                        SqlWriters.notDeleted(T),
+                        T.field("id", Long.class).eq(id),
+                        T.field("status", String.class).eq("PUBLISHED"))))
+                .execute();
+        if (updated == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "仅已发布的看板模板可撤销发布");
+        }
         log.info("看板模板已撤销发布 templateId={} code={}", existing.getId(), existing.getTemplateCode());
+    }
+
+    private static String normalizeStatus(String raw) {
+        String normalized = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!STATUSES.contains(normalized)) {
+            throw BusinessException.badRequest("看板模板状态非法: " + raw);
+        }
+        return normalized;
     }
 
     /** 浏览计数 +1（乐观自增，失败仅告警不阻塞）。 */
