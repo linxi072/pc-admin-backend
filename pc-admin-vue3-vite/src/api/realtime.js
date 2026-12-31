@@ -1,4 +1,4 @@
-import { authState } from '@/store/auth'
+import { authState, nextRealtimeEpoch } from '@/store/auth'
 import {
   REALTIME_STATE,
   CONNECT_ACTION,
@@ -193,6 +193,7 @@ function decodeFrame(arrayBuffer) {
 const listeners = new Set()
 const stateListeners = new Set()
 let started = false
+let realtimeEpoch = 0
 let ws = null
 let heartbeatTimer = null
 let reconnectTimer = null
@@ -380,9 +381,17 @@ function connectReal() {
 
 export function initRealtime() {
   if (started) return
+  realtimeEpoch = nextRealtimeEpoch()
   started = true
   retryAttempt = RESET_ATTEMPT
   connectReal()
+}
+
+/** 仅当会话代次未被更新会话取代时才复位，避免迟到的动态 import 关闭新会话 WebSocket。 */
+export function closeIfEpoch(epoch) {
+  if (epoch < realtimeEpoch) return
+  realtimeEpoch = Math.max(realtimeEpoch, epoch)
+  closeRealtime()
 }
 
 export function onRealtime(cb) {
@@ -391,6 +400,7 @@ export function onRealtime(cb) {
 }
 
 export function closeRealtime() {
+  realtimeEpoch = nextRealtimeEpoch()
   started = false
   if (ws) {
     // 主动关闭时移除了 onclose 之外的处理：摘掉回调，避免触发一次无意义的重连

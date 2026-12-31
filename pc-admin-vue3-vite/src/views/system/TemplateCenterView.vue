@@ -501,11 +501,16 @@ async function submitWithReport(dryRun) {
     ElMessage.error('导入响应格式异常')
     return true
   }
-  // CSV 失败报告附件：触发下载，并解析报告内容回填结果区——
-  // 早期该路径直接 return，对话框内的统计与失败明细表完全不展示，用户仅得一条 toast
+  // CSV 失败报告附件：先校验内容确为预期报告，再触发下载并解析明细回填结果区——
+  // 避免空响应体/HTML 错误页被误当成「0 条失败明细」的成功报告下载
+  const text = await blob.text()
+  const { errors, validHeader } = parseImportErrorReport(text)
+  if (!blob.size || !validHeader) {
+    ElMessage.error('导入失败报告格式异常，请重试或稍后再试')
+    return true
+  }
   const fileName = parseFileName(resp, `导入失败报告-${current.value.displayName}`, 'csv')
   saveBlob(blob, fileName)
-  const { errors } = parseImportErrorReport(await blob.text())
   result.value = {
     dryRun,
     totalRows: null,
@@ -561,18 +566,20 @@ function parseImportErrorReport(text) {
     row.push(field)
     if (row.some((x) => x !== '')) rows.push(row)
   }
-  if (rows.length < 1) return { errors: [] }
+  if (rows.length < 1) return { errors: [], validHeader: false }
   const header = rows[0].map((h) => (h || '').trim())
   const segIdx = header.indexOf('数据段')
   const noIdx = header.indexOf('数据行号')
   const msgIdx = header.indexOf('失败原因')
+  const validHeader = noIdx >= 0 && msgIdx >= 0
+  if (!validHeader) return { errors: [], validHeader: false }
   const data = rows.slice(1).filter((r) => r.some((x) => x !== ''))
   const errors = data.map((r) => ({
     segment: segIdx >= 0 ? (r[segIdx] || '') : '',
     rowNo: Number(r[noIdx]),
     message: (r[msgIdx] || '').replace(/^'/, '')
   })).filter((e) => !Number.isNaN(e.rowNo))
-  return { errors }
+  return { errors, validHeader }
 }
 
 onMounted(() => {

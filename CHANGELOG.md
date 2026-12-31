@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 实时会话与导入报告边界：`store/auth` 与 `api/realtime` 引入会话代次，迟到的动态 import 复位
+  不再关闭新登录会话的 WebSocket；`TemplateCenterView` 导入失败报告下载前校验非空与 CSV 表头，
+  避免把异常响应误当成「0 条失败明细」报告
 - 特性禁用识别与重复提交防护：新增 `isFeatureDisabled` 统一识别 403 与 404 `COMMON_470`，
   `ChaosView`/`ConfigCenterView` 不再把功能禁用误显示为「暂无数据」；`FileManagementView`
   在哈希预检前即置上传锁，`ImConversationView` 阻止 Enter 连按重复发消息并捕获失败；

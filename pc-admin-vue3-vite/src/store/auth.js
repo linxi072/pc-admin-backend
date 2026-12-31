@@ -20,9 +20,17 @@ export function isAuthenticated() {
   return !!authState.token
 }
 
-// 会话切换/退出时复位实时通道单例：动态 import 避免与 api/realtime 形成静态循环依赖
+// 实时通道会话代次：会话切换与每次新连接递增，用于作废旧会话迟到的异步复位。
+// 动态 import 避免与 api/realtime 形成静态循环依赖，代次本身在 store 中同步递增。
+let realtimeEpoch = 0
+
+export function nextRealtimeEpoch() {
+  return ++realtimeEpoch
+}
+
 function resetRealtime() {
-  import('@/api/realtime').then((m) => m.closeRealtime()).catch(() => {})
+  const epoch = ++realtimeEpoch
+  import('@/api/realtime').then((m) => m.closeIfEpoch(epoch)).catch(() => {})
 }
 
 export function setAuth(token, username) {
