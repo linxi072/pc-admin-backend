@@ -55,6 +55,16 @@ class OrderedKafkaConsumerTest {
         String survivingId = consumer.poisonEntries().get(0).id();
         assertTrue(consumer.retryPoison(survivingId));
         assertFalse(consumer.retryPoison("missing-id"));
+
+        // 已被死信 LRU 淘汰的位点（offset=10）不得仅凭失败计数静默跳过并随批提交位移
+        for (int i = 0; i < 3; i++) {
+            try {
+                consumer.dispatch(record(10L, "p10", 1L));
+            } catch (IllegalStateException ignored) {
+                // 预期重新计数并重新生成死信留痕
+            }
+        }
+        assertEquals(4L, consumer.poisonCount(), "死信淘汰后重投应重新判定并留痕，而非静默跳过");
     }
 
     private static OrderedRecord record(long offset, String key, Long version) {

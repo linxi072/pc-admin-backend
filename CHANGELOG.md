@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- Kafka 毒消息死信留痕一致性：`OrderedKafkaConsumer` 死信 LRU 淘汰时同步清理对应位点失败计数，
+  `discardPoison` 同样清理位点计数，保证重投不会仅凭旧计数静默跳过并提交位移；补充淘汰回归单测
 - 内置周期任务注册与失败语义：`QuartzConfig.register` 失败时撤销 `BuiltinJobTasks` 条目并快速失败启动，
   避免内置任务静默缺失；`AnnouncementExpiryJob` 不再吞异常，交由 `BuiltinQuartzJob` 记录失败并触发重试
 - DAG 下游触发原子化：`JobDagPort.claimRunning` 以 `WHERE status='WAITING'` 原子 CAS 抢占

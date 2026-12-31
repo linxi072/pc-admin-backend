@@ -114,7 +114,10 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
         this.properties = Objects.requireNonNull(properties, "properties");
         this.processedVersions = new BoundedLruMap<>(maxProcessedVersions);
         this.deliveryAttempts = new BoundedLruMap<>(maxDeliveryAttempts);
-        this.poisonStore = new BoundedLruMap<>(maxPoisonEntries);
+        // 死信 LRU 淘汰时同步清理对应位点的失败计数，避免后续重投仅凭计数静默跳过且无死信留痕
+        this.poisonStore = new BoundedLruMap<>(maxPoisonEntries,
+                (key, poison) -> deliveryAttempts.remove(
+                        siteOf(poison.topic(), poison.partition(), poison.offset())));
     }
 
     @Override
@@ -371,7 +374,12 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
      * @return 是否找到并移除
      */
     public boolean discardPoison(String id) {
-        return poisonStore.remove(id) != null;
+        PoisonMessage removed = poisonStore.remove(id);
+        if (removed == null) {
+            return false;
+        }
+        deliveryAttempts.remove(siteOf(removed.topic(), removed.partition(), removed.offset()));
+        return true;
     }
 
     /** 负载预览：超长截断，避免大报文占满内存。 */
@@ -393,11 +401,21 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
         private final LinkedHashMap<K, V> delegate;
 
         BoundedLruMap(int maxEntries) {
+            this(maxEntries, null);
+        }
+
+        BoundedLruMap(int maxEntries, java.util.function.BiConsumer<K, V> onEvict) {
             this.maxEntries = Math.max(1, maxEntries);
             this.delegate = new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
-                    return size() > BoundedLruMap.this.maxEntries;
+                    if (size() > BoundedLruMap.this.maxEntries) {
+                        if (onEvict != null) {
+                            onEvict.accept(eldest.getKey(), eldest.getValue());
+                        }
+                        return true;
+                    }
+                    return false;
                 }
             };
         }
