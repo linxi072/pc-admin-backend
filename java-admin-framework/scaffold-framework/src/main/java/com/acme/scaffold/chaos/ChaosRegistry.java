@@ -21,6 +21,18 @@ public class ChaosRegistry {
     private final List<ChaosFault> faults = new CopyOnWriteArrayList<>();
     private final AntPathMatcher matcher = new AntPathMatcher();
 
+    /**
+     * 预校验 Ant 路径模式语法，避免非法模式进入注册表后在每请求链路抛异常导致自锁。
+     *
+     * @throws IllegalArgumentException 模式语法非法
+     */
+    public void validatePattern(String pattern) {
+        if (pattern == null || pattern.isBlank()) {
+            throw new IllegalArgumentException("pathPattern 不能为空");
+        }
+        matcher.match(pattern, "/api/chaos/probe");
+    }
+
     /** 登记一条故障规则（幂等：同 id 重复 arm 会覆盖）。 */
     public void arm(ChaosFault fault) {
         disarm(fault.id());
@@ -53,7 +65,14 @@ public class ChaosRegistry {
             return Optional.empty();
         }
         return faults.stream()
-                .filter(f -> matcher.match(f.pathPattern(), requestUri))
+                .filter(f -> {
+                    try {
+                        return matcher.match(f.pathPattern(), requestUri);
+                    } catch (IllegalArgumentException e) {
+                        // 兜底跳过坏规则，保证解除接口与业务请求不被历史坏模式拖垮
+                        return false;
+                    }
+                })
                 .findFirst();
     }
 }

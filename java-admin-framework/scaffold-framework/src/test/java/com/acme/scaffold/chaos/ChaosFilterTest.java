@@ -14,6 +14,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 混沌过滤器 JSON 响应编码与服务入参边界回归。 */
 class ChaosFilterTest {
@@ -48,5 +49,23 @@ class ChaosFilterTest {
                 new ChaosArmRequest(ChaosFaultType.LATENCY, "/api/**", 600_001, null, null, "too long")));
         assertThrows(BusinessException.class, () -> service.arm(
                 new ChaosArmRequest(ChaosFaultType.ERROR, "/api/**", null, 200, null, "invalid status")));
+        assertThrows(BusinessException.class, () -> service.arm(
+                new ChaosArmRequest(ChaosFaultType.ERROR, "/api/{id", null, 500, null, "bad ant pattern")));
+    }
+
+    @Test
+    void controlPlaneAlwaysBypassesFaultInjection() throws Exception {
+        ChaosRegistry registry = new ChaosRegistry();
+        registry.arm(new ChaosFault("f1", ChaosFaultType.ERROR, "/**", 0, 503, 1.0, "all"));
+        ChaosProperties props = new ChaosProperties();
+        props.setEnabled(true);
+        ChaosFilter filter = new ChaosFilter(registry, props);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("DELETE", "/api/system/chaos/faults/f1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        boolean[] chainCalled = {false};
+        filter.doFilter(request, response, (req, res) -> chainCalled[0] = true);
+        assertTrue(chainCalled[0], "控制面请求不应被 /** 故障规则拦截");
+        assertEquals(200, response.getStatus());
     }
 }

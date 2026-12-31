@@ -44,6 +44,11 @@ public class ChaosService {
         if (request.pathPattern() == null || request.pathPattern().isBlank()) {
             throw BusinessException.badRequest("pathPattern 不能为空");
         }
+        try {
+            registry.validatePattern(request.pathPattern());
+        } catch (IllegalArgumentException e) {
+            throw BusinessException.badRequest("pathPattern 不是合法的 Ant 路径模式: " + request.pathPattern());
+        }
         double probability = request.probabilityOrDefault();
         if (!Double.isFinite(probability) || probability < 0.0 || probability > 1.0) {
             throw BusinessException.badRequest("probability 须在 0~1 之间");

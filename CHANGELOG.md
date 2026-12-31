@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 混沌工程自锁防护：`ChaosService.arm` 预校验 Ant 路径模式，非法模式直接 400；
+  `ChaosRegistry.match` 跳过历史坏规则，`ChaosFilter` 对 `/api/system/chaos` 控制面免注入，
+  保证 `disarm` 接口始终可达；补充 `ChaosFilterTest` 回归
 - 实时会话与导入报告边界：`store/auth` 与 `api/realtime` 引入会话代次，迟到的动态 import 复位
   不再关闭新登录会话的 WebSocket；`TemplateCenterView` 导入失败报告下载前校验非空与 CSV 表头，
   避免把异常响应误当成「0 条失败明细」报告

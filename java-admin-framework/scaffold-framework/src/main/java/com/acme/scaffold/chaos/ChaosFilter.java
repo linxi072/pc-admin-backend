@@ -44,6 +44,11 @@ public class ChaosFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
+        // 混沌控制面永远不受故障注入影响，避免 /** 等宽泛规则锁死解除接口
+        if (request.getRequestURI().startsWith("/api/system/chaos")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         Optional<ChaosFault> matched = registry.match(request.getRequestURI());
         if (matched.isEmpty() || !matched.get().shouldTrigger()) {
             filterChain.doFilter(request, response);
