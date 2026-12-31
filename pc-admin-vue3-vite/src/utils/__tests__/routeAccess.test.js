@@ -39,6 +39,20 @@ describe('routeAccess', () => {
     expect(isRouteAuthorized({ menus, menusLoaded: true, path: '/system/user/123' })).toBe(true)
   })
 
+  it('公共路径 /dashboard 不得作为前缀旁路放行独立子菜单 /dashboard/template', () => {
+    const menusWithDashboard = [
+      { routePath: '/dashboard', permissionCode: null },
+      { routePath: '/system/user', permissionCode: 'system:user:read' }
+    ]
+    expect(isRouteAuthorized({
+      menus: menusWithDashboard, menusLoaded: true,
+      path: '/dashboard/template', permission: 'dashboard:template:manage'
+    })).toBe(false)
+    expect(isRouteAuthorized({
+      menus: menusWithDashboard, menusLoaded: true, path: '/dashboard'
+    })).toBe(true)
+  })
+
   it('菜单树异常成环时不无限递归', () => {
     const cyclic = { routePath: '/system/user', permissionCode: 'system:user:read' }
     cyclic.children = [cyclic]

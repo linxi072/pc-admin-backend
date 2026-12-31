@@ -292,8 +292,13 @@ function formatSchema() {
 }
 
 async function onSave() {
-  if (!form.formCode.trim()) {
+  const code = form.formCode.trim()
+  if (!code) {
     ElMessage.warning('请填写表单编码')
+    return
+  }
+  if (!/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(code)) {
+    ElMessage.warning('表单编码须以字母开头，仅含字母、数字、下划线或连字符，最长 64 位')
     return
   }
   if (!form.formName.trim()) {

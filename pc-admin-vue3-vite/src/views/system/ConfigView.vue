@@ -136,7 +136,10 @@ const form = reactive({
   remark: ''
 })
 const rules = {
-  configKey: [{ required: true, message: '请输入配置键', trigger: 'blur' }],
+  configKey: [
+    { required: true, message: '请输入配置键', trigger: 'blur' },
+    { pattern: /^[A-Za-z][A-Za-z0-9_.-]*$/, message: '配置键须以字母开头，仅含字母、数字、点、下划线或连字符', trigger: 'blur' }
+  ],
   configName: [{ required: true, message: '请输入配置名称', trigger: 'blur' }],
   configType: [{ required: true, message: '请选择类型', trigger: 'change' }]
 }

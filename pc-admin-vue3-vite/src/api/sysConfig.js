@@ -6,7 +6,7 @@ export const listConfigs = () =>
 
 // GET /api/system/configs/key/{key} -> ConfigVO（动态读取，后端带缓存）
 export const getConfigByKey = (key) =>
-  request({ method: 'GET', url: `/api/system/configs/key/${key}` })
+  request({ method: 'GET', url: `/api/system/configs/key/${encodeURIComponent(key)}` })
 
 // POST /api/system/configs -> Long (CreateConfigRequest)
 export const createConfig = (data) =>

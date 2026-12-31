@@ -92,8 +92,9 @@ realAxios.interceptors.response.use(
  * 因此 API 模块与组件拿到的直接是 data，无需再判 code。
  */
 export function request(config) {
-  const { method = 'GET', url, params, data, headers } = config
-  return realAxios.request({ method, url, params, data, headers })
+  // 与 requestRaw 一致透传完整 axios 配置，避免白名单解构静默丢弃
+  // signal / timeout / validateStatus / responseType / onUploadProgress 等设置
+  return realAxios.request({ method: 'GET', ...config })
 }
 
 // 原始请求通道：不经过「拆包」响应拦截，用于文件下载（blob）等需要原始响应的场景。

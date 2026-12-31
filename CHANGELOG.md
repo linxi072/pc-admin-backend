@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 路由守卫与 API 契约加固：`routeAccess` 前缀放行不再以公共路径 `/dashboard` 作跳板，
+  且目标路由声明 `permission` 时须命中同资源前缀的已授权菜单权限，封堵独立子菜单旁路；
+  `request` 改为完整透传 axios 配置（与 `requestRaw` 一致）；`getConfigByKey` 与表单编码相关 API
+  统一对路径段 `encodeURIComponent`，配置键与 `formCode` 前后端补齐格式白名单校验
 - 配置缓存、批量删除、头像与审批幂等：`ConfigService.forceRefresh` 与写失效共用锁并校验代次，
   避免整表替换把新配置冲回旧值；`FileService.batchDelete` 仅捕获业务异常，避免吞掉
   `DataAccessException` 触发 UnexpectedRollbackException；`ProfileController` 补全 WebP 的 RIFF/WEBP

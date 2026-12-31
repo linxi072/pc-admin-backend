@@ -24,7 +24,7 @@ vi.mock('../realtime', () => ({ closeRealtime: m.closeRealtime }))
 vi.mock('../../router', () => ({ default: { replace: m.replace, currentRoute: m.currentRoute } }))
 vi.mock('../../utils/httpError', () => ({ resolveErrorMessage: vi.fn(async () => 'error') }))
 
-import { requestRaw } from '../http'
+import { request, requestRaw } from '../http'
 
 describe('http 拦截器与原始请求通道', () => {
   beforeEach(() => {
@@ -43,6 +43,19 @@ describe('http 拦截器与原始请求通道', () => {
     expect(h.request).toHaveBeenCalledWith(expect.objectContaining({
       method: 'GET', url: 'mock/raw-config',
       signal: controller.signal, validateStatus, responseType: 'blob', timeout: 5000
+    }))
+  })
+
+  it('request 同样透传 signal/timeout/validateStatus 等完整 axios 配置', async () => {
+    const controller = new AbortController()
+    const validateStatus = () => true
+    await request({
+      method: 'POST', url: 'mock/request-config',
+      signal: controller.signal, validateStatus, timeout: 8000, onUploadProgress: vi.fn()
+    })
+    expect(h.request).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'POST', url: 'mock/request-config',
+      signal: controller.signal, validateStatus, timeout: 8000
     }))
   })
 

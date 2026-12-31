@@ -65,6 +65,17 @@ export function isRouteAuthorized({ menus, menusLoaded, path, permission }) {
     }
   }
 
-  // 带路径参数的详情页（如 /workflow/definition/:id）仅在其上级列表路由已授权时放行
-  return [...paths].some((p) => p && p !== '/' && path.startsWith(`${p}/`))
+  // 目标路由声明了权限码时，放行前必须命中同资源前缀的已授权菜单权限，
+  // 避免独立子菜单（如 /dashboard/template）借公共上级 /dashboard 的前缀旁路进入。
+  if (permission) {
+    const targetPrefix = prefixOf(permission)
+    if (!targetPrefix || ![...perms].some((p) => prefixOf(p) === targetPrefix)) {
+      return false
+    }
+  }
+
+  // 带路径参数的详情页（如 /workflow/definition/:id）仅在其上级列表路由已授权时放行；
+  // ALWAYS_ALLOWED 公共路径不参与前缀展开，防止其成为独立子菜单的鉴权跳板。
+  return [...paths].some((p) => p && p !== '/' && !ALWAYS_ALLOWED.has(p)
+    && path.startsWith(`${p}/`))
 }

@@ -11,15 +11,15 @@ export const listForms = () =>
 
 /** 按编码取表单 Schema（渲染面入口，仅返回启用中定义）。 */
 export const getFormSchema = (code) =>
-  request({ method: 'GET', url: `/api/system/forms/schema/${code}` })
+  request({ method: 'GET', url: `/api/system/forms/schema/${encodeURIComponent(code)}` })
 
 /** 提交表单（M22 正式立项：落库 FORM_SUBMISSION 目标）。values 为字段键 → 值的对象。 */
 export const submitForm = (code, values) =>
-  request({ method: 'POST', url: `/api/system/forms/${code}/submit`, data: values })
+  request({ method: 'POST', url: `/api/system/forms/${encodeURIComponent(code)}/submit`, data: values })
 
 /** 表单提交记录分页查询。params: { page, size }；返回 PageResult { page, size, total, records }。 */
 export const listSubmissions = (code, params = {}) =>
-  request({ method: 'GET', url: `/api/system/forms/${code}/submissions`, params })
+  request({ method: 'GET', url: `/api/system/forms/${encodeURIComponent(code)}/submissions`, params })
 
 // ---- 表单定义管理（M22 深化）：后端 base-path /api/system/form-definitions ----
 // 权限：列表/详情 system:form-definition:read；创建 system:form-definition:create；
