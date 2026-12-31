@@ -170,7 +170,10 @@ public class JobService {
         List<Long> deps = JobDagRules.dedupe(dto.dependsOn());
         dagService.validateDependencyEdit(id, deps);
 
-        boolean wasRunning = JobStatus.RUNNING.name().equals(existing.getStatus());
+        // WAITING（依赖编排挂起）与 RUNNING 一样需要按新配置恢复调度态：
+        // 若编辑后直接置 PAUSED，上游成功事件只会驱动 WAITING 下游，DAG 将永久卡死。
+        boolean wasScheduled = JobStatus.RUNNING.name().equals(existing.getStatus())
+                || JobStatus.WAITING.name().equals(existing.getStatus());
 
         SysJobDO patch = new SysJobDO();
         applyEditableFields(patch, dto.jobName(), dto.jobGroup(), dto.taskKey(), type,
@@ -198,12 +201,13 @@ public class JobService {
         // 先落库中间态（PAUSED + 清空 scheduler_ref），再取消旧调度并按新配置重启：
         // 避免 DB 写失败时 Quartz 已取消而库内仍为 RUNNING 的「假运行中」
         SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch, nullColumns);
-        log.info("更新定时任务 id={} name={} type={}（原运行中={}；依赖={}）",
-                id, dto.jobName(), type, wasRunning, patch.getDependsOn());
+        log.info("更新定时任务 id={} name={} type={}（原已调度={}；依赖={}）",
+                id, dto.jobName(), type, wasScheduled, patch.getDependsOn());
 
-        if (wasRunning) {
+        if (wasScheduled) {
             cancelSchedule(existing);
-            // 按新配置重启，保证「即时生效」；失败时库内已为 PAUSED，不会残留假运行态
+            // 按新配置重启：依赖仍不满足时 start 会重新置为 WAITING，满足则注册调度，
+            // 保证 DAG 依赖链在编辑后仍可继续推进；失败时库内为 PAUSED，不会残留假运行态
             start(id);
         }
     }

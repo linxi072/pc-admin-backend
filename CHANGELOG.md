@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- DAG 依赖等待态编辑恢复：`JobService.update` 原仅对 `RUNNING` 任务重启调度，
+  编辑 `WAITING` 下游会将其强制改为 `PAUSED`，导致上游成功事件不再驱动该任务、依赖链卡死；
+  现对 `RUNNING`/`WAITING` 一并按新配置恢复（依赖未满足时重新置 `WAITING`）
 - 委派待办态转办旁路封堵：`WorkflowService.transfer` 与 `completeTask` 对齐，拒绝处于
   `PENDING` 委派态的任务被转办，强制先走 `resolveDelegate` 交还原审批人；
   `transfer` 与 `WorkflowInstanceAdminService.reassign` 同步清理 `wf_task_ext` 中
