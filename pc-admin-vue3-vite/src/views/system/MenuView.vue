@@ -77,8 +77,8 @@
         </el-table-column>
         <el-table-column :label="'状态'" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'" size="small">
-              {{ row.status === 'ENABLED' ? '启用' : '禁用' }}
+            <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'" size="small">
+              {{ row.status === 'ACTIVE' ? '启用' : '禁用' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -230,7 +230,7 @@ const form = reactive({
   icon: '',
   visible: 1,
   sortNo: 0,
-  status: 'ENABLED'
+  status: 'ACTIVE'
 })
 const rules = {
   menuCode: [{ required: true, message: '请输入菜单编码', trigger: 'blur' }],
@@ -527,7 +527,7 @@ function openCreate() {
     // 预置为「顶级同级最大值 + 10」：新菜单排在同级末尾，避免 sortNo=0 时
     // 因 ASC 排序跳到同级最前面（切换上级后由 watch 重算）
     sortNo: suggestSortNo(null),
-    status: 'ENABLED'
+    status: 'ACTIVE'
   })
   dialogVisible.value = true
 }
@@ -546,7 +546,7 @@ function openEdit(row) {
     icon: row.icon || '',
     visible: row.visible == null ? 1 : row.visible,
     sortNo: row.sortNo || 0,
-    status: row.status || 'ENABLED'
+    status: row.status || 'ACTIVE'
   })
   dialogVisible.value = true
 }

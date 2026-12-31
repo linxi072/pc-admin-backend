@@ -132,6 +132,8 @@ const form = reactive({
   configName: '',
   configValue: '',
   configType: 'STRING',
+  defaultValue: '',
+  editable: 1,
   status: 'ACTIVE',
   remark: ''
 })
@@ -193,6 +195,8 @@ function openCreate() {
     configName: '',
     configValue: '',
     configType: 'STRING',
+    defaultValue: '',
+    editable: 1,
     status: 'ACTIVE',
     remark: ''
   })
@@ -206,6 +210,8 @@ function openEdit(row) {
     configName: row.configName,
     configValue: row.configValue,
     configType: row.configType || 'STRING',
+    defaultValue: row.defaultValue ?? '',
+    editable: row.editable ?? 1,
     status: row.status || 'ACTIVE',
     remark: row.remark || ''
   })

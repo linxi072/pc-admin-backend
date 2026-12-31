@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 菜单状态与配置默认值契约：`MenuView` 状态由 `ENABLED` 修正为后端 `RecordStatus.ACTIVE`；
+  `ConfigView` 编辑回填 `defaultValue`/`editable`，`ConfigService.update` 对 null 默认值保留原值，
+  避免编辑配置时清空工厂默认值
 - 看板模板状态机守卫：`DashboardTemplateService` 新建强制 DRAFT、更新校验状态白名单且禁止绕过发布接口；
   `publish`/`unpublish` 改为带前置状态条件的原子更新，拒绝重复发布与非法状态流转
 - 告警 Webhook 失败重试：`AlertDispatchService` 对网络/HTTP 传输失败向上抛出，使

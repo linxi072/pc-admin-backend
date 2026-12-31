@@ -165,7 +165,7 @@ public class ConfigService {
         c.setConfigKey(req.configKey());
         c.setConfigName(req.configName());
         c.setConfigValue(req.configValue());
-        c.setDefaultValue(req.defaultValue());
+        c.setDefaultValue(req.defaultValue() == null ? existing.getDefaultValue() : req.defaultValue());
         c.setConfigType(req.configType() == null ? existing.getConfigType() : req.configType());
         c.setRemark(req.remark());
         c.setEditable(req.editable() == null ? existing.getEditable() : req.editable());
