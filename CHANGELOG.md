@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 告警 Webhook 失败重试：`AlertDispatchService` 对网络/HTTP 传输失败向上抛出，使
+  `AlertRuleService.evaluateRule` 的 firing 边沿回退生效并在下周期重试；非法/内网地址仍直接拒绝
 - 流程催办并发限流：`WorkflowMonitorService.remind` 按最小间隔分桶生成确定性 `operation_id`，
   借助 `uk_wf_approval_tenant_operation` 唯一键裁决并发请求，冲突映射 429，避免重复推送提醒
 - 监控分页与报表导出参数边界：`KafkaMonitorService.listPoison` 按 `PageQuery` 钳制 page/size，
