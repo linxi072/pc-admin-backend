@@ -104,8 +104,8 @@ public class AiScaffoldService {
     }
 
     private List<GeneratedFileVO> renderCode(TableSpec spec, String moduleName) {
-        String module = (moduleName == null || moduleName.isBlank())
-                ? deriveModule(spec.tableName()) : moduleName.trim();
+        String module = normalizeModule((moduleName == null || moduleName.isBlank())
+                ? deriveModule(spec.tableName()) : moduleName.trim());
         List<ColumnMetaVO> cols = spec.columns().stream().map(c -> new ColumnMetaVO(
                 c.columnName(), c.dataType(), c.javaType(), c.javaField(),
                 c.comment(), c.primaryKey(), c.nullable(), c.autoIncrement())).toList();
@@ -123,11 +123,20 @@ public class AiScaffoldService {
     }
 
     private static String deriveModule(String tableName) {
-        String t = tableName.trim().toLowerCase();
+        String t = tableName.trim().toLowerCase(java.util.Locale.ROOT);
         if (t.startsWith("sys_")) {
             t = t.substring(4);
         }
         return t.isEmpty() ? "gen" : t;
+    }
+
+    /** GenOption.MODULE 仅允许 [a-z][a-z0-9-]*，下划线与非法字符须归一，否则默认推导必然失败。 */
+    private static String normalizeModule(String raw) {
+        String normalized = raw.toLowerCase(java.util.Locale.ROOT)
+                .replace('_', '-')
+                .replaceAll("[^a-z0-9-]", "")
+                .replaceAll("^-+", "");
+        return normalized.isEmpty() || !Character.isLetter(normalized.charAt(0)) ? "gen" : normalized;
     }
 
     /** 粗略估算：离线场景下按字符数近似（中文约 1 字/token）。 */

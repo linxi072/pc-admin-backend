@@ -45,6 +45,17 @@ public final class CodeTemplates {
         String functionName = (option.functionName() == null || option.functionName().isBlank())
                 ? (meta.comment() == null || meta.comment().isBlank() ? meta.className() : meta.comment())
                 : option.functionName();
+        // SqlWriters 的主键读写辅助统一按 Long id 契约工作；非 Long/无主键表直接给出明确 400，
+        // 不产出无法编译的 CRUD 骨架
+        ColumnMetaVO pk = meta.columns() == null ? null : meta.columns().stream()
+                .filter(ColumnMetaVO::primaryKey).findFirst().orElse(null);
+        if (pk == null) {
+            throw new IllegalArgumentException("表 " + meta.tableName() + " 缺少主键，无法生成 CRUD 骨架");
+        }
+        if (!"Long".equals(pk.javaType())) {
+            throw new IllegalArgumentException("代码生成仅支持 Long 主键，表 " + meta.tableName()
+                    + " 主键 " + pk.columnName() + " 的 Java 类型为 " + pk.javaType());
+        }
         Ctx ctx = new Ctx(meta, option, props, author, functionName);
         String cls = ctx.cls;
 
@@ -365,7 +376,7 @@ public final class CodeTemplates {
                         Condition cond = buildCondition(query);
                         PageQuery pq = PageQuery.of(query.page(), query.size());
                         PageResult<%2$sDO> raw = SqlWriters.page(dsl, %3$s, %2$sDO.class, cond, pq,
-                                %3$s.field("id", Long.class).desc());
+                                %3$s.field("%8$s", %9$s.class).desc());
                         List<%2$sVO> records = raw.records().stream().map(this::toVO).toList();
                         return PageResult.of(raw.page(), raw.size(), raw.total(), records);
                     }
@@ -419,7 +430,8 @@ public final class CodeTemplates {
                         return new %2$sVO(%7$s);
                     }
                 }
-                """.formatted(c.basePkg(), c.cls, c.tableRef(), c.pkJavaType(), c.var, conditionBody, voArgs);
+                """.formatted(c.basePkg(), c.cls, c.tableRef(), c.pkJavaType(), c.var, conditionBody, voArgs,
+                        c.pk.columnName(), classLiteral(c.pkJavaType()));
     }
 
     // ------------------------------------------------------------------
@@ -775,6 +787,9 @@ public final class CodeTemplates {
             case "LocalDateTime" -> "LocalDateTime";
             case "LocalTime" -> "LocalTime";
             case "Boolean" -> "Boolean";
+            case "Float" -> "Float";
+            case "Double" -> "Double";
+            case "byte[]" -> "byte[]";
             default -> "String";
         };
     }

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 代码生成与 AI 脚手架契约：模块名自动推导归一化为 `[a-z][a-z0-9-]*`；`classLiteral` 补齐
+  `Float`/`Double`/`byte[]`；排序字段按真实主键列生成，非 Long/无主键表直接拒绝并给出明确 400，
+  避免产出无法编译的 CRUD 骨架；补充 `AiScaffoldServiceFallbackTest` 回归
 - 流程设计发布快照：`WorkflowDesigner` 发布时直接采用接口返回的完整 `WorkflowDesignView`
   并回填 `def.processKey`，消除 `/published/undefined` 导致的已发布态被清空
 - 前端时间与雪花 ID 契约：`JobListView` 单次执行时间选择器对齐后端 `yyyy-MM-dd HH:mm:ss`

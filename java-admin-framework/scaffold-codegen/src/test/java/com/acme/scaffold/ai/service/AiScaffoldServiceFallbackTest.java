@@ -10,6 +10,8 @@ import com.acme.scaffold.ai.dto.ScaffoldResult;
 import com.acme.scaffold.ai.dto.TableSpec;
 import com.acme.scaffold.ai.port.CloudLlmProvider;
 import com.acme.scaffold.ai.port.HeuristicLlmProvider;
+import com.acme.scaffold.ai.dto.ColumnSpec;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -120,6 +122,35 @@ class AiScaffoldServiceFallbackTest {
         AiScaffoldService service = newService(null);
         ScaffoldResult result = service.generate("用户表含手机号/邮箱", null);
         assertEquals("heuristic", result.provider());
+    }
+
+    @Test
+    void underscoreTableNameDerivesValidModuleAndFloatTypesCompile() {
+        TableSpec spec = new TableSpec("sys_sales_order", "销售订单", List.of(
+                new ColumnSpec("id", "bigint", "Long", "id", "", true, false, true),
+                new ColumnSpec("amount", "float", "Float", "amount", "", false, true, false),
+                new ColumnSpec("ratio", "double", "Double", "ratio", "", false, true, false),
+                new ColumnSpec("raw", "blob", "byte[]", "raw", "", false, true, false)));
+        StubCloudProvider cloud = new StubCloudProvider(() -> { }) {
+            @Override
+            public TableSpec parse(String prompt) {
+                return spec;
+            }
+
+            @Override
+            public String name() {
+                return "stub";
+            }
+        };
+        ScaffoldResult result = newService(cloud).generate("销售订单", null);
+        assertTrue(result.files().stream().anyMatch(f -> f.path().contains("sales-order")),
+                "带下划线的表名须归一为合法模块名");
+        assertTrue(result.files().stream()
+                .filter(f -> f.path().endsWith("ServiceImpl.java"))
+                .allMatch(f -> f.content().contains("Float.class")
+                        && f.content().contains("Double.class")
+                        && f.content().contains("byte[].class")),
+                "Float/Double/byte[] 列在生成的条件代码中须使用正确的 class 字面量");
     }
 
     /** 启发式生成路径（无云 Bean）：结果含迁移 SQL 草稿且 token 估算非负。 */
