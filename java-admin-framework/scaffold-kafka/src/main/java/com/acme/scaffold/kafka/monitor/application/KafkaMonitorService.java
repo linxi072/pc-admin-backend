@@ -1,5 +1,6 @@
 package com.acme.scaffold.kafka.monitor.application;
 
+import com.acme.scaffold.common.api.dto.PageQuery;
 import com.acme.scaffold.common.api.dto.PageResult;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.kafka.consumer.application.OrderedKafkaConsumer;
@@ -66,11 +67,13 @@ public class KafkaMonitorService {
                         .toList();
 
         long total = all.size();
-        int from = (int) Math.max(0L, (long) (page - 1) * size);
+        // 与通用分页口径一致钳制 page/size，防止负数 size 触发 subList 越界 500
+        PageQuery pq = PageQuery.of(page, size);
+        int from = (int) Math.max(0L, (long) (pq.page() - 1) * pq.size());
         List<KafkaPoisonMessageView> slice = from >= all.size()
                 ? List.of()
-                : all.subList(from, Math.min(all.size(), from + size));
-        return PageResult.of(page, size, total, slice);
+                : all.subList(from, Math.min(all.size(), from + pq.size()));
+        return PageResult.of(pq.page(), pq.size(), total, slice);
     }
 
     /**

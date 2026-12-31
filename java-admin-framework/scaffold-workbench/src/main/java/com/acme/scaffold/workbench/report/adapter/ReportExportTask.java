@@ -110,11 +110,14 @@ public class ReportExportTask implements ExportTask {
      * 查询参数 → {@link ReportQuery}（与 {@code ReportController} 的默认值一致）。
      *
      * <p>非法枚举值 / 布尔值宽容回退默认（导出入口不做强校验，避免拼错参数直接 500）；
-     * 时间范围仅支持预设类型，CUSTOM 所需起止日期不经本入口传入。</p>
+     * 时间范围仅支持预设类型，CUSTOM 所需起止日期不经本入口传入，故 CUSTOM 同样回退默认范围。</p>
      */
     private static ReportQuery toQuery(Map<String, String> params) {
         ReportType type = parseEnum(params.get("type"), ReportType.class, ReportType.USAGE);
         ReportRange range = parseEnum(params.get("rangeType"), ReportRange.class, ReportRange.LAST_7D);
+        if (range == ReportRange.CUSTOM) {
+            range = ReportRange.LAST_7D;
+        }
         Boolean success = parseBoolean(params.get("success"));
         return new ReportQuery(type, range, null, null,
                 blankToNull(params.get("module")), success, blankToNull(params.get("keyword")),

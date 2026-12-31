@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 监控分页与报表导出参数边界：`KafkaMonitorService.listPoison` 按 `PageQuery` 钳制 page/size，
+  避免负数 size 触发 `subList` 越界 500；`ReportExportTask` 对 `CUSTOM` 时间范围回退默认 `LAST_7D`，
+  消除导出模板必然校验失败
 - 代码生成与 AI 脚手架契约：模块名自动推导归一化为 `[a-z][a-z0-9-]*`；`classLiteral` 补齐
   `Float`/`Double`/`byte[]`；排序字段按真实主键列生成，非 Long/无主键表直接拒绝并给出明确 400，
   避免产出无法编译的 CRUD 骨架；补充 `AiScaffoldServiceFallbackTest` 回归
