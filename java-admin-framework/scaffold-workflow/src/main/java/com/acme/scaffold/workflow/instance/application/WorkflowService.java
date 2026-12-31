@@ -66,9 +66,18 @@ public class WorkflowService {
     private final WorkflowDesignService designService;
     private final RealtimePushService realtimePushService;
 
+    @Idempotent(scope = "workflow:instance:start")
     @Transactional
     public String start(StartProcessRequest request) {
         CurrentPrincipal principal = securityContextFacade.requireCurrentPrincipal();
+        // 业务级防重：同业务单据已有运行中实例时拒绝重复发起，避免双击/网络重试产生多份流程与待办
+        if (SqlWriters.count(dsl, WF_INSTANCE_EXT,
+                SqlWriters.withTenant(WF_INSTANCE_EXT, DSL.and(
+                        WF_INSTANCE_EXT.field("business_type", String.class).eq(request.businessType()),
+                        WF_INSTANCE_EXT.field("business_id", String.class).eq(request.businessId()),
+                        WF_INSTANCE_EXT.field("status", String.class).eq("RUNNING")))) > 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "该业务单据已存在运行中的审批流程，请勿重复发起");
+        }
         String approvalMode = request.approvalMode() == null ? "ALL" : request.approvalMode();
 
         // 路由：所有流程（内置 leaveApproval / expense 与自定义）均经 wf_workflow_design 的「已发布」设计驱动；

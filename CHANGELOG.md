@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 流程发起防重：`WorkflowService.start` 补 `@Idempotent` 并在引擎启动前按业务类型/业务单据号
+  校验运行中实例，阻断双击与网络重试产生重复流程、扩展行与待办推送
 - 内容状态、文件类型与插件生命周期：`CmsStatus` 补齐文章/栏目状态白名单校验并统一归一化；
   上传文件媒体类型改由服务端按扩展名推导、下载侧对历史非法值回退 `application/octet-stream`；
   `FileValidator` WebP 魔数补校验偏移 8..11 的 `WEBP` 标识；`PluginManager` 增加 `@PreDestroy`
