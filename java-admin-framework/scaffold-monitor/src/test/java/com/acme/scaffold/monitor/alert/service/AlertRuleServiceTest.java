@@ -83,6 +83,38 @@ class AlertRuleServiceTest {
         assertEquals(2, receiver.inboxSize(), "恢复后再次越限应产生新告警条目");
     }
 
+    @Test
+    void configMutationInvalidatesInFlightEvaluationWithStaleRules() throws Exception {
+        FakeStore store = new FakeStore(new ArrayList<>(List.of(rule(1L, "规则1"))));
+        FakeSampler sampler = new FakeSampler(new BigDecimal("90"));
+        AlertReceiverService receiver = new AlertReceiverService(new AlertProperties(), e -> { });
+        AlertDispatchService dispatcher = new AlertDispatchService() {
+            @Override public void dispatch(AlertRuleDO r, AlertInboxEntry entry, BigDecimal actual) { }
+        };
+        AlertRuleService service = new AlertRuleService(store, sampler, receiver, dispatcher);
+
+        Instant now = Instant.parse("2026-12-29T00:00:00Z");
+        assertEquals(1, service.evaluateTick(now));
+        assertEquals(1, receiver.inboxSize());
+
+        // 模拟在途评估：配置已落库（禁用），但评估线程持有的仍是变更前的规则快照
+        store.onMutation = () -> {
+            Thread inFlight = new Thread(() -> {
+                store.staleEnabled = List.of(rule(1L, "规则1"));
+                service.evaluateTick(now.plusSeconds(60));
+                store.staleEnabled = null;
+            }, "alert-rule-in-flight-evaluation");
+            inFlight.start();
+            try {
+                inFlight.join(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        service.setEnabled(1L, false);
+        assertEquals(1, receiver.inboxSize(), "配置变更后不得再用旧规则快照触发告警");
+    }
+
     private static AlertRuleDO rule(long id, String name) {
         AlertRuleDO d = new AlertRuleDO();
         d.setId(id);
@@ -100,13 +132,17 @@ class AlertRuleServiceTest {
 
     private static final class FakeStore implements AlertRuleStore {
         List<AlertRuleDO> rules;
+        List<AlertRuleDO> staleEnabled;
+        Runnable onMutation;
 
         FakeStore(List<AlertRuleDO> rules) {
             this.rules = rules;
         }
 
         @Override public List<AlertRuleDO> findAll() { return List.copyOf(rules); }
-        @Override public List<AlertRuleDO> findEnabled() { return List.copyOf(rules); }
+        @Override public List<AlertRuleDO> findEnabled() {
+            return List.copyOf(staleEnabled != null ? staleEnabled : rules);
+        }
         @Override public AlertRuleDO findById(Long id) {
             return rules.stream().filter(r -> id.equals(r.getId())).findFirst().orElse(null);
         }
@@ -115,11 +151,19 @@ class AlertRuleServiceTest {
             for (int i = 0; i < rules.size(); i++) {
                 if (id.equals(rules.get(i).getId())) {
                     rules.set(i, rule);
+                    if (onMutation != null) {
+                        onMutation.run();
+                    }
                     return;
                 }
             }
         }
-        @Override public void delete(Long id) { rules.removeIf(r -> id.equals(r.getId())); }
+        @Override public void delete(Long id) {
+            rules.removeIf(r -> id.equals(r.getId()));
+            if (onMutation != null) {
+                onMutation.run();
+            }
+        }
     }
 
     private static final class FakeSampler extends MetricSampler {

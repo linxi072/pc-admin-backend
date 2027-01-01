@@ -92,9 +92,11 @@ public class AlertRuleService {
         if (!errs.isEmpty()) {
             throw BusinessException.badRequest(String.join("; ", errs));
         }
+        // 持久化前先失效一次：立即阻断采样中持有旧配置的在途评估
+        resetBreachState(id);
         store.update(id, existing);
-        // 规则定义变化（指标 / 阈值 / 持续条件）后必须重置边沿状态并递增代次：
-        // 否则旧的 firing=true 会让新条件永远不再触发，或采样中的旧配置回填边沿状态。
+        // 规则定义变化（指标 / 阈值 / 持续条件）后再次重置边沿状态并递增代次：
+        // 否则旧的 firing=true 会让新条件永远不再触发，或「失效与落库之间」启动的旧配置评估回填边沿状态。
         resetBreachState(id);
         return AlertRuleView.of(existing);
     }
@@ -103,6 +105,7 @@ public class AlertRuleService {
         if (store.findById(id) == null) {
             throw BusinessException.badRequest("告警规则不存在: " + id);
         }
+        resetBreachState(id);
         store.delete(id);
         resetBreachState(id);
     }
@@ -113,15 +116,20 @@ public class AlertRuleService {
             throw BusinessException.badRequest("告警规则不存在: " + id);
         }
         existing.setEnabled(enabled);
-        store.update(id, existing);
         // 禁用 / 重新启用都重置边沿状态：
         // 禁用期间指标仍在超阈时，重新启用后应重新走「连续次数 + 持续时长」的完整判定，
-        // 而不是沿用禁用前的 firing 标记导致永久不再触发。
+        // 而不是沿用禁用前的 firing 标记导致永久不再触发；落库前后各失效一次以覆盖在途评估窗口。
+        resetBreachState(id);
+        store.update(id, existing);
         resetBreachState(id);
         return AlertRuleView.of(existing);
     }
 
-    /** 递增配置代次并清除指定规则的边沿状态（与评估状态迁移共用同一把锁）。 */
+    /**
+     * 递增配置代次并清除指定规则的边沿状态（与评估状态迁移共用同一把锁）。
+     * 配置变更前后的两次调用共同封闭「DB 已变更但代次未递增」的在途评估窗口，
+     * 且不把持久化 I/O 纳入锁内。
+     */
     private void resetBreachState(Long id) {
         synchronized (stateLock) {
             stateEpoch++;

@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 告警规则配置变更封闭在途评估窗口：`AlertRuleService` 在 `update`/`delete`/`setEnabled`
+  的持久化前后各递增一次配置代次并清除边沿状态，消除「DB 已变更但代次未递增」期间
+  旧规则快照仍可触发告警的并发竞态（不将持久化 I/O 纳入锁内）；
+  补充 `AlertRuleServiceTest`（1 例）
 - 表单长度约束整数化：`FormSchemaRules.integerAttr` 统一拒绝 `3.5` 等小数长度属性
   （消除 `canConvertToInt` 静默截断与前端 `Number.isInteger` 的契约不一致），
   `FormSubmissionRules.validateText` 复用同一解析口径并对历史脏 schema 返回「长度约束非法」；
