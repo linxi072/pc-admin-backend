@@ -398,6 +398,8 @@ async function onScan() {
     if (pendingCount.value === 0) {
       ElMessage.success('接口资源已是最新，无需同步')
     }
+  } catch (e) {
+    logError('[ApiResourceView] scan failed', e)
   } finally {
     scanning.value = false
   }

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- IM 会话与接口扫描异常收口：`ConversationView.load` 补齐请求代次与卸载守卫，
+  创建会话/加成员/退出/删除处理器与 `ApiResourceView.onScan` 补齐 `catch`，
+  避免后端业务拒绝产生未处理 Promise 拒绝或旧列表覆盖新状态
 - 流程并发重复发起：`ddl.sql` 为 `wf_instance_ext` 补齐主键与条件唯一键
   `uk_wf_active_business`（仅在 `RUNNING` 时按租户+业务类型+业务 ID 生成，完结后释放）；
   `WorkflowService.start` 捕获唯一键冲突转 409 并回滚本事务内的引擎实例与待办扩展行，

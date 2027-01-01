@@ -105,7 +105,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Refresh, Delete, ChatDotRound } from '@element-plus/icons-vue'
@@ -117,6 +117,7 @@ import {
   deleteConversation
 } from '@/api/im'
 import { validateOrWarn } from '@/utils/validate'
+import { logError } from '@/utils/logger'
 
 const router = useRouter()
 const loading = ref(false)
@@ -168,13 +169,18 @@ function formatTime(value) {
   return String(value).replace('T', ' ').slice(0, 19)
 }
 
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await listMyConversations()
+    if (seq !== loadSeq) return
     allRows.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    if (seq === loadSeq) logError('[ConversationView] load failed', e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -220,6 +226,8 @@ async function onCreateSubmit() {
     ElMessage.success('创建成功')
     createVisible.value = false
     await load()
+  } catch {
+    /* 拦截器已统一提示，保持弹窗便于修正 */
   } finally {
     submitting.value = false
   }
@@ -243,6 +251,8 @@ async function onAddMemberSubmit() {
     ElMessage.success('成员已添加')
     addMemberVisible.value = false
     await load()
+  } catch {
+    /* 拦截器已统一提示，保持弹窗便于修正 */
   } finally {
     submitting.value = false
   }
@@ -255,9 +265,13 @@ async function onQuit(row) {
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
-  await quitConversation(row.id)
-  ElMessage.success('已退出会话')
-  await load()
+  try {
+    await quitConversation(row.id)
+    ElMessage.success('已退出会话')
+    await load()
+  } catch {
+    /* 拦截器已统一提示 */
+  }
 }
 
 async function onDelete(row) {
@@ -267,12 +281,19 @@ async function onDelete(row) {
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
-  await deleteConversation(row.id)
-  ElMessage.success('删除成功')
-  await load()
+  try {
+    await deleteConversation(row.id)
+    ElMessage.success('删除成功')
+    await load()
+  } catch {
+    /* 拦截器已统一提示（如非群主无权删除） */
+  }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>
 
 <style scoped>
