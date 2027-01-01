@@ -5,6 +5,7 @@ import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.notification.Channel;
 import com.acme.scaffold.common.notification.NotificationMessage;
+import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.FetchSupport;
@@ -25,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,7 +92,7 @@ public class NotificationPreferenceService {
      * 批量更新我的订阅（局部更新：仅提交的格子生效，未提交的保持原值）。
      *
      * <p>{@code enabled=0/1} 走「查现存 → 更新或插入」（本仓动态 DSL 无 upsert API，
-     * 唯一键 {@code uk_user_channel_type} 兜底并发）；{@code enabled=null} 表示恢复默认，
+     * 唯一键 {@code uk_pref_tenant_user_channel_type} 兜底并发）；{@code enabled=null} 表示恢复默认，
      * 物理删行回到「无行默认开通」。</p>
      *
      * @return 更新后的完整矩阵（与 {@link #mine()} 同口径，省一次前端回查）
@@ -129,10 +131,7 @@ public class NotificationPreferenceService {
 
     private void applyItem(Long userId, ResolvedItem item) {
         SysNotificationPreferenceDO exist = SqlWriters.fetchOne(dsl,
-                PREFERENCE, SysNotificationPreferenceDO.class,
-                SqlTables.SYS_NOTIFICATION_PREFERENCE.field("user_id", Long.class).eq(userId)
-                        .and(SqlTables.SYS_NOTIFICATION_PREFERENCE.field("channel", String.class).eq(item.channel().name()))
-                        .and(SqlTables.SYS_NOTIFICATION_PREFERENCE.field("msg_type", String.class).eq(item.msgType())));
+                PREFERENCE, SysNotificationPreferenceDO.class, itemCondition(userId, item));
         if (item.enabled() == null) {
             // 恢复默认：删行，让「从未设置过」与「设过又还原」在库里同构（均无行）
             if (exist != null) {
@@ -141,10 +140,7 @@ public class NotificationPreferenceService {
             return;
         }
         if (exist != null) {
-            SysNotificationPreferenceDO patch = new SysNotificationPreferenceDO();
-            patch.setEnabled(item.enabled());
-            SqlWriters.updateById(dsl, PREFERENCE,
-                    exist.getId(), patch);
+            updateEnabled(exist.getId(), item.enabled());
             return;
         }
         SysNotificationPreferenceDO row = new SysNotificationPreferenceDO();
@@ -152,7 +148,29 @@ public class NotificationPreferenceService {
         row.setChannel(item.channel().name());
         row.setMsgType(item.msgType());
         row.setEnabled(item.enabled());
-        SqlWriters.insert(dsl, PREFERENCE, row);
+        try {
+            SqlWriters.insert(dsl, PREFERENCE, row);
+        } catch (DataIntegrityViolationException e) {
+            // 并发插入由 uk_pref_tenant_user_channel_type 仲裁：回查竞争行并更新，避免 500 与重复行
+            SysNotificationPreferenceDO concurrent = SqlWriters.fetchOne(dsl,
+                    PREFERENCE, SysNotificationPreferenceDO.class, itemCondition(userId, item));
+            if (concurrent == null) {
+                throw e;
+            }
+            updateEnabled(concurrent.getId(), item.enabled());
+        }
+    }
+
+    private Condition itemCondition(Long userId, ResolvedItem item) {
+        return SqlTables.SYS_NOTIFICATION_PREFERENCE.field("user_id", Long.class).eq(userId)
+                .and(SqlTables.SYS_NOTIFICATION_PREFERENCE.field("channel", String.class).eq(item.channel().name()))
+                .and(SqlTables.SYS_NOTIFICATION_PREFERENCE.field("msg_type", String.class).eq(item.msgType()));
+    }
+
+    private void updateEnabled(Long id, Integer enabled) {
+        SysNotificationPreferenceDO patch = new SysNotificationPreferenceDO();
+        patch.setEnabled(enabled);
+        SqlWriters.updateById(dsl, PREFERENCE, id, patch);
     }
 
     // ------------------------------------------------------------------

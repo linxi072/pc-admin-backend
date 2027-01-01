@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 通知偏好与免打扰唯一约束：`sys_notification_preference` 补齐
+  `uk_pref_tenant_user_channel_type`、`sys_notification_quiet_hours` 补齐 `uk_quiet_tenant_user`，
+  新增增量升级脚本；两个服务在并发插入撞唯一键时回查竞争行并转为更新，消除重复配置行与 500
 - 前端错误边界与快照容错：401 会话过期路径标记为「HTTP 层已处理」，避免全局错误边界叠加
   「页面渲染出错」；个人偏好三处面板的本地快照 `JSON.parse` 增加异常兜底，快照损坏时不触发页面异常
 - 表单缓存租户隔离：`FormDefinitionService.codeCache` 键由 `form_code` 改为 `tenantId:form_code`，

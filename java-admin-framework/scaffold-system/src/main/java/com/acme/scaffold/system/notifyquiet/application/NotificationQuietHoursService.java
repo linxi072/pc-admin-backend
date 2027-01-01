@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,7 +78,7 @@ public class NotificationQuietHoursService {
      *
      * <p>先全额校验再落库（与 M13 同范式）：时间格式 {@code HH:mm}、起止不可相同，
      * 避免把非法窗口写进库里污染发送链路判定。写入走「查现存 → 更新或插入」
-     * （本仓动态 DSL 无 upsert API），唯一键 {@code uk_user} 兜底并发。</p>
+     * （本仓动态 DSL 无 upsert API），唯一键 {@code uk_quiet_tenant_user} 兜底并发。</p>
      *
      * @return 更新后的配置视图（与 {@link #mine()} 同口径，省一次前端回查）
      */
@@ -95,13 +96,7 @@ public class NotificationQuietHoursService {
 
         SysNotificationQuietHoursDO exist = fetchRow(userId);
         if (exist != null) {
-            SysNotificationQuietHoursDO patch = new SysNotificationQuietHoursDO();
-            patch.setEnabled(enabled ? 1 : 0);
-            patch.setStartTime(start);
-            patch.setEndTime(end);
-            patch.setAlertBreakthrough(breakthrough ? 1 : 0);
-            SqlWriters.updateById(dsl, QUIET_HOURS,
-                    exist.getId(), patch);
+            applyPatch(exist.getId(), enabled, start, end, breakthrough);
         } else {
             SysNotificationQuietHoursDO row = new SysNotificationQuietHoursDO();
             row.setUserId(userId);
@@ -109,9 +104,28 @@ public class NotificationQuietHoursService {
             row.setStartTime(start);
             row.setEndTime(end);
             row.setAlertBreakthrough(breakthrough ? 1 : 0);
-            SqlWriters.insert(dsl, QUIET_HOURS, row);
+            try {
+                SqlWriters.insert(dsl, QUIET_HOURS, row);
+            } catch (DataIntegrityViolationException e) {
+                // 并发插入由 uk_quiet_tenant_user 仲裁：回查竞争行并更新，避免 500 与双配置行
+                SysNotificationQuietHoursDO concurrent = fetchRow(userId);
+                if (concurrent == null) {
+                    throw e;
+                }
+                applyPatch(concurrent.getId(), enabled, start, end, breakthrough);
+            }
         }
         return mine();
+    }
+
+    private void applyPatch(Long id, boolean enabled, LocalTime start, LocalTime end,
+                            boolean breakthrough) {
+        SysNotificationQuietHoursDO patch = new SysNotificationQuietHoursDO();
+        patch.setEnabled(enabled ? 1 : 0);
+        patch.setStartTime(start);
+        patch.setEndTime(end);
+        patch.setAlertBreakthrough(breakthrough ? 1 : 0);
+        SqlWriters.updateById(dsl, QUIET_HOURS, id, patch);
     }
 
     // ------------------------------------------------------------------
