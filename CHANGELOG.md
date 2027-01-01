@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 头像文件名时间戳区域无关：`ProfileController.FILE_TS` 固定 `Locale.ROOT`，
+  避免默认区域为非 ASCII 数字区域时生成含本地化数字的文件名，导致旧头像清理白名单失效与文件累积；
+  补充 `ProfileControllerAvatarTimestampTest`（1 例）
 - 角色视图加载代次与删除防重：`RoleView` 为角色列表/权限树/数据权限概览加载补请求代次与卸载标记，
   为角色删除补在途防重，编辑与数据权限弹窗、保存与概览刷新在卸载后不再回写或提示
 - 在线用户操作在途防重：`OnlineUserView` 为强制下线、解除登录限制补在途检查与确认后复核，

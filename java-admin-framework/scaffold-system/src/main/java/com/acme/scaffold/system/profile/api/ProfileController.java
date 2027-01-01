@@ -61,7 +61,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class ProfileController {
 
-    private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.ROOT);
 
     /** 仅允许常见图片格式，按扩展名白名单 + 图片魔数双重校验。 */
     private static final Set<String> ALLOWED_EXT = Set.of("jpg", "jpeg", "png", "gif", "webp");
@@ -115,7 +115,7 @@ public class ProfileController {
         Long userId = securityContextFacade.requireCurrentPrincipal().userId();
         String oldAvatarUrl = profileService.getProfile().avatarUrl();
         // 文件名完全由服务端生成，杜绝路径穿越与覆盖攻击
-        String filename = userId + "_" + LocalDateTime.now().format(FILE_TS) + "_"
+        String filename = userId + "_" + avatarTimestamp(LocalDateTime.now()) + "_"
                 + UUID.randomUUID().toString().substring(0, 8) + "." + ext;
         try {
             Path dir = Paths.get(avatarDir).toAbsolutePath().normalize();
@@ -136,6 +136,11 @@ public class ProfileController {
         // 仅在数据库头像地址更新成功后清理旧文件，避免重复上传导致 uploads/avatar 无界增长
         deleteOldAvatar(oldAvatarUrl, filename);
         return result;
+    }
+
+    /** 头像文件名时间戳：固定 ASCII 数字，确保旧头像清理的白名单正则始终可匹配。 */
+    static String avatarTimestamp(LocalDateTime now) {
+        return now.format(FILE_TS);
     }
 
     private void deleteOldAvatar(String oldUrl, String newFilename) {
