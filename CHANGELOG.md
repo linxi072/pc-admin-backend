@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 菜单加载并发去重：`store/auth.js` 对同会话在途 `loadMenus()` 复用同一 Promise，
+  避免路由守卫并发导航互相作废旧代次并读到空菜单误跳工作台；`loadMenus` 改为返回本代次
+  实际解析的菜单树，补充 `auth.test.js` 并发回归
 - 字符串路径段 URL 编码：`workflow.js` 的 `processKey`、`oauth2Token.js` 的 `jti`、
   `import.js` 的导入 `code` 与 `approval.js` 的 `processInstanceId` 统一经
   `encodeURIComponent` 编码，避免特殊字符截断路由或拼接越权路径；补充 `pathEncoding.test.js`

@@ -54,6 +54,22 @@ describe('auth 菜单加载并发与会话隔离', () => {
     expect(auth.authState.menusLoaded).toBe(true)
   })
 
+  it('同会话并发调用只发一次请求且均返回本代次菜单树', async () => {
+    auth.setAuth('tok-A', 'alice')
+    const pending = deferred()
+    myMenus.mockReturnValueOnce(pending.promise)
+    const p1 = auth.loadMenus()
+    const p2 = auth.loadMenus()
+    await vi.waitFor(() => expect(myMenus).toHaveBeenCalledTimes(1))
+    expect(p1).toBe(p2)
+
+    pending.resolve([{ routePath: '/a' }])
+    expect(await p1).toEqual([{ routePath: '/a' }])
+    expect(await p2).toEqual([{ routePath: '/a' }])
+    expect(auth.authState.menus).toEqual([{ routePath: '/a' }])
+    expect(auth.authState.menusLoaded).toBe(true)
+  })
+
   it('菜单拉取失败降级为空菜单并标记已加载', async () => {
     auth.setAuth('tok-A', 'alice')
     myMenus.mockRejectedValueOnce(new Error('network'))

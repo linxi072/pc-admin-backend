@@ -5,6 +5,9 @@ const USER_KEY = 'pc_admin_user'
 
 // 菜单请求代次：登录 / 退出时递增，丢弃旧会话在途响应，防止覆盖新会话菜单
 let menusRequestSeq = 0
+// 同会话在途菜单请求复用：路由守卫并发导航与布局挂载可能同时调用 loadMenus，
+// 不再重复发请求或因代次互相作废导致守卫读到空菜单误跳转
+let menusInFlight = null
 
 export const authState = reactive({
   token: localStorage.getItem(TOKEN_KEY) || '',
@@ -35,6 +38,7 @@ function resetRealtime() {
 
 export function setAuth(token, username) {
   menusRequestSeq++
+  menusInFlight = null
   resetRealtime()
   authState.token = token
   authState.username = username || ''
@@ -46,6 +50,7 @@ export function setAuth(token, username) {
 
 export function clearAuth() {
   menusRequestSeq++
+  menusInFlight = null
   resetRealtime()
   authState.token = ''
   authState.username = ''
@@ -61,19 +66,33 @@ export function clearAuth() {
  *
  * @returns {Promise<Array>} 菜单树（可能为 [])
  */
-export async function loadMenus() {
-  const seq = ++menusRequestSeq
+export function loadMenus() {
   const tokenAtStart = authState.token
-  const current = () => seq === menusRequestSeq && tokenAtStart === authState.token
-  try {
-    const { myMenus } = await import('@/api/menu')
-    const tree = await myMenus()
-    if (current()) authState.menus = Array.isArray(tree) ? tree : []
-  } catch (e) {
-    // 拉取失败（如未登录 / 无菜单权限）降级为空菜单，不阻塞页面
-    if (current()) authState.menus = []
-  } finally {
-    if (current()) authState.menusLoaded = true
+  if (menusInFlight && menusInFlight.token === tokenAtStart) {
+    return menusInFlight.promise
   }
-  return authState.menus
+  const seq = ++menusRequestSeq
+  const current = () => seq === menusRequestSeq && tokenAtStart === authState.token
+  const promise = (async () => {
+    let tree = []
+    try {
+      const { myMenus } = await import('@/api/menu')
+      const data = await myMenus()
+      tree = Array.isArray(data) ? data : []
+    } catch (e) {
+      // 拉取失败（如未登录 / 无菜单权限）降级为空菜单，不阻塞页面
+      tree = []
+    }
+    if (current()) {
+      authState.menus = tree
+      authState.menusLoaded = true
+    }
+    // 返回本代次实际解析到的菜单树，避免旧代次先返回时读到仍为空的共享状态
+    return tree
+  })()
+  menusInFlight = { token: tokenAtStart, promise }
+  promise.finally(() => {
+    if (menusInFlight && menusInFlight.promise === promise) menusInFlight = null
+  })
+  return promise
 }
