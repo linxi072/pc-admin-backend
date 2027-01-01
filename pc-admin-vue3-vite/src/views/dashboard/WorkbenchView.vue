@@ -112,7 +112,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { CircleCheck, CircleClose, DataAnalysis, Timer } from '@element-plus/icons-vue'
 import DrillDrawer from '@/components/DrillDrawer.vue'
@@ -189,31 +189,43 @@ function onStatCardClick(c) {
   }
 }
 
+let statsSeq = 0
+let recentSeq = 0
+let unmounted = false
+
 async function loadStats() {
+  const seq = ++statsSeq
+  const stale = () => seq !== statsSeq || unmounted
   loading.value = true
   error.value = ''
   try {
     const res = await workbenchStats()
+    if (stale()) return
     cards.value = Array.isArray(res?.cards) ? res.cards : []
   } catch (e) {
+    if (stale()) return
     cards.value = []
     error.value = e.message || '统计数据加载失败'
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function loadRecent() {
+  const seq = ++recentSeq
+  const stale = () => seq !== recentSeq || unmounted
   recentLoading.value = true
   recentError.value = ''
   try {
     const list = await recentActivities(8)
+    if (stale()) return
     recent.value = Array.isArray(list) ? list : []
   } catch (e) {
+    if (stale()) return
     recent.value = []
     recentError.value = e.message || '动态加载失败'
   } finally {
-    recentLoading.value = false
+    if (!stale()) recentLoading.value = false
   }
 }
 
@@ -268,6 +280,9 @@ function go(name) {
 onMounted(() => {
   loadStats()
   loadRecent()
+})
+onBeforeUnmount(() => {
+  unmounted = true
 })
 </script>
 

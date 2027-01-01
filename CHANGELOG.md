@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 工作台异步加载代次守卫：`WorkbenchView` 为统计卡与最近动态各自引入请求代次与卸载标记，
+  避免重复点「重试」或路由离开后旧响应覆盖新状态与残留 loading 态
 - 上下文路径下的路径判定归一化：新增 `ServletPaths.withinApplication` 剥离可配置
   `APP_API_CONTEXT_PATH`，`RateLimitFilter` 与 `ChaosFilter` 统一按应用内部路径匹配，
   修复带部署前缀时登录/验证码/令牌端点认证限流被绕过及混沌控制面护栏失效；
