@@ -71,10 +71,21 @@ public class TokenVersionCache {
      * 防止「旧读慢返回」在 bump 之后把旧版本写回缓存。
      */
     public boolean putIfGeneration(Long userId, Integer version, long expectedGeneration) {
-        if (userId == null || version == null || generation.get() != expectedGeneration) {
+        long current = generation.get();
+        if (userId == null || version == null || current != expectedGeneration) {
             return false;
         }
-        return entries.putIfAbsent(userId, new Entry(version, System.currentTimeMillis())) == null;
+        Entry candidate = new Entry(version, System.currentTimeMillis());
+        if (entries.putIfAbsent(userId, candidate) != null) {
+            return false;
+        }
+        // 关闭「代次检查 → putIfAbsent」的 TOCTOU 窗口：
+        // 若并发 invalidate/clear 已推进代次但 remove 先于本次写入完成，主动撤销回填
+        if (generation.get() != current) {
+            entries.remove(userId, candidate);
+            return false;
+        }
+        return true;
     }
 
     /** 版本递增后主动失效，保证下一次读取拿到新值。 */

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 令牌版本缓存回填：`TokenVersionCache.putIfGeneration` 在 `putIfAbsent` 成功后复核代次，
+  若并发 `invalidate/clear` 已推进代次则主动撤销回填，封堵「代次检查 → 写入」TOCTOU 窗口；
+  补充并发失效与旧代次回填回归单测
 - 健康检查视图代次：`HealthView` 为手动刷新与 10s 轮询补齐请求代次屏障与卸载守卫，
   并收口探针请求异常，避免旧响应覆盖新状态与未处理拒绝
 - 通知摘要并发双发：`NotificationDigestService` 新增基于 `id + item_count + last_at` 的原子认领
