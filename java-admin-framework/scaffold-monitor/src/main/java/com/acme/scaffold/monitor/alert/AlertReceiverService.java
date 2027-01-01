@@ -21,6 +21,8 @@ public class AlertReceiverService {
     private final int capacity;
     private final ApplicationEventPublisher eventPublisher;
     private final ConcurrentLinkedDeque<AlertInboxEntry> inbox = new ConcurrentLinkedDeque<>();
+    /** 入箱、裁剪与同 ID 去重须在同一临界区，避免 size()/pollLast() 非原子导致越界或丢失/重复告警。 */
+    private final Object inboxLock = new Object();
 
     public AlertReceiverService(AlertProperties props, ApplicationEventPublisher eventPublisher) {
         // 下限钳 1：容量 <= 0 时裁剪循环会因队列恒空而永不退出（CPU 空转），配置误填不应拖垮接收线程
@@ -43,26 +45,33 @@ public class AlertReceiverService {
                 continue;
             }
             AlertInboxEntry e = toEntry(a);
-            inbox.addFirst(e);
             entries.add(e);
             log.info("ALERT received status={} name={} severity={} summary={}",
                     e.getStatus(), e.getName(), e.getSeverity(), e.getSummary());
         }
-        while (inbox.size() > capacity && inbox.pollLast() != null) {
-            // 环形裁剪：队尾出队直至不超过容量；pollLast 返回 null 表示队列已空，立即退出防死循环
+        if (entries.isEmpty()) {
+            return 0;
         }
-        if (!entries.isEmpty()) {
-            eventPublisher.publishEvent(new AlertReceivedEvent(this, entries));
+        synchronized (inboxLock) {
+            for (AlertInboxEntry e : entries) {
+                inbox.addFirst(e);
+            }
+            trimLocked();
         }
+        eventPublisher.publishEvent(new AlertReceivedEvent(this, entries));
         return entries.size();
     }
 
     public List<AlertInboxEntry> inbox() {
-        return new ArrayList<>(inbox);
+        synchronized (inboxLock) {
+            return new ArrayList<>(inbox);
+        }
     }
 
     public int inboxSize() {
-        return inbox.size();
+        synchronized (inboxLock) {
+            return inbox.size();
+        }
     }
 
     /**
@@ -86,13 +95,13 @@ public class AlertReceiverService {
         if (entry == null) {
             return 0;
         }
-        // 同 ID 重试（如告警 Webhook 失败后回退 firing 边沿再评估）只入箱一次，避免重复告警
-        if (entry.getId() != null && inbox.stream().anyMatch(e -> entry.getId().equals(e.getId()))) {
-            return 0;
-        }
-        inbox.addFirst(entry);
-        while (inbox.size() > capacity && inbox.pollLast() != null) {
-            // 环形裁剪：队尾出队直至不超过容量
+        synchronized (inboxLock) {
+            // 同 ID 重试（如告警 Webhook 失败后回退 firing 边沿再评估）只入箱一次，避免重复告警
+            if (entry.getId() != null && inbox.stream().anyMatch(e -> entry.getId().equals(e.getId()))) {
+                return 0;
+            }
+            inbox.addFirst(entry);
+            trimLocked();
         }
         eventPublisher.publishEvent(new AlertReceivedEvent(this, List.of(entry)));
         return 1;
@@ -105,11 +114,20 @@ public class AlertReceiverService {
      * {@link AlertReceivedEvent}（事件在入箱时即已离开本类）。</p>
      */
     public int clearInbox() {
-        int cleared = 0;
-        while (inbox.pollFirst() != null) {
-            cleared++;
+        synchronized (inboxLock) {
+            int cleared = 0;
+            while (inbox.pollFirst() != null) {
+                cleared++;
+            }
+            return cleared;
         }
-        return cleared;
+    }
+
+    /** 在 inboxLock 内执行环形裁剪：队尾出队直至不超过容量。 */
+    private void trimLocked() {
+        while (inbox.size() > capacity && inbox.pollLast() != null) {
+            // pollLast 返回 null 表示队列已空，立即退出防死循环
+        }
     }
 
     private AlertInboxEntry toEntry(AlertPayload.Alert a) {

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 告警收件箱并发安全：`AlertReceiverService` 对入箱、环形裁剪与合成告警同 ID 去重统一加临界区，
+  消除 `size() > capacity` 与 `pollLast()` 非原子以及「先查重后入箱」竞态导致的容量越界、
+  重复告警与最新告警被误裁；补充并发单测
 - 敏感摘要脱敏越界：`SensitiveMasker.maskByKey` 跳过已被外层凭证值整体替换覆盖的嵌套键匹配，
   避免 `"password":"{\"token\":\"...\"}"` 等嵌套凭证文本触发 `StringIndexOutOfBoundsException`
   导致审计落库或导出中断；补充嵌套字符串/对象/表单单测
