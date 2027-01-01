@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 敏感摘要脱敏越界：`SensitiveMasker.maskByKey` 跳过已被外层凭证值整体替换覆盖的嵌套键匹配，
+  避免 `"password":"{\"token\":\"...\"}"` 等嵌套凭证文本触发 `StringIndexOutOfBoundsException`
+  导致审计落库或导出中断；补充嵌套字符串/对象/表单单测
 - 待办与监控视图请求代次：`TaskView` 为待办/办理人候选两段异步加载补齐代次屏障与卸载守卫，
   并将 `loading` 释放移至整轮加载结束；`CacheMonitorView` 与 `PoolMonitorView` 为手动刷新与
   10s 轮询补齐代次与卸载失效守卫，避免旧快照覆盖新状态

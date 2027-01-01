@@ -137,4 +137,19 @@ class SensitiveMaskerTest {
         String out = SensitiveMasker.maskSummary("{\"count\":1e5}");
         org.junit.jupiter.api.Assertions.assertTrue(out.contains("e5"));
     }
+
+    @Test
+    void maskSummaryShouldHandleNestedCredentialKeysWithoutIndexOutOfBounds() {
+        String nestedString = SensitiveMasker.maskSummary("{\"password\":\"{\\\"token\\\":\\\"abc\\\"}\",\"name\":\"tom\"}");
+        org.junit.jupiter.api.Assertions.assertFalse(nestedString.contains("abc"));
+        org.junit.jupiter.api.Assertions.assertTrue(nestedString.contains("\"name\":\"tom\""));
+
+        String nestedObject = SensitiveMasker.maskSummary("{\"token\":{\"password\":\"secret\"},\"name\":\"tom\"}");
+        org.junit.jupiter.api.Assertions.assertFalse(nestedObject.contains("secret"));
+        org.junit.jupiter.api.Assertions.assertTrue(nestedObject.contains("\"name\":\"tom\""));
+
+        String nestedForm = SensitiveMasker.maskSummary("password=token=abc&name=tom");
+        org.junit.jupiter.api.Assertions.assertFalse(nestedForm.contains("abc"));
+        org.junit.jupiter.api.Assertions.assertTrue(nestedForm.contains("name=tom"));
+    }
 }

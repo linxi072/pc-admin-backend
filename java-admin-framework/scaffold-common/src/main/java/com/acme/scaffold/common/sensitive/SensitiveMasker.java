@@ -272,6 +272,11 @@ public final class SensitiveMasker {
         int cursor = 0;
         boolean matched = false;
         while (keyMatcher.find()) {
+            // 外层凭证值（字符串/容器）已整体替换，其内部可能出现的凭证键位于 cursor 之前，
+            // 必须跳过，否则 sb.append(text, cursor, valueStart) 会因 start > end 越界抛异常
+            if (keyMatcher.start() < cursor) {
+                continue;
+            }
             int valueStart = keyMatcher.end();
             sb.append(text, cursor, valueStart);
             String replaced = maskValueAt(text, valueStart, jsonMode);
