@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 下载文件名清洗：`download.parseFileName` 仅保留 `content-disposition` 的基名，
+  剔除路径段、引号与控制字符，RFC 5987 非法百分号编码回退默认名；补充 `download.test.js`（5 例）
 - 定时任务视图卸载守卫：`JobListView` 在卸载时作废列表/日志代次并停止轮询，
   异步挂载初始化完成后检查卸载标记，避免慢初始化后仍启动轮询定时器与旧响应回写
 - 代码生成与混沌控制面异步守卫：`ScaffoldView.onGenerate` 与 `CodegenView.onDownload`

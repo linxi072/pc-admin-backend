@@ -9,6 +9,29 @@ import { ElMessage } from 'element-plus'
  * 各页面仅保留差异化的失败文案。</p>
  */
 
+/** 去掉服务端文件名中的路径段、引号与控制字符，避免浏览器下载名被注入或截断。 */
+function sanitizeFileName(raw, decode) {
+  let name = String(raw || '').trim().replace(/^["']+|["']+$/g, '')
+  if (decode) {
+    try {
+      name = decodeURIComponent(name)
+    } catch (e) {
+      // RFC 5987 头部百分号编码非法：整体丢弃并回退默认名
+      return ''
+    }
+  }
+  const segments = name.split(/[/\\]+/)
+  name = segments[segments.length - 1] || ''
+  let out = ''
+  for (const ch of name) {
+    const code = ch.charCodeAt(0)
+    if (code < 0x20 || code === 0x7f) continue
+    out += ch
+  }
+  out = out.trim().replace(/^["']+|["']+$/g, '')
+  return out === '.' || out === '..' ? '' : out
+}
+
 /**
  * 从 content-disposition 解析文件名（优先 RFC 5987 的 filename*），失败回退。
  *
@@ -18,16 +41,17 @@ import { ElMessage } from 'element-plus'
  * @returns {string} 下载时使用的文件名
  */
 export function parseFileName(resp, fallbackName = 'download', ext = '') {
+  const fallback = ext ? `${fallbackName || 'download'}.${ext}` : fallbackName || 'download'
   const cd = resp?.headers?.['content-disposition'] || resp?.headers?.contentDisposition || ''
-  const m = cd.match(/filename\*=UTF-8''([^;]+)/i) || cd.match(/filename="?([^";]+)"?/i)
-  if (m && m[1]) {
-    try {
-      return decodeURIComponent(m[1])
-    } catch (e) {
-      return m[1]
-    }
+  const star = cd.match(/filename\*=UTF-8''([^;]+)/i)
+  if (star && star[1]) {
+    return sanitizeFileName(star[1], true) || fallback
   }
-  return ext ? `${fallbackName || 'download'}.${ext}` : fallbackName || 'download'
+  const plain = cd.match(/filename="?([^";]+)"?/i)
+  if (plain && plain[1]) {
+    return sanitizeFileName(plain[1], false) || fallback
+  }
+  return fallback
 }
 
 /** 触发浏览器下载：临时对象 URL 用后立即释放，避免内存泄漏。 */
