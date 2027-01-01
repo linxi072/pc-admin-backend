@@ -161,7 +161,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh, ArrowRight, FolderOpened, DocumentCopy } from '@element-plus/icons-vue'
 
@@ -173,19 +173,25 @@ const raw = ref(null)
 const search = ref('')
 const activeTag = ref('')
 const expanded = ref({})
+let loadSeq = 0
+let unmounted = false
 
 /** 拉取 OpenAPI 文档；失败静默保留上一次结果，仅置错误态供重试。 */
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   error.value = ''
   try {
     const doc = await getApiDocs()
+    if (stale()) return
     raw.value = doc
   } catch (e) {
+    if (stale()) return
     raw.value = null
     error.value = e?.response?.data?.message || e?.message || '加载 OpenAPI 文档失败，请确认后端已启用 springdoc（开发/本地环境）'
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -256,15 +262,20 @@ function requestBodyContent(rb) {
 }
 
 async function copyPath(path) {
+  if (unmounted) return
   try {
     await navigator.clipboard.writeText(path)
-    ElMessage.success('已复制')
+    if (!unmounted) ElMessage.success('已复制')
   } catch (e) {
     // 剪贴板不可用时静默降级（如非安全上下文）
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>

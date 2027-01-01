@@ -14,7 +14,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { DocumentCopy } from '@element-plus/icons-vue'
 
@@ -33,30 +33,41 @@ const props = defineProps({
 
 const source = computed(() => String(props.text ?? ''))
 const displayText = computed(() => (props.display !== '' ? String(props.display) : source.value))
+let copying = false
+let unmounted = false
 
 async function onCopy() {
+  if (copying || unmounted) return
   const text = source.value
   if (!text) {
     ElMessage.warning('暂无内容可复制')
     return
   }
+  copying = true
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text)
     } else {
       fallbackCopy(text)
     }
-    ElMessage.success('已复制')
+    if (!unmounted) ElMessage.success('已复制')
   } catch (e) {
+    if (unmounted) return
     // 现代 API 失败时退回到 execCommand 兜底
     try {
       fallbackCopy(text)
-      ElMessage.success('已复制')
+      if (!unmounted) ElMessage.success('已复制')
     } catch (_) {
-      ElMessage.error('复制失败')
+      if (!unmounted) ElMessage.error('复制失败')
     }
+  } finally {
+    if (!unmounted) copying = false
   }
 }
+
+onBeforeUnmount(() => {
+  unmounted = true
+})
 
 // 非安全上下文（http / 沙箱）下使用临时 textarea + execCommand 兜底
 function fallbackCopy(text) {

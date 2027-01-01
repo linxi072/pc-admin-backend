@@ -29,7 +29,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import BaseChart from '@/components/BaseChart.vue'
 import { reportDrill } from '@/api/report'
 import { dashboardDrill } from '@/api/dashboard'
@@ -94,36 +94,49 @@ const chartOption = computed(() => {
 })
 
 let reqSeq = 0
+let unmounted = false
 
 async function onOpen() {
+  if (unmounted) return
   const seq = ++reqSeq
+  const stale = () => seq !== reqSeq || unmounted
+  // 固定请求参数，避免抽屉打开期间上游 props 变更导致旧序列回写
+  const source = props.source
+  const drillMetric = props.drillMetric
+  const drillDate = props.drillDate
+  const reportParams = props.reportParams || {}
   loading.value = true
   error.value = ''
   series.value = []
   details.value = null
   try {
-    if (props.source === 'dashboard') {
-      const vo = await dashboardDrill(props.drillMetric, props.drillDate)
-      if (seq !== reqSeq) return
+    if (source === 'dashboard') {
+      const vo = await dashboardDrill(drillMetric, drillDate)
+      if (stale()) return
       series.value = (vo.series || []).map((p) => ({
         label: String(p.hour).padStart(2, '0') + ':00',
         value: p.value
       }))
     } else {
-      const vo = await reportDrill(props.reportParams || {})
-      if (seq !== reqSeq) return
+      const vo = await reportDrill(reportParams)
+      if (stale()) return
       series.value = (vo.series || []).map((p) => ({ label: p.bucket, value: p.visits }))
       if (vo.details && vo.details.columns && vo.details.columns.length) {
         details.value = vo.details
       }
     }
   } catch (e) {
-    if (seq !== reqSeq) return
+    if (stale()) return
     error.value = e.message || '下钻加载失败'
   } finally {
-    if (seq === reqSeq) loading.value = false
+    if (!stale()) loading.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  unmounted = true
+  reqSeq++
+})
 </script>
 
 <style scoped>

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 个人中心主页、公共组件与租户治理弹窗卸载守卫：`ProfileView` 为资料加载补代次，拦截确认弹窗返回后的会话跳转；
+  `ApiDocView` / `DrillDrawer` / `CopyText` 补请求代次、参数快照与卸载后提示拦截；
+  `TenantGovernanceDialog` 为总览加载补代次，为存量归位与跨租户迁移补在途防重和参数快照
 - 看板模板与低代码表单试点卸载守卫：`DashboardTemplateView` 为列表/编辑/预览加载补请求代次，
   为发布、撤销发布、删除补统一在途防重并固定目标 ID；`FormPilotView` 为表单列表、Schema 与提交记录加载补代次，
   固定提交表单编码与载荷快照并拦截卸载后提示

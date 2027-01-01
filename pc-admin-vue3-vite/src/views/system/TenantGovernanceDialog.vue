@@ -96,7 +96,7 @@
 
 <script setup>
 
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { fetchTenantDataOverview, backfillTenantData, reassignTenantData } from '@/api/tenantGovernance'
 
@@ -117,6 +117,9 @@ const backfillForm = reactive({ targetTenantId: '' })
 const backfillLoading = ref(false)
 const reassignForm = reactive({ fromTenantId: '', toTenantId: '', tables: [] })
 const reassignLoading = ref(false)
+let overviewSeq = 0
+let acting = false
+let unmounted = false
 
 function validTenantId(value, allowZero = false) {
   const s = String(value ?? '').trim()
@@ -140,36 +143,49 @@ function toPairs(map) {
 }
 
 async function loadOverview() {
+  if (unmounted) return
+  const seq = ++overviewSeq
+  const stale = () => seq !== overviewSeq || unmounted
   loading.value = true
   try {
-    overview.value = await fetchTenantDataOverview()
+    const data = await fetchTenantDataOverview()
+    if (stale()) return
+    overview.value = data
   } catch (e) {
+    if (stale()) return
     overview.value = []
     // 拦截器已统一提示
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function onBackfill() {
+  if (acting || unmounted) return
   const targetTenantId = String(backfillForm.targetTenantId ?? '').trim()
   if (!validTenantId(targetTenantId)) {
     ElMessage.warning('请输入合法的十进制目标租户 ID')
     return
   }
+  acting = true
   backfillLoading.value = true
   try {
     const res = await backfillTenantData({ targetTenantId })
+    if (unmounted) return
     ElMessage.success(`存量归位完成，影响 ${res.affectedRows} 行`)
     await loadOverview()
   } catch (e) {
     // 拦截器已统一提示
   } finally {
-    backfillLoading.value = false
+    if (!unmounted) {
+      acting = false
+      backfillLoading.value = false
+    }
   }
 }
 
 async function onReassign() {
+  if (acting || unmounted) return
   const fromRaw = String(reassignForm.fromTenantId ?? '').trim()
   const toTenantId = String(reassignForm.toTenantId ?? '').trim()
   if (fromRaw && !validTenantId(fromRaw, true)) {
@@ -180,21 +196,32 @@ async function onReassign() {
     ElMessage.warning('请输入合法的十进制目标租户 ID')
     return
   }
+  const payload = {
+    fromTenantId: fromRaw || null,
+    toTenantId,
+    tables: reassignForm.tables && reassignForm.tables.length ? [...reassignForm.tables] : null
+  }
+  acting = true
   reassignLoading.value = true
   try {
-    const res = await reassignTenantData({
-      fromTenantId: fromRaw || null,
-      toTenantId,
-      tables: reassignForm.tables && reassignForm.tables.length ? reassignForm.tables : null
-    })
+    const res = await reassignTenantData(payload)
+    if (unmounted) return
     ElMessage.success(`跨租户迁移完成，影响 ${res.affectedRows} 行`)
     await loadOverview()
   } catch (e) {
     // 拦截器已统一提示
   } finally {
-    reassignLoading.value = false
+    if (!unmounted) {
+      acting = false
+      reassignLoading.value = false
+    }
   }
 }
+
+onBeforeUnmount(() => {
+  unmounted = true
+  overviewSeq++
+})
 </script>
 
 <style scoped>

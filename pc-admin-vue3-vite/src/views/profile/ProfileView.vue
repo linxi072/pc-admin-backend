@@ -66,7 +66,7 @@
 
 <script setup>
 
-import { ref, onMounted, watch } from 'vue'
+import { ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ProfileCard from './components/ProfileCard.vue'
@@ -93,28 +93,35 @@ watch(() => route.hash, (hash) => {
 const profile = ref(null)
 const cardLoading = ref(true)
 const cardError = ref('')
+let profileSeq = 0
+let unmounted = false
 
 async function loadProfile() {
+  const seq = ++profileSeq
+  const stale = () => seq !== profileSeq || unmounted
   cardLoading.value = true
   cardError.value = ''
   try {
-    profile.value = await getProfile()
+    const data = await getProfile()
+    if (stale()) return
+    profile.value = data
   } catch (e) {
+    if (stale()) return
     // 401 已由 http 拦截器统一跳转登录页，此处仅处理非登录态错误
     if (e?.code !== 'COMMON_401' && e?.response?.status !== 401) {
       cardError.value = e?.message || '个人资料加载失败'
     }
   } finally {
-    cardLoading.value = false
+    if (!stale()) cardLoading.value = false
   }
 }
 
 function onProfileUpdated(next) {
-  if (next) profile.value = next
+  if (!unmounted && next) profile.value = next
 }
 
 async function onAvatarChange(next) {
-  if (next) profile.value = next
+  if (!unmounted && next) profile.value = next
 }
 
 /** 改密成功后强制重新登录：服务端已吊销全部令牌，本地凭证必然失效 */
@@ -128,12 +135,17 @@ async function onPasswordChanged() {
   } catch (e) {
     // 用户选择稍后：给出提示后清理本地会话并跳转
   }
+  if (unmounted) return
   ElMessage.warning('当前登录状态已失效，请重新登录')
   clearAuth()
   router.replace('/login')
 }
 
 onMounted(loadProfile)
+onBeforeUnmount(() => {
+  unmounted = true
+  profileSeq++
+})
 </script>
 
 <style scoped>
