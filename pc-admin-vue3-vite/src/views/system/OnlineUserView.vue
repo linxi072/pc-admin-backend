@@ -438,6 +438,7 @@ function openRestrict(row) {
 }
 
 async function onSubmitRestrict() {
+  if (saving.value) return
   if (!(await validateOrWarn(restrictFormRef.value))) return
   const duration = durationLabel(restrictForm.durationMinutes)
   try {

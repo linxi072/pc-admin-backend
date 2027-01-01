@@ -470,6 +470,7 @@ function onResourceChange() {
 
 /** 保存数据权限：覆盖式提交，CUSTOM 之外不带 orgIds。 */
 async function onSaveScope() {
+  if (scopeSaving.value) return
   if (scopeForm.scopeType === 'CUSTOM') {
     // 取勾选的叶子节点即可，避免把父节点也写进规则
     const checked = orgTreeRef.value?.getCheckedKeys(true) || []
@@ -564,6 +565,7 @@ async function openEdit(row) {
 }
 
 async function onSubmit() {
+  if (saving.value) return
   if (!(await validateOrWarn(formRef.value))) return
   saving.value = true
   try {

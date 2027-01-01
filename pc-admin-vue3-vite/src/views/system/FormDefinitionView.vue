@@ -292,6 +292,7 @@ function formatSchema() {
 }
 
 async function onSave() {
+  if (saving.value) return
   const code = form.formCode.trim()
   if (!code) {
     ElMessage.warning('请填写表单编码')

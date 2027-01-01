@@ -336,6 +336,7 @@ async function openEdit(row) {
 }
 
 async function onSubmit() {
+  if (saving.value) return
   // 校验失败必须给出可见提示：只让字段变红时，用户在弹窗底部点「保存」看不到任何反应（E2E F8）。
   if (!(await validateOrWarn(formRef))) return
   saving.value = true
@@ -373,6 +374,7 @@ function openReset(row) {
 }
 
 async function submitReset() {
+  if (saving.value) return
   if (!(await validateOrWarn(resetRef.value))) return
   saving.value = true
   try {

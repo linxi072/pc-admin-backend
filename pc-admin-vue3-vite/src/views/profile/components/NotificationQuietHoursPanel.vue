@@ -135,6 +135,7 @@ function reset() {
 }
 
 async function onSave() {
+  if (saving.value) return
   // 与服务端同口径的前置校验：起止相同即退化窗口（半开区间下语义歧义）
   if (form.value.startTime === form.value.endTime) {
     ElMessage.warning('免打扰开始时间与结束时间不能相同')

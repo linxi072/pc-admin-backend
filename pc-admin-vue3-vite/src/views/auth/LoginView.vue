@@ -181,6 +181,7 @@ function resetChangeDlg() {
 }
 
 async function submitChange() {
+  if (changeDlg.loading) return
   if (!(await validateOrWarn(changeFormRef.value))) return
   if (changeDlg.form.newPassword !== changeDlg.form.confirmPassword) {
     ElMessage.warning('两次输入的新密码不一致')
@@ -231,6 +232,7 @@ function resetForgotDlg() {
 }
 
 async function submitForgot() {
+  if (forgotDlg.loading) return
   if (!(await validateOrWarn(forgotFormRef.value))) return
   // 手机号/邮箱二选一：与后端 ForgotPasswordRules.hasVerifier 同效（服务端为权威）
   if (!forgotDlg.form.mobile.trim() && !forgotDlg.form.email.trim()) {

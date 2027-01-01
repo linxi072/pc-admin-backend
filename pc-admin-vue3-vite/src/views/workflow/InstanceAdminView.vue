@@ -340,6 +340,7 @@ function openReassign(row) {
 }
 
 async function submitReassign() {
+  if (submitting.value) return
   if (!reassignForm.toUserId) return
   submitting.value = true
   acting.value = currentRow.value.processInstanceId + ':reassign'
@@ -385,6 +386,7 @@ function openMigrate(row) {
 }
 
 async function submitMigrate() {
+  if (submitting.value) return
   if (!migrateForm.toProcessDefinitionId) return
   submitting.value = true
   acting.value = currentRow.value.processInstanceId + ':migrate'

@@ -179,6 +179,7 @@ async function onValidate() {
 }
 
 async function onSubmit() {
+  if (submitting.value) return
   if (!dynamicFormRef.value || !selectedCode.value) return
   const ok = await dynamicFormRef.value.validate()
   if (!ok) {

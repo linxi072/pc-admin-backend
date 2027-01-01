@@ -424,6 +424,7 @@ function onChannelChange() {
 }
 
 async function onSubmit() {
+  if (saving.value) return
   if (!(await validateOrWarn(formRef.value))) return
   saving.value = true
   try {

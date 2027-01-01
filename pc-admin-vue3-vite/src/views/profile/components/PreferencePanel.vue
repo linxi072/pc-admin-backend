@@ -145,6 +145,7 @@ function reset() {
 }
 
 async function onSave() {
+  if (saving.value) return
   saving.value = true
   try {
     // 全量提交：开关语义简单，全量可避免部分更新带来的状态歧义

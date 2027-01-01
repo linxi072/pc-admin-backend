@@ -488,6 +488,7 @@ async function load() {
 }
 
 async function saveDraft() {
+  if (saving.value) return
   if (!validate()) return
   saving.value = true
   try {

@@ -390,6 +390,7 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
+  if (saving.value) return
   // 校验失败时 validate() 会 reject，须捕获避免 Uncaught (in promise)
   if (!(await validateOrWarn(formRef.value))) return
   const body = {

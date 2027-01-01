@@ -254,6 +254,7 @@ function openEditType(row) {
 }
 
 async function onSubmitType() {
+  if (saving.value) return
   if (!(await validateOrWarn(typeFormRef.value))) return
   saving.value = true
   try {
@@ -307,6 +308,7 @@ function openEditData(row) {
 }
 
 async function onSubmitData() {
+  if (saving.value) return
   if (!(await validateOrWarn(dataFormRef.value))) return
   saving.value = true
   try {

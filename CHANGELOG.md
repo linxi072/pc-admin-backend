@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 前端提交防重：为 39 处设置 `saving`/`submitting`/`loading` 标志的提交入口补齐在途检查，覆盖登录密码修改与
+  找回、定时任务、CMS、表单/模板、IM、告警规则、个人偏好与系统管理等视图，避免重复点击或键盘连续触发
+  造成并发写库与重复提示
 - 轮询指标代次：`RuntimeMonitorView.loadMetrics`、`NoticeView` 未读站内信/公告计数补齐请求代次屏障与
   卸载失效守卫，`NotificationBell` 卸载时作废在途汇总/近期/已读请求，避免旧轮询响应覆盖新状态
 - 大小写归一化区域无关：全部协议/枚举值的 `toLowerCase()` / `toUpperCase()` 统一改为

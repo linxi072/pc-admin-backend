@@ -142,6 +142,7 @@ function openInject() {
 }
 
 async function onSubmit() {
+  if (submitting.value) return
   if (!form.pathPattern || !form.pathPattern.trim()) {
     ElMessage.warning('请输入路径匹配')
     return

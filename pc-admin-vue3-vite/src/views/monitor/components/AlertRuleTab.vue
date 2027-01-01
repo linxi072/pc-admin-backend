@@ -275,6 +275,7 @@ function resetForm() {
 }
 
 async function submit() {
+  if (saving.value) return
   try {
     await formRef.value.validate()
   } catch {

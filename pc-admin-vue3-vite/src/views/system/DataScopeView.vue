@@ -216,6 +216,7 @@ function confirmOrgDialog() {
 }
 
 async function saveRow(row) {
+  if (row.saving) return
   // 未选择数据范围时不提交：空白表示「尚未配置」，直接提交会把空串当作 scopeType 送给后端
   if (!row.scopeType) {
     ElMessage.warning('未配置（默认仅本人）')

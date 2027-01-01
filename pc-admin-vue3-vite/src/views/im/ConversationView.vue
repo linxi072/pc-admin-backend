@@ -206,6 +206,7 @@ function parseMemberIds(text) {
 }
 
 async function onCreateSubmit() {
+  if (submitting.value) return
   if (!(await validateOrWarn(createFormRef.value))) return
   const memberIds = parseMemberIds(memberIdsText.value)
   if (memberIds.length === 0) {
@@ -244,6 +245,7 @@ function openAddMember(row) {
 }
 
 async function onAddMemberSubmit() {
+  if (submitting.value) return
   if (!(await validateOrWarn(addMemberFormRef.value))) return
   submitting.value = true
   try {

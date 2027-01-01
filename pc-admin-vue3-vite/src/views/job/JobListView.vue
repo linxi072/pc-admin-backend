@@ -604,6 +604,7 @@ function validateForm() {
 }
 
 async function onSubmit() {
+  if (dialog.saving) return
   const err = validateForm()
   if (err) {
     ElMessage.warning(err)

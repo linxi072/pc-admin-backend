@@ -393,6 +393,7 @@ function resetEditForm() {
 }
 
 async function onSave() {
+  if (saving.value) return
   if (!(await validateOrWarn(editFormRef.value))) return
   saving.value = true
   try {

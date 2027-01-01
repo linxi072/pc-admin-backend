@@ -195,6 +195,7 @@ function reset() {
 }
 
 async function onSave() {
+  if (saving.value) return
   const before = JSON.parse(snapshot.value)
   const beforeMap = new Map(before.map((r) => [r.channel, r.states]))
   // 局部更新：仅提交发生变化的格子，未提交的保持原值

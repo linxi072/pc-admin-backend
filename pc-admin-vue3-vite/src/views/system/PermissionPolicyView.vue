@@ -277,6 +277,7 @@ function confirmOrgDialog() {
 }
 
 async function saveDataScopeRow(row) {
+  if (row.saving) return
   if (!row.scopeType) {
     ElMessage.warning('未配置（默认仅本人），请先选择数据范围')
     return
@@ -307,6 +308,7 @@ function onColumnToggle(row, val) {
 }
 
 async function saveColumnPermissions() {
+  if (columnSaving.value) return
   columnSaving.value = true
   try {
     const codes = columnRows.value.filter((r) => r.granted).map((r) => r.code)

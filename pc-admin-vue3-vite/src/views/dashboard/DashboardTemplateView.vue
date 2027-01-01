@@ -385,6 +385,7 @@ async function openEdit(row) {
 }
 
 async function onSubmit() {
+  if (submitting.value) return
   if (!(await validateOrWarn(formRef.value))) return
   // 布局 JSON 以 textarea 最新内容为准（允许直接手写 JSON）；非法 JSON 阻断提交
   if (jsonError.value) {

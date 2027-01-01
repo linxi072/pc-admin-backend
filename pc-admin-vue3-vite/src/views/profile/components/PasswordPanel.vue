@@ -94,6 +94,7 @@ function reset() {
 }
 
 async function onSubmit() {
+  if (submitting.value) return
   if (!(await validateOrWarn(formRef.value))) return
 
   submitting.value = true
