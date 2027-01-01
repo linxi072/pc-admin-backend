@@ -271,7 +271,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { Search, RefreshLeft, Download, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { pageAuditLogs, pageAuditLogsKeyset, auditLogSummary, auditLogTrace, auditLogRetention } from '@/api/audit'
@@ -391,6 +391,8 @@ function applySummary(summaryResult) {
 
 let loadSeq = 0
 let traceSeq = 0
+let retentionSeq = 0
+let unmounted = false
 
 async function fetchOffsetPage(stale) {
   const [pageResult, summaryResult] = await Promise.allSettled([
@@ -433,8 +435,9 @@ async function fetchKeysetPage(stale) {
 }
 
 async function load() {
+  if (unmounted) return
   const seq = ++loadSeq
-  const stale = () => seq !== loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   loadError.value = ''
   try {
@@ -514,16 +517,17 @@ const opTagType = (t) =>
   ({ CREATE: 'success', UPDATE: 'warning', DELETE: 'danger', EXPORT: 'info' })[t] || ''
 
 async function openTrace(traceId) {
+  if (unmounted) return
   const seq = ++traceSeq
   activeTraceId.value = traceId
   traceVisible.value = true
   traceLoading.value = true
   try {
     const list = await auditLogTrace(traceId)
-    if (seq !== traceSeq || !traceVisible.value) return
+    if (seq !== traceSeq || !traceVisible.value || unmounted) return
     traceRows.value = list || []
   } catch (e) { /* 已提示 */ } finally {
-    if (seq === traceSeq) traceLoading.value = false
+    if (seq === traceSeq && !unmounted) traceLoading.value = false
   }
 }
 
@@ -531,8 +535,12 @@ const fmtMs = (v) => (v === null || v === undefined ? '--' : `${v} ms`)
 
 /** 加载留存策略（仅读取配置，与筛选无关）。 */
 async function loadRetention() {
+  if (unmounted) return
+  const seq = ++retentionSeq
   try {
-    retention.value = await auditLogRetention()
+    const data = await auditLogRetention()
+    if (seq !== retentionSeq || unmounted) return
+    retention.value = data
   } catch (e) {
     // 响应拦截器已弹错误提示
   }
@@ -543,28 +551,30 @@ async function loadRetention() {
  * 仅透传后端 AuditLogExportTask 实际消费的筛选参数；导出文件即便持敏感权限也一律脱敏。
  */
 async function onExport(format = 'CSV') {
+  if (exporting.value || unmounted) return
+  const params = {
+    code: 'audit-logs',
+    format,
+    moduleCode: query.moduleCode || undefined,
+    operationType: query.operationType || undefined,
+    operatorName: query.operatorName || undefined,
+    keyword: query.keyword || undefined
+  }
+  if (dateRange.value && dateRange.value.length === 2) {
+    params.startTime = dateRange.value[0]
+    params.endTime = dateRange.value[1]
+  }
   exporting.value = format
   try {
-    const params = {
-      code: 'audit-logs',
-      format,
-      moduleCode: query.moduleCode || undefined,
-      operationType: query.operationType || undefined,
-      operatorName: query.operatorName || undefined,
-      keyword: query.keyword || undefined
-    }
-    if (dateRange.value && dateRange.value.length === 2) {
-      params.startTime = dateRange.value[0]
-      params.endTime = dateRange.value[1]
-    }
     const resp = await downloadExport(params)
+    if (unmounted) return
     const ok = await saveBlobFromResponse(
       resp,
       'audit-log',
       format === 'XLSX' ? 'xlsx' : 'csv',
       '审计日志导出失败'
     )
-    if (ok) ElMessage.success('导出成功')
+    if (ok && !unmounted) ElMessage.success('导出成功')
   } catch (e) {
     // 响应拦截器已弹错误提示
   } finally {
@@ -575,6 +585,12 @@ async function onExport(format = 'CSV') {
 onMounted(() => {
   load()
   loadRetention()
+})
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  traceSeq++
+  retentionSeq++
 })
 </script>
 

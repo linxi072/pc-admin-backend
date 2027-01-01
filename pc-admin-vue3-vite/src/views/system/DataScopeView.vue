@@ -109,7 +109,7 @@
 
 <script setup>
 
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { listRoles, listRoleDataScopes, saveRoleDataScope } from '@/api/role'
@@ -138,14 +138,23 @@ const SCOPE_OPTIONS = [
   { value: 'CUSTOM', label: '自定义部门' }
 ]
 
+let rolesSeq = 0
+let orgTreeSeq = 0
+let unmounted = false
+
 async function loadRoles() {
+  if (unmounted) return
+  const seq = ++rolesSeq
+  const stale = () => seq !== rolesSeq || unmounted
   roleLoading.value = true
   try {
-    roles.value = (await listRoles()) || []
+    const data = await listRoles()
+    if (stale()) return
+    roles.value = data || []
   } catch (e) {
     // 拦截器已统一提示
   } finally {
-    roleLoading.value = false
+    if (!stale()) roleLoading.value = false
   }
 }
 
@@ -157,13 +166,13 @@ let loadSeq = 0
 
 async function loadRows() {
   const roleId = selectedRoleId.value
-  if (!roleId) {
+  if (!roleId || unmounted) {
     loadSeq++
-    rows.value = []
+    if (!unmounted) rows.value = []
     return
   }
   const seq = ++loadSeq
-  const stale = () => seq !== loadSeq || roleId !== selectedRoleId.value
+  const stale = () => seq !== loadSeq || roleId !== selectedRoleId.value || unmounted
   loading.value = true
   error.value = ''
   try {
@@ -201,6 +210,7 @@ function onScopeChange(row) {
 }
 
 function openOrgDialog(row) {
+  if (unmounted) return
   dialogRow.value = row
   orgDialogVisible.value = true
   nextTick(() => {
@@ -216,7 +226,7 @@ function confirmOrgDialog() {
 }
 
 async function saveRow(row) {
-  if (row.saving) return
+  if (row.saving || unmounted) return
   // 未选择数据范围时不提交：空白表示「尚未配置」，直接提交会把空串当作 scopeType 送给后端
   if (!row.scopeType) {
     ElMessage.warning('未配置（默认仅本人）')
@@ -226,13 +236,16 @@ async function saveRow(row) {
     ElMessage.warning('自定义范围必须至少选择一个部门')
     return
   }
+  const roleId = selectedRoleId.value
+  const payload = {
+    resourceCode: row.resourceCode,
+    scopeType: row.scopeType,
+    orgIds: row.scopeType === 'CUSTOM' ? [...row.orgIds] : []
+  }
   row.saving = true
   try {
-    await saveRoleDataScope(selectedRoleId.value, {
-      resourceCode: row.resourceCode,
-      scopeType: row.scopeType,
-      orgIds: row.scopeType === 'CUSTOM' ? row.orgIds : []
-    })
+    await saveRoleDataScope(roleId, payload)
+    if (unmounted) return
     ElMessage.success('数据权限已保存')
     await loadRows()
   } catch (e) {
@@ -244,13 +257,22 @@ async function saveRow(row) {
 
 onMounted(() => {
   loadRoles()
+  const seq = ++orgTreeSeq
   orgTree()
     .then((data) => {
+      if (seq !== orgTreeSeq || unmounted) return
       orgTreeData.value = data || []
     })
     .catch(() => {
+      if (seq !== orgTreeSeq || unmounted) return
       orgTreeData.value = []
     })
+})
+onBeforeUnmount(() => {
+  unmounted = true
+  rolesSeq++
+  orgTreeSeq++
+  loadSeq++
 })
 </script>
 
