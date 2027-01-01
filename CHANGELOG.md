@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 告警指标租户隔离：`MetricSampler.countErrorLogs` 原生计数查询补齐
+  `SqlWriters.withTenant`，与异步审计写入的租户作用域保持一致，避免强制隔离下其他租户的
+  错误日志触发本租户 `ERROR_LOG_COUNT` 告警
 - IM 会话与接口扫描异常收口：`ConversationView.load` 补齐请求代次与卸载守卫，
   创建会话/加成员/退出/删除处理器与 `ApiResourceView.onScan` 补齐 `catch`，
   避免后端业务拒绝产生未处理 Promise 拒绝或旧列表覆盖新状态

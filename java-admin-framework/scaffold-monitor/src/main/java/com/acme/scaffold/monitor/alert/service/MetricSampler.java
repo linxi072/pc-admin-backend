@@ -7,6 +7,7 @@ import com.acme.scaffold.monitor.service.NPlusOneService;
 import com.acme.scaffold.monitor.service.RuntimeMetricsCollector;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
+import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
@@ -115,7 +116,9 @@ public class MetricSampler {
     private long countErrorLogs() {
         Long count = dsl.selectCount()
                 .from(SqlTables.SYS_OPERATION_LOG.table())
-                .where(SqlTables.SYS_OPERATION_LOG.field("success", Integer.class).eq(0))
+                // 与审计写入租户作用域保持一致，避免强制隔离下把其他租户的错误日志计入本租户告警
+                .where(SqlWriters.withTenant(SqlTables.SYS_OPERATION_LOG,
+                        SqlTables.SYS_OPERATION_LOG.field("success", Integer.class).eq(0)))
                 .and(SqlTables.SYS_OPERATION_LOG.field("occurred_at", LocalDateTime.class)
                         .ge(LocalDateTime.now().minusMinutes(ERROR_LOG_WINDOW_MINUTES)))
                 .fetchOne(0, Long.class);
