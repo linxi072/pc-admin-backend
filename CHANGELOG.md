@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 机构树缓存租户隔离：`OrgService.orgScopeKey` 在数据权限签名前追加 `T<tenantId>:` / `BYPASS:`
+  作用域前缀，封堵强制租户隔离下同权限签名的跨租户机构树串缓存；补充 `OrgScopeKeyTest`（2 例）
 - 嵌套数据权限上下文：`DataScopeAspect` 在进入前保存外层 `DataScopeContext`，`finally` 中按栈恢复
   而非直接 `clear`，避免嵌套 `@DataScope` 调用返回后外层因上下文缺失触发 fail-closed 空查询；
   补充 `DataScopeAspectNestingTest`（1 例）

@@ -1,6 +1,7 @@
 package com.acme.scaffold.system.org.application;
 
 import com.acme.scaffold.common.error.CommonErrorCode;
+import com.acme.scaffold.common.tenant.TenantContext;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.tree.TreeBuilder;
 import com.acme.scaffold.common.validation.RecordStatus;
@@ -51,10 +52,10 @@ public class OrgService {
     /** 部门资源的编码，与 {@code sys_role_data_scope.resource_code} 对应。 */
     public static final String RESOURCE_CODE = "system:org";
 
-    /** 机构树缓存名；键为数据权限范围签名（见 {@link #orgScopeKey()}），确保不同权限用户互不串缓存。 */
+    /** 机构树缓存名；键为「租户作用域 + 数据权限范围签名」（见 {@link #orgScopeKey()}）。 */
     public static final String ORG_TREE_CACHE = "org-tree";
 
-    /** 数据权限范围签名的「不限制」键。 */
+    /** 数据权限范围签名的「不限制」后缀（实际键含租户前缀）。 */
     public static final String SCOPE_ALL_KEY = "ALL";
 
     private final DSLContext dsl;
@@ -100,25 +101,28 @@ public class OrgService {
     }
 
     /**
-     * 机构树缓存键：以数据权限范围签名隔离，避免跨权限缓存串味。
+     * 机构树缓存键：以「租户作用域 + 数据权限范围签名」隔离，避免跨租户与跨权限缓存串味。
      * 与 {@link DataScopeConditions#of} 的 org 维度语义保持一致：
-     * 不限制 / 空集合降级 → {@value #SCOPE_ALL_KEY}；仅本人 → {@code SELF:<userId>}；
-     * 机构集合 → {@code ORG:<升序逗号分隔的 id>}。
+     * 前缀为 {@code T<tenantId>:}（旁路 {@code BYPASS:}）；不限制 / 空集合降级 → {@value #SCOPE_ALL_KEY}；
+     * 仅本人 → {@code SELF:<userId>}；机构集合 → {@code ORG:<升序逗号分隔的 id>}。
      */
     public String orgScopeKey() {
+        // sys_org 属租户隔离表，缓存键必须绑定租户作用域；跨租户旁路使用独立前缀，避免污染租户缓存
+        String prefix = TenantContext.isBypass() ? "BYPASS:"
+                : "T" + (TenantContext.isSet() ? TenantContext.requireTenantId() : 0L) + ":";
         DataScopeContext.Scope scope = DataScopeContext.current();
         if (scope == null || scope.result() == null || scope.result().unrestricted()) {
-            return SCOPE_ALL_KEY;
+            return prefix + SCOPE_ALL_KEY;
         }
         DataScopeResult result = scope.result();
         if (result.selfOnly()) {
-            return "SELF:" + scope.userId();
+            return prefix + "SELF:" + scope.userId();
         }
         Set<Long> orgIds = result.orgIds();
         if (orgIds == null || orgIds.isEmpty()) {
-            return SCOPE_ALL_KEY;
+            return prefix + SCOPE_ALL_KEY;
         }
-        return "ORG:" + orgIds.stream().sorted().map(String::valueOf).collect(Collectors.joining(","));
+        return prefix + "ORG:" + orgIds.stream().sorted().map(String::valueOf).collect(Collectors.joining(","));
     }
 
     /** parentId 归一：null 视作顶级（0）。TreeBuilder 分组 / 顶层判定共用。 */
