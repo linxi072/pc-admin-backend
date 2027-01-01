@@ -116,7 +116,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick, Download, CopyDocument } from '@element-plus/icons-vue'
 import { codegenTables, codegenTableMeta, codegenPreview, codegenDownload } from '@/api/codegen'
@@ -216,6 +216,7 @@ async function onPreview() {
 }
 
 async function onDownload() {
+  if (downloading.value) return
   downloading.value = true
   try {
     const resp = await codegenDownload(currentOption())
@@ -248,6 +249,9 @@ const fileName = (path) => path.substring(path.lastIndexOf('/') + 1)
 const langType = (lang) => ({ JAVA: 'primary', VUE: 'success', JS: 'warning', SQL: 'info' }[lang] || 'info')
 
 onMounted(loadTables)
+onBeforeUnmount(() => {
+  previewSeq++
+})
 </script>
 
 <style scoped>

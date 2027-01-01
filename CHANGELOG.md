@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 代码生成与混沌控制面异步守卫：`ScaffoldView.onGenerate` 与 `CodegenView.onDownload`
+  补在途防重，三视图卸载时作废旧在途代次；`ChaosView.load` 补请求代次与卸载守卫，
+  避免快速刷新/操作后旧故障列表回写
 - 登录与头像上传在途防重：`LoginView.onSubmit` 在异步表单校验前检查 `loading`，
   `ProfileCard.doUpload` 检查 `uploading`，避免重复点击导致单次验证码并发消费或多次头像上传
 - 审批操作在途防重：`TaskView` 的通过/驳回、转办、委派、交还及 `PortalView` 的审批、转办/委派、

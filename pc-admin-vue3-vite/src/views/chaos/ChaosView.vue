@@ -78,7 +78,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Delete, Refresh, CircleClose } from '@element-plus/icons-vue'
 import { listFaults, injectFault, releaseFault, clearFaults } from '@/api/chaos'
@@ -120,20 +120,27 @@ function resetForm() {
   form.description = ''
 }
 
+let loadSeq = 0
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await listFaults()
+    if (stale()) return
     faults.value = data || []
     denied.value = false
   } catch (e) {
+    if (stale()) return
     if (isFeatureDisabled(e)) {
       denied.value = true
       return
     }
     faults.value = []
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -157,6 +164,7 @@ async function onSubmit() {
       probability: form.probability,
       description: form.description || null
     })
+    if (unmounted) return
     ElMessage.success('故障注入成功')
     dialogVisible.value = false
     load()
@@ -198,4 +206,7 @@ async function onClearAll() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+})
 </script>

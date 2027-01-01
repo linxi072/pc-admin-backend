@@ -89,7 +89,7 @@
 
 <script setup>
 
-import { ref, reactive } from 'vue'
+import { ref, reactive, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { MagicStick, RefreshLeft } from '@element-plus/icons-vue'
 import { generateScaffold } from '@/api/ai'
@@ -100,6 +100,7 @@ const result = ref(null)
 let genSeq = 0
 
 async function onGenerate() {
+  if (loading.value) return
   if (!form.prompt || !form.prompt.trim()) {
     ElMessage.warning('请输入提示词')
     return
@@ -128,6 +129,10 @@ function onReset() {
   form.prompt = ''
   result.value = null
 }
+
+onBeforeUnmount(() => {
+  genSeq++
+})
 </script>
 
 <style scoped>
