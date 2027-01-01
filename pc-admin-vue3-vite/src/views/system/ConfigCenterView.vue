@@ -48,7 +48,7 @@
 
 <script setup>
 
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { getConfigStatus, getConfigSnapshot, refreshConfig } from '@/api/configCenter'
@@ -64,11 +64,12 @@ const lastRefreshCount = ref(null)
 const snapshotRows = ref([])
 
 let loadSeq = 0
+let unmounted = false
 
 async function load() {
   const seq = ++loadSeq
   const p = prefix.value
-  const stale = () => seq !== loadSeq || p !== prefix.value
+  const stale = () => seq !== loadSeq || p !== prefix.value || unmounted
   loading.value = true
   statusLoading.value = true
   try {
@@ -97,13 +98,15 @@ async function load() {
 }
 
 async function onRefresh() {
+  if (refreshing.value || unmounted) return
   refreshing.value = true
   try {
     const res = await refreshConfig()
+    if (unmounted) return
     const cnt = res?.effectiveCount ?? 0
     lastRefreshCount.value = cnt
     ElMessage.success(`热刷新成功，已生效 ${cnt} 条`)
-    load()
+    await load()
   } catch (e) {
     // 拦截器已提示
   } finally {
@@ -112,4 +115,9 @@ async function onRefresh() {
 }
 
 onMounted(load)
+
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>

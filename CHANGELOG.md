@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 配置中心热刷新防重与卸载守卫：`ConfigCenterView.onRefresh` 入口检查 `refreshing` 与卸载标记，
+  `load` 复用 `loadSeq` 并在卸载时作废在途状态，避免重复触发热刷新和旧快照回写
 - 工作流设计器发布防重与加载代次守卫：`WorkflowDesigner` 的保存/发布/取消发布入口统一检查 `saving`/`publishing`
   与卸载标记，确认弹窗返回后复核在途状态；异步加载与 BPMN 预览补请求代次，避免重复发布生成多余版本与旧响应回写
 - 工作流定义列表在途防重与异步守卫：`DesignListView` 为创建、发布/取消发布、删除补齐入口级在途检查，
