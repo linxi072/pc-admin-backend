@@ -113,6 +113,7 @@ function beforeUpload(file) {
 }
 
 async function doUpload({ file }) {
+  if (uploading.value) return
   uploading.value = true
   try {
     const next = await uploadAvatar(file)

@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 登录与头像上传在途防重：`LoginView.onSubmit` 在异步表单校验前检查 `loading`，
+  `ProfileCard.doUpload` 检查 `uploading`，避免重复点击导致单次验证码并发消费或多次头像上传
 - 审批操作在途防重：`TaskView` 的通过/驳回、转办、委派、交还及 `PortalView` 的审批、转办/委派、
   更多操作、发起流程入口统一增加 `acting` 在途检查，避免重复点击生成不同 `operationId`
   并发推进同一审批任务

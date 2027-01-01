@@ -281,6 +281,7 @@ async function fetchCaptcha() {
 }
 
 async function onSubmit() {
+  if (loading.value) return
   if (!(await validateOrWarn(formRef.value))) return
   if (!captcha.token) {
     ElMessage.warning('验证码加载失败，请稍后重试')
