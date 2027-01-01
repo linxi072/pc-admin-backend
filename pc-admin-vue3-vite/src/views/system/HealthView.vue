@@ -100,6 +100,8 @@ const loading = ref(false)
 const autoRefresh = ref(false)
 const lastRefresh = ref(null)
 let timer = null
+// 请求代次屏障：手动刷新与 10s 轮询可能交叠，旧响应不得覆盖新探针结果
+let refreshSeq = 0
 
 const lastRefreshText = computed(() =>
   lastRefresh.value ? lastRefresh.value.toLocaleTimeString() : ''
@@ -128,18 +130,27 @@ function formatValue(val) {
 }
 
 async function refresh() {
+  const seq = ++refreshSeq
   loading.value = true
   liveLoading.value = true
   readyLoading.value = true
   try {
     const [l, r] = await Promise.all([getLiveness(), getReadiness()])
+    if (seq !== refreshSeq) return
     live.value = l
     ready.value = r
     lastRefresh.value = new Date()
+  } catch {
+    if (seq === refreshSeq) {
+      live.value = null
+      ready.value = null
+    }
   } finally {
-    loading.value = false
-    liveLoading.value = false
-    readyLoading.value = false
+    if (seq === refreshSeq) {
+      loading.value = false
+      liveLoading.value = false
+      readyLoading.value = false
+    }
   }
 }
 
@@ -154,6 +165,7 @@ function onAutoToggle(on) {
 }
 
 onBeforeUnmount(() => {
+  refreshSeq++
   if (timer) clearInterval(timer)
 })
 
