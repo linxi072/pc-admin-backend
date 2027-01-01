@@ -106,7 +106,7 @@
 
 <script setup>
 
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { RefreshLeft } from '@element-plus/icons-vue'
 import { listForms, getFormSchema, submitForm, listSubmissions } from '@/api/formDefinition'
@@ -128,24 +128,35 @@ const submissionTotal = ref(0)
 const submissionPage = ref(1)
 const submissionPageSize = ref(10)
 
+let formsSeq = 0
+let schemaSeq = 0
+let submissionsSeq = 0
+let unmounted = false
+
 const schemaTitle = computed(() => schema.value?.title || schema.value?.formName || selectedCode.value)
 const formattedModel = computed(() => JSON.stringify(formData.value, null, 2))
 
 async function loadForms() {
+  if (unmounted) return
+  const seq = ++formsSeq
   listLoading.value = true
   try {
-    forms.value = await listForms()
+    const list = await listForms()
+    if (seq !== formsSeq || unmounted) return
+    forms.value = list
     // 默认选中首个启用中表单（如试点表单 contact-feedback）
     if (!selectedCode.value) {
       const first = forms.value.find((f) => f.enabled)
       if (first) await onFormChange(first.formCode)
     }
   } finally {
-    listLoading.value = false
+    if (seq === formsSeq && !unmounted) listLoading.value = false
   }
 }
 
 async function onFormChange(code) {
+  if (unmounted) return
+  const seq = ++schemaSeq
   selectedCode.value = code
   schema.value = null
   schemaText.value = ''
@@ -153,8 +164,8 @@ async function onFormChange(code) {
   submissionPage.value = 1
   try {
     const view = await getFormSchema(code)
-    // 快速切换表单时丢弃旧响应，避免 A 的 schema 覆盖 B 后按 B 的 code 提交 A 的字段
-    if (selectedCode.value !== code) return
+    // 快速切换表单或离开页面时丢弃旧响应，避免 A 的 schema 覆盖 B 后按 B 的 code 提交 A 的字段
+    if (selectedCode.value !== code || seq !== schemaSeq || unmounted) return
     schema.value = JSON.parse(view.schemaJson)
     schemaText.value = JSON.stringify(schema.value, null, 2)
     await loadSubmissions()
@@ -164,57 +175,62 @@ async function onFormChange(code) {
 }
 
 async function onValidate() {
-  if (!dynamicFormRef.value) return
+  if (validating.value || unmounted || !dynamicFormRef.value) return
   validating.value = true
   try {
     const ok = await dynamicFormRef.value.validate()
+    if (unmounted) return
     if (ok) {
       ElMessage.success('校验通过，数据见右侧实时模型')
     } else {
       ElMessage.warning('存在校验未通过的字段')
     }
   } finally {
-    validating.value = false
+    if (!unmounted) validating.value = false
   }
 }
 
 async function onSubmit() {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   if (!dynamicFormRef.value || !selectedCode.value) return
   const ok = await dynamicFormRef.value.validate()
+  if (submitting.value || unmounted) return
   if (!ok) {
     ElMessage.warning('存在校验未通过的字段')
     return
   }
+  // 固定提交目标与载荷，避免提交期间切换表单或修改字段造成参数漂移
+  const code = selectedCode.value
+  const payload = { ...formData.value }
   submitting.value = true
   try {
-    await submitForm(selectedCode.value, formData.value)
+    await submitForm(code, payload)
+    if (unmounted) return
     ElMessage.success('提交成功，记录已保存')
     submissionPage.value = 1
     await loadSubmissions()
   } catch (e) {
     /* 拦截器已统一提示（含后端校验失败信息） */
   } finally {
-    submitting.value = false
+    if (!unmounted) submitting.value = false
   }
 }
 
 async function loadSubmissions() {
   const code = selectedCode.value
-  if (!code) return
+  if (!code || unmounted) return
+  const seq = ++submissionsSeq
+  const params = { page: submissionPage.value, size: submissionPageSize.value }
   submissionsLoading.value = true
   try {
-    const res = await listSubmissions(code, {
-      page: submissionPage.value,
-      size: submissionPageSize.value
-    })
-    if (selectedCode.value !== code) return
+    const res = await listSubmissions(code, params)
+    if (selectedCode.value !== code || seq !== submissionsSeq || unmounted) return
     submissions.value = res.records || []
     submissionTotal.value = res.total || 0
   } catch (e) {
     /* 拦截器已统一提示 */
   } finally {
-    submissionsLoading.value = false
+    if (seq === submissionsSeq && !unmounted) submissionsLoading.value = false
   }
 }
 
@@ -237,6 +253,12 @@ function pretty(json) {
 }
 
 onMounted(loadForms)
+onBeforeUnmount(() => {
+  unmounted = true
+  formsSeq++
+  schemaSeq++
+  submissionsSeq++
+})
 </script>
 
 <style scoped>

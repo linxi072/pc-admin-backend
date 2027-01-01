@@ -185,7 +185,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Edit, Delete, Refresh, View, Rank } from '@element-plus/icons-vue'
 import {
@@ -315,17 +315,22 @@ function onDrop(targetIndex) {
 let listSeq = 0
 let editSeq = 0
 let previewSeq = 0
+let acting = false
+let unmounted = false
+const stale = (seq) => seq !== listSeq || unmounted
 
 async function load() {
+  if (unmounted) return
   const seq = ++listSeq
   loading.value = true
   try {
-    const data = await pageDashboardTemplates({ ...query })
-    if (seq !== listSeq) return
+    const params = { ...query }
+    const data = await pageDashboardTemplates(params)
+    if (stale(seq)) return
     rows.value = data.records || []
     total.value = data.total ?? 0
   } finally {
-    if (seq === listSeq) loading.value = false
+    if (!stale(seq)) loading.value = false
   }
 }
 
@@ -360,10 +365,11 @@ function openCreate() {
 }
 
 async function openEdit(row) {
+  if (unmounted) return
   const seq = ++editSeq
   try {
     const detail = await getDashboardTemplate(row.id)
-    if (seq !== editSeq) return
+    if (seq !== editSeq || unmounted) return
     form.id = detail.id
     form.templateCode = detail.templateCode || ''
     form.templateName = detail.templateName || ''
@@ -385,8 +391,9 @@ async function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (submitting.value || unmounted) return
   // 布局 JSON 以 textarea 最新内容为准（允许直接手写 JSON）；非法 JSON 阻断提交
   if (jsonError.value) {
     ElMessage.warning('布局 JSON 存在错误，请先修正再提交')
@@ -400,45 +407,48 @@ async function onSubmit() {
     editorTab.value = 'layout'
     return
   }
+  const editing = isEdit.value
+  const body = {
+    id: form.id,
+    templateCode: form.templateCode,
+    templateName: form.templateName,
+    description: form.description,
+    status: form.status,
+    layoutJson: layoutJsonText.value
+  }
   submitting.value = true
   try {
-    const body = {
-      id: form.id,
-      templateCode: form.templateCode,
-      templateName: form.templateName,
-      description: form.description,
-      status: form.status,
-      layoutJson: layoutJsonText.value
-    }
-    if (isEdit.value) {
+    if (editing) {
       await updateDashboardTemplate(body)
-      ElMessage.success('更新成功')
     } else {
       delete body.id
       await createDashboardTemplate(body)
-      ElMessage.success('创建成功')
     }
+    if (unmounted) return
+    ElMessage.success(editing ? '更新成功' : '创建成功')
     dialogVisible.value = false
     await load()
   } finally {
-    submitting.value = false
+    if (!unmounted) submitting.value = false
   }
 }
 
 async function openPreview(row) {
+  if (unmounted) return
   const seq = ++previewSeq
+  const id = row.id
   previewVisible.value = true
   previewLoading.value = true
   previewTemplate.value = null
   try {
-    const detail = await getDashboardTemplate(row.id)
-    if (seq !== previewSeq || !previewVisible.value) return
+    const detail = await getDashboardTemplate(id)
+    if (seq !== previewSeq || unmounted || !previewVisible.value) return
     previewTemplate.value = detail
     // 打开预览即计一次浏览
-    viewDashboardTemplate(row.id).catch(() => {})
+    viewDashboardTemplate(id).catch(() => {})
     row.viewCount = (row.viewCount ?? 0) + 1
   } catch (e) { /* 已提示 */ } finally {
-    if (seq === previewSeq) previewLoading.value = false
+    if (seq === previewSeq && !unmounted) previewLoading.value = false
   }
 }
 
@@ -452,55 +462,63 @@ const previewCards = computed(() => {
   }
 })
 
-async function onPublish(row) {
-  const confirmed = await ElMessageBox.confirm(`确认发布看板模板「${row.templateName}」吗？发布后可被前台使用。`, '警告', {
+async function runAction(message, action, successText) {
+  if (acting || submitting.value || unmounted) return
+  const confirmed = await ElMessageBox.confirm(message, '警告', {
     type: 'warning',
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
+  if (acting || submitting.value || unmounted) return
+
+  acting = true
   try {
-    await publishDashboardTemplate(row.id)
-    ElMessage.success('发布成功')
+    await action()
+    if (unmounted) return
+    ElMessage.success(successText)
     await load()
   } catch {
     /* 拦截器已统一提示，避免状态机拒绝触发未处理 Promise 拒绝 */
+  } finally {
+    if (!unmounted) acting = false
   }
 }
 
-async function onUnpublish(row) {
-  const confirmed = await ElMessageBox.confirm(`确认撤销发布看板模板「${row.templateName}」吗？撤销后前台不可用。`, '警告', {
-    type: 'warning',
-    confirmButtonText: '确认',
-    cancelButtonText: '取消'
-  }).catch(() => false)
-  if (!confirmed) return
-  try {
-    await unpublishDashboardTemplate(row.id)
-    ElMessage.success('已撤销发布')
-    await load()
-  } catch {
-    /* 拦截器已统一提示 */
-  }
+function onPublish(row) {
+  const id = row.id
+  return runAction(
+    `确认发布看板模板「${row.templateName}」吗？发布后可被前台使用。`,
+    () => publishDashboardTemplate(id),
+    '发布成功'
+  )
 }
 
-async function onDelete(row) {
-  const confirmed = await ElMessageBox.confirm(`确认删除看板模板「${row.templateName}」吗？`, '警告', {
-    type: 'warning',
-    confirmButtonText: '确认',
-    cancelButtonText: '取消'
-  }).catch(() => false)
-  if (!confirmed) return
-  try {
-    await deleteDashboardTemplate(row.id)
-    ElMessage.success('删除成功')
-    await load()
-  } catch {
-    /* 拦截器已统一提示 */
-  }
+function onUnpublish(row) {
+  const id = row.id
+  return runAction(
+    `确认撤销发布看板模板「${row.templateName}」吗？撤销后前台不可用。`,
+    () => unpublishDashboardTemplate(id),
+    '已撤销发布'
+  )
+}
+
+function onDelete(row) {
+  const id = row.id
+  return runAction(
+    `确认删除看板模板「${row.templateName}」吗？`,
+    () => deleteDashboardTemplate(id),
+    '删除成功'
+  )
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  listSeq++
+  editSeq++
+  previewSeq++
+})
 </script>
 
 <style scoped>
