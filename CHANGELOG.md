@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 流程监控越界分页：`WorkflowMonitorService.overdueTasks` 在 `offset >= total` 时直接返回空页，
+  避免越界页无效调用引擎分页查询并收敛 `(int) offset` 边界；补充 `WorkflowMonitorServiceTest`（1 例）
 - 执行观测覆盖：`SqlStatement.fetchCount` / `fetchExists` 补齐 `fireStart` / `fireEnd` 监听回调，
   使分页计数与存在性查询纳入慢 SQL 与 N+1 探测；`DSLContext.fireStart` 在监听钩子异常时清理
   ThreadLocal 避免上下文残留；补充 `SqlStatementListenerTest`（2 例）

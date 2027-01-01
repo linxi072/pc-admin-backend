@@ -129,12 +129,13 @@ public class WorkflowMonitorService {
      */
     public PageResult<OverdueTaskView> overdueTasks(int page, int size) {
         LocalDateTime now = LocalDateTime.now();
-        long total = engine.countOverdueTasks(now);
-        if (total == 0L) {
-            return PageResult.of(PageQuery.of(page, size).page(), PageQuery.of(page, size).size(),
-                    0L, List.of());
-        }
         var query = PageQuery.of(page, size);
+        long total = engine.countOverdueTasks(now);
+        // 越界页直接返回空页：既免去引擎无效分页查询，也让 (int) offset 转换在
+        // PageQuery 的有界语义（MAX_PAGE * MAX_SIZE < Integer.MAX_VALUE）内安全收敛
+        if (total == 0L || query.offset() >= total) {
+            return PageResult.of(query.page(), query.size(), total, List.of());
+        }
         List<WorkflowEnginePort.TaskInfo> tasks =
                 engine.overdueTasks(now, (int) query.offset(), query.limit());
         Map<String, WfInstanceExtDO> instances = instances(tasks.stream()
