@@ -132,6 +132,19 @@ class SensitiveMaskerTest {
     }
 
     @Test
+    void maskSummaryShouldNotMaskSnowflakeIdAsBankCard() {
+        String id = "1987654321234567890";
+        String out = SensitiveMasker.maskSummary("{\"userId\":\"" + id + "\"}");
+        org.junit.jupiter.api.Assertions.assertTrue(out.contains(id), "18 位雪花 ID 不应被误判为银行卡打码");
+        String visa = SensitiveMasker.maskSummary("卡号 4111111111111111");
+        org.junit.jupiter.api.Assertions.assertFalse(visa.contains("4111111111111111"));
+        org.junit.jupiter.api.Assertions.assertTrue(visa.contains("1111"));
+        String idCard = SensitiveMasker.maskSummary("证件 110101199001011234");
+        org.junit.jupiter.api.Assertions.assertFalse(idCard.contains("110101199001011234"));
+        org.junit.jupiter.api.Assertions.assertTrue(idCard.contains("**************1234"));
+    }
+
+    @Test
     void maskSummaryShouldNotTruncateScientificNotation() {
         // 原实现会把 1e5 的前缀 1 替换掉，残留 e5 破坏文本
         String out = SensitiveMasker.maskSummary("{\"count\":1e5}");

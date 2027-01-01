@@ -80,8 +80,22 @@ public final class SensitiveMasker {
     private static final Pattern EMAIL = Pattern.compile("([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
     /** 身份证（18 位，末位可能为 X）。 */
     private static final Pattern ID_CARD = Pattern.compile("(?<!\\d)(\\d{14})([\\dXx]{4})(?!\\d)");
-    /** 银行卡号（12~19 位连续数字；前后不得紧邻其它数字，避免把长订单号误判为卡号）。 */
+    /**
+     * 审计摘要中的身份证：附加第 7~14 位为 1900~2099 年合法月日的出生日期约束，
+     * 避免把 18 位雪花 ID / 订单号当成身份证整体打码而丢失审计排障线索。
+     */
+    private static final Pattern SUMMARY_ID_CARD = Pattern.compile(
+            "(?<!\\d)(\\d{6}(?:19|20)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01]))([\\dXx]{4})(?!\\d)");
+    /** 银行卡号（12~19 位连续数字；前后不得紧邻其它数字）。 */
     private static final Pattern BANK_CARD = Pattern.compile("(?<!\\d)(\\d{12,19})(?!\\d)");
+    /**
+     * 审计摘要中的银行卡号：在「纯数字长串」基础上追加卡组织 IIN 前缀约束，
+     * 避免把 18 位雪花 ID / 长订单号误当银行卡整体打码而丢失排障线索。
+     * 覆盖 Visa / Mastercard / Amex / 银联 / Discover / JCB / Diners 常见号段。
+     */
+    private static final Pattern SUMMARY_BANK_CARD = Pattern.compile(
+            "(?<!\\d)(4\\d{12,18}|5[1-5]\\d{14}|3[47]\\d{13}|62\\d{14,17}"
+                    + "|6011\\d{12}|65\\d{14}|35\\d{14}|3[068]\\d{12})(?!\\d)");
     /** IPv4。 */
     private static final Pattern IPV4 = Pattern.compile("(?<!\\d)(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})(?!\\d)");
 
@@ -134,9 +148,9 @@ public final class SensitiveMasker {
         out = BEARER_TOKEN.matcher(out).replaceAll(MASK);
         out = PHONE.matcher(out).replaceAll(mr -> mr.group(1).substring(0, 3) + "****" + mr.group(1).substring(7));
         out = EMAIL.matcher(out).replaceAll(mr -> maskEmail(mr.group(0)));
-        out = ID_CARD.matcher(out).replaceAll(mr -> "**************" + mr.group(2));
-        // 银行卡号与 IPv4 同属 PII：审计摘要同样不得留明文
-        out = BANK_CARD.matcher(out).replaceAll(mr -> {
+        out = SUMMARY_ID_CARD.matcher(out).replaceAll(mr -> "**************" + mr.group(2));
+        // 银行卡号与 IPv4 同属 PII：审计摘要按卡组织前缀掩码，避免误伤雪花 ID
+        out = SUMMARY_BANK_CARD.matcher(out).replaceAll(mr -> {
             String digits = mr.group(1);
             int keep = Math.min(4, digits.length());
             return "*".repeat(digits.length() - keep) + digits.substring(digits.length() - keep);

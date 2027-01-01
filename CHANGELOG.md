@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 审计摘要身份证/卡号识别收窄：`SensitiveMasker.maskSummary` 为身份证追加出生日期约束、
+  为银行卡追加卡组织 IIN 前缀约束，避免 18 位雪花 ID 被误掩码而丢失审计排障线索，
+  `maskIdCard`/`maskBankCard` 公共契约不变；补充 `SensitiveMaskerTest`（1 例）
 - 下载文件名清洗：`download.parseFileName` 仅保留 `content-disposition` 的基名，
   剔除路径段、引号与控制字符，RFC 5987 非法百分号编码回退默认名；补充 `download.test.js`（5 例）
 - 定时任务视图卸载守卫：`JobListView` 在卸载时作废列表/日志代次并停止轮询，
