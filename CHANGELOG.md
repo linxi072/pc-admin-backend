@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- IM 成员唯一约束：`ddl.sql` 为 `im_conversation_member` 补齐主键与
+  `uk_im_member_conv_user(tenant_id, conversation_id, user_id)`（与 `addMember` 注释契约对齐）；
+  `ImConversationService.addMember` 捕获唯一键冲突并回读胜者行按「已成员/复活」处理，
+  避免并发加成员产生重复活跃成员行、会话列表重复与未读数虚高
 - 定时任务启动一致性：`JobService.start` 将参数与单次执行时效性校验前移至 `cancelSchedule`
   之前，并在注册/落库失败时撤销新调度且把已有旧调度的任务回落为 `PAUSED`，避免旧触发器
   已删除后校验失败导致任务静默卡死在「运行中」

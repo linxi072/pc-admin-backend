@@ -925,7 +925,9 @@ CREATE TABLE `im_conversation_member` (
     `version`              INT           NOT NULL DEFAULT 0,
     `deleted`              INT           NOT NULL DEFAULT 0,
     `created_at`           TIMESTAMP     NULL,
-    `updated_at`           TIMESTAMP     NULL
+    `updated_at`           TIMESTAMP     NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_im_member_conv_user` (`tenant_id`, `conversation_id`, `user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `im_message` (

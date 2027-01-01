@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -148,19 +149,9 @@ public class ImConversationService {
         requireGroupConversation(conversationId);
         requireOwner(requireConversation(conversationId), operator);
 
-        ImConversationMemberDO existing = SqlWriters.fetchOne(dsl, MEMBER, ImConversationMemberDO.class,
-                MEMBER.field("conversation_id", Long.class).eq(conversationId)
-                        .and(MEMBER.field("user_id", Long.class).eq(userId)));
+        ImConversationMemberDO existing = fetchMemberRecord(conversationId, userId);
         if (existing != null) {
-            if (existing.getDeleted() == null || existing.getDeleted() == 0) {
-                throw BusinessException.conflict("该用户已是会话成员");
-            }
-            existing.setMemberRole(ImStatus.ROLE_MEMBER);
-            existing.setStatus(ImStatus.STATUS_ACTIVE);
-            existing.setDeleted(0);
-            existing.setUpdatedAt(LocalDateTime.now());
-            SqlWriters.updateById(dsl, MEMBER, existing.getId(), existing);
-            log.info("会话成员已复活 conversationId={} userId={}", conversationId, userId);
+            reviveOrReject(existing, conversationId, userId);
             return;
         }
 
@@ -169,7 +160,34 @@ public class ImConversationService {
         m.setUserId(userId);
         m.setMemberRole(ImStatus.ROLE_MEMBER);
         m.setStatus(ImStatus.STATUS_ACTIVE);
-        SqlWriters.insert(dsl, MEMBER, m);
+        try {
+            SqlWriters.insert(dsl, MEMBER, m);
+        } catch (DataIntegrityViolationException e) {
+            // 并发加成员由 uk_im_member_conv_user 最终仲裁：回读胜者行，按「已是成员」或「复活」处理
+            ImConversationMemberDO winner = fetchMemberRecord(conversationId, userId);
+            if (winner == null) {
+                throw e;
+            }
+            reviveOrReject(winner, conversationId, userId);
+        }
+    }
+
+    private ImConversationMemberDO fetchMemberRecord(Long conversationId, Long userId) {
+        return SqlWriters.fetchOne(dsl, MEMBER, ImConversationMemberDO.class,
+                MEMBER.field("conversation_id", Long.class).eq(conversationId)
+                        .and(MEMBER.field("user_id", Long.class).eq(userId)));
+    }
+
+    private void reviveOrReject(ImConversationMemberDO existing, Long conversationId, Long userId) {
+        if (existing.getDeleted() == null || existing.getDeleted() == 0) {
+            throw BusinessException.conflict("该用户已是会话成员");
+        }
+        existing.setMemberRole(ImStatus.ROLE_MEMBER);
+        existing.setStatus(ImStatus.STATUS_ACTIVE);
+        existing.setDeleted(0);
+        existing.setUpdatedAt(LocalDateTime.now());
+        SqlWriters.updateById(dsl, MEMBER, existing.getId(), existing);
+        log.info("会话成员已复活 conversationId={} userId={}", conversationId, userId);
     }
 
     /** 移除群成员：群主移除他人，或本人退群（不可移除群主 / 最后一名成员）。 */
