@@ -101,7 +101,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { pagePosts, createPost, updatePost, deletePost } from '@/api/post'
@@ -126,14 +126,21 @@ const rules = {
   postName: [{ required: true, message: '请输入岗位名称', trigger: 'blur' }]
 }
 
+let loadSeq = 0
+let deleting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await pagePosts({ ...query })
-    rows.value = data.records
-    total.value = data.total
+    if (stale()) return
+    rows.value = data.records || []
+    total.value = data.total ?? 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -171,22 +178,27 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || deleting || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || deleting || unmounted) return
   saving.value = true
+  const editing = isEdit.value
+  const id = form.id
   try {
     const payload = {
       postCode: form.postCode,
       postName: form.postName,
       postSort: form.postSort || 0,
-      ...(isEdit.value ? { status: form.status } : {}),
+      ...(editing ? { status: form.status } : {}),
       remark: form.remark || null
     }
-    if (isEdit.value) {
-      await updatePost(form.id, payload)
+    if (editing) {
+      await updatePost(id, payload)
+      if (unmounted) return
       ElMessage.success('更新成功')
     } else {
       await createPost(payload)
+      if (unmounted) return
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false
@@ -197,14 +209,23 @@ async function onSubmit() {
 }
 
 async function onDelete(row) {
+  if (deleting || saving.value || unmounted) return
+  deleting = true
   try {
     await deletePost(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>

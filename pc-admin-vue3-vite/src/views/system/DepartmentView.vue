@@ -131,7 +131,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Delete, Search, Edit } from '@element-plus/icons-vue'
 import { orgTree, createOrg, updateOrg, deleteOrg } from '@/api/org'
@@ -164,6 +164,9 @@ const leaderOptions = ref([])
 const leaderLoading = ref(false)
 const leaderSearched = ref(false) // 区分「未搜索」与「无匹配结果」两种空态
 let leaderSearchSeq = 0 // 请求序号：丢弃过期响应，避免快速输入时旧结果覆盖新结果
+let loadSeq = 0
+let deleting = false
+let unmounted = false
 
 // 选项展示名：displayName 优先；与 username 不同时附带登录名便于区分
 function leaderOptionLabel(u) {
@@ -182,19 +185,20 @@ function ensureLeaderOption(user) {
 // 复用用户分页接口的 username 模糊匹配（后端 LIKE %kw% 同时命中 username 与 displayName）
 async function fetchLeaderCandidates(kw) {
   const seq = ++leaderSearchSeq
+  const stale = () => seq !== leaderSearchSeq || unmounted
   leaderLoading.value = true
   try {
     const page = await pageUsers({ page: 1, size: 20, username: kw || '' })
-    if (seq !== leaderSearchSeq) return // 过期响应丢弃
+    if (stale()) return // 过期响应或组件已卸载丢弃
     leaderOptions.value = page.records || []
     leaderSearched.value = true
   } catch (e) {
-    if (seq !== leaderSearchSeq) return
+    if (stale()) return
     leaderOptions.value = []
     // 无 system:user:read 权限时后端 403，明确提示而非静默空列表
     ElMessage.warning('用户列表加载失败（可能需要用户查询权限）')
   } finally {
-    if (seq === leaderSearchSeq) leaderLoading.value = false
+    if (!stale()) leaderLoading.value = false
   }
 }
 
@@ -254,13 +258,17 @@ const treeData = computed(() => {
 })
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
-    rawTree.value = await orgTree()
+    const tree = await orgTree()
+    if (stale()) return
+    rawTree.value = tree || []
   } catch (e) {
     /* 拦截器已统一提示 */
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -306,17 +314,21 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || deleting || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || deleting || unmounted) return
   saving.value = true
+  const id = editingId.value
   try {
     // 归一化负责人 id：字符串雪花 ID / null 直接提交，后端 Long 字段接受数字字符串
     const payload = { ...form, leaderUserId: form.leaderUserId || null }
-    if (editingId.value != null) {
-      await updateOrg(editingId.value, payload)
+    if (id != null) {
+      await updateOrg(id, payload)
+      if (unmounted) return
       ElMessage.success('更新成功')
     } else {
       await createOrg(payload)
+      if (unmounted) return
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false
@@ -330,16 +342,26 @@ async function onSubmit() {
 }
 
 async function onDelete(row) {
+  if (deleting || saving.value || unmounted) return
+  deleting = true
   try {
     await deleteOrg(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  leaderSearchSeq++
+})
 </script>
 
 <style scoped>
