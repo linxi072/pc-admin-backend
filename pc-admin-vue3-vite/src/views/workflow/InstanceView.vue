@@ -107,7 +107,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Document } from '@element-plus/icons-vue'
 import { myInstances, instanceRecords, startProcess, listDefinitions, getPublishedDefinition } from '@/api/workflow'
@@ -181,6 +181,9 @@ function parseSchema(json) {
 }
 
 let processSeq = 0
+let loadSeq = 0
+let recordsSeq = 0
+let unmounted = false
 
 /** 切换流程定义时，查询其是否已发布设计；已发布则隐藏审批人/主管选择框并加载动态业务字段。 */
 async function onProcessChange(key) {
@@ -193,7 +196,7 @@ async function onProcessChange(key) {
   for (const k in formValues) delete formValues[k]
   try {
     const published = await getPublishedDefinition(key)
-    if (seq !== processSeq || key !== startForm.processKey) return
+    if (unmounted || seq !== processSeq || key !== startForm.processKey) return
     designPublished.value = !!published
     if (published) {
       // 设计已发布：审批人/主管由设计解析，清空手动选择
@@ -203,22 +206,26 @@ async function onProcessChange(key) {
       formSchemaFields.value = parseSchema(published.formSchema)
     }
   } catch {
-    if (seq === processSeq) designPublished.value = false
+    if (!unmounted && seq === processSeq) designPublished.value = false
   }
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const [instances, users] = await Promise.all([myInstances(), pageUsers({ page: 1, size: 50 })])
+    if (stale()) return
     rows.value = instances
     userOptions.value = users.records
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function submitStart() {
+  if (starting.value || unmounted) return
   starting.value = true
   try {
     // 必填业务字段强制校验：未通过则拦截提交并提示具体缺失项，待全部通过方可继续
@@ -245,29 +252,35 @@ async function submitStart() {
     }
     payload.formFields = formFields
     const pid = await startProcess(payload)
+    if (unmounted) return
     showErrors.value = false
     ElMessage.success('流程已发起：' + pid)
     startVisible.value = false
-    load()
+    await load()
   } finally {
     starting.value = false
   }
 }
 
 async function openRecords(row) {
+  const seq = ++recordsSeq
+  const stale = () => seq !== recordsSeq || unmounted
   recordsVisible.value = true
   recordsLoading.value = true
   records.value = []
   try {
-    records.value = await instanceRecords(row.processInstanceId)
+    const data = await instanceRecords(row.processInstanceId)
+    if (stale()) return
+    records.value = data
   } finally {
-    recordsLoading.value = false
+    if (!stale()) recordsLoading.value = false
   }
 }
 
 async function loadProcessOptions() {
   try {
     const defs = await listDefinitions()
+    if (unmounted) return
     processOptions.value = defs || []
     if (processOptions.value.length > 0) {
       const initial = processOptions.value.find((d) => d.processKey === 'leaveApproval')
@@ -276,12 +289,19 @@ async function loadProcessOptions() {
       await onProcessChange(initial.processKey)
     }
   } catch {
-    processOptions.value = []
+    if (!unmounted) processOptions.value = []
   }
 }
 
 onMounted(async () => {
   await Promise.all([load(), loadProcessOptions()])
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  processSeq++
+  loadSeq++
+  recordsSeq++
 })
 </script>
 
