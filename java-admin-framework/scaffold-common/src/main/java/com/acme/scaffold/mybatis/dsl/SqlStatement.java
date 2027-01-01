@@ -560,10 +560,15 @@ public class SqlStatement<R extends Record> implements Select<R>, SelectConditio
         DSLContext c = requireContext();
         String sql = "SELECT count(*) AS __mb0 FROM (" + renderSql() + ") __mb_cnt";
         List<Object> binds = renderBinds();
-        Map<String, Object> row = c.mapper().selectOne(new DynamicStatement(sql, binds));
-        if (row == null || row.isEmpty()) return 0;
-        Object v = row.values().iterator().next();
-        return v == null ? 0 : ((Number) v).intValue();
+        c.fireStart(sql);
+        try {
+            Map<String, Object> row = c.mapper().selectOne(new DynamicStatement(sql, binds));
+            if (row == null || row.isEmpty()) return 0;
+            Object v = row.values().iterator().next();
+            return v == null ? 0 : ((Number) v).intValue();
+        } finally {
+            c.fireEnd(sql);
+        }
     }
 
     @Override
@@ -571,7 +576,12 @@ public class SqlStatement<R extends Record> implements Select<R>, SelectConditio
         DSLContext c = requireContext();
         String sql = "SELECT 1 AS __mb0 FROM (" + renderSql() + ") __mb_ext LIMIT 1";
         List<Object> binds = renderBinds();
-        return c.mapper().selectOne(new DynamicStatement(sql, binds)) != null;
+        c.fireStart(sql);
+        try {
+            return c.mapper().selectOne(new DynamicStatement(sql, binds)) != null;
+        } finally {
+            c.fireEnd(sql);
+        }
     }
 
     @Override

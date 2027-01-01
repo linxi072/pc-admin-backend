@@ -34,8 +34,14 @@ public class DSLContext {
     void fireStart(String sql) {
         ExecuteContext c = new ExecuteContext(sql);
         current.set(c);
-        for (ExecuteListener l : listeners) {
-            l.executeStart(c);
+        try {
+            for (ExecuteListener l : listeners) {
+                l.executeStart(c);
+            }
+        } catch (RuntimeException ex) {
+            // 监听钩子异常时清理 ThreadLocal，避免同线程后续执行读到上一次的残留上下文
+            current.remove();
+            throw ex;
         }
     }
 

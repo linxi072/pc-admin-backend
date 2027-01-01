@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 执行观测覆盖：`SqlStatement.fetchCount` / `fetchExists` 补齐 `fireStart` / `fireEnd` 监听回调，
+  使分页计数与存在性查询纳入慢 SQL 与 N+1 探测；`DSLContext.fireStart` 在监听钩子异常时清理
+  ThreadLocal 避免上下文残留；补充 `SqlStatementListenerTest`（2 例）
 - 前端提交防重：为 39 处设置 `saving`/`submitting`/`loading` 标志的提交入口补齐在途检查，覆盖登录密码修改与
   找回、定时任务、CMS、表单/模板、IM、告警规则、个人偏好与系统管理等视图，避免重复点击或键盘连续触发
   造成并发写库与重复提示
