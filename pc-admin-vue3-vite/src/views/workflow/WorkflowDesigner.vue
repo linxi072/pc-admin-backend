@@ -243,7 +243,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -437,10 +437,15 @@ function removeFormField(row) {
   if (i >= 0) formFields.value.splice(i, 1)
 }
 
+let loadSeq = 0
+let previewSeq = 0
+let unmounted = false
+
 // 拉取用户/角色清单，构建「标识 -> 名称」映射，供受让人预览反查真实姓名 / 角色名
 async function loadRefData() {
   try {
     const [roles, usersPage] = await Promise.all([listRoles(), pageUsers({ page: 1, size: 1000 })])
+    if (unmounted) return
     const rMap = {}
     for (const r of (roles || [])) rMap[r.roleCode] = r.roleName
     roleMap.value = rMap
@@ -450,13 +455,18 @@ async function loadRefData() {
     userMap.value = uMap
   } catch {
     // 反查失败不影响设计器其余功能，预览回退为原始标识
-    userMap.value = {}
-    roleMap.value = {}
+    if (!unmounted) {
+      userMap.value = {}
+      roleMap.value = {}
+    }
   }
 }
 
 async function load() {
+  const mySeq = ++loadSeq
+  const stale = () => mySeq !== loadSeq || unmounted
   const d = await getDefinition(id)
+  if (stale()) return
   def.processKey = d.processKey
   def.processName = d.processName
   def.description = d.description
@@ -479,8 +489,11 @@ async function load() {
   formFields.value = parseFormSchema(d.formSchema)
   // 已发布判定：拉取权威已发布版本，用于受让人预览对比
   try {
-    publishedDesign.value = await getPublishedDefinition(d.processKey)
+    const published = await getPublishedDefinition(d.processKey)
+    if (stale()) return
+    publishedDesign.value = published
   } catch {
+    if (stale()) return
     publishedDesign.value = null
   }
   // 用户/角色反查：加载映射，使受让人预览展示真实姓名 / 角色名
@@ -488,7 +501,7 @@ async function load() {
 }
 
 async function saveDraft() {
-  if (saving.value) return
+  if (saving.value || publishing.value || unmounted) return
   if (!validate()) return
   saving.value = true
   try {
@@ -499,6 +512,7 @@ async function saveDraft() {
       nodes: nodes.value,
       edges: edges.value
     })
+    if (unmounted) return
     ElMessage.success('草稿已保存')
   } finally {
     saving.value = false
@@ -506,12 +520,14 @@ async function saveDraft() {
 }
 
 async function doPublish() {
+  if (publishing.value || saving.value || unmounted) return
   if (!validate()) return
   try {
     await ElMessageBox.confirm('发布后将生成新版本并即时对新发起实例生效，确认发布？', '发布工作流', { type: 'warning' })
   } catch {
     return
   }
+  if (publishing.value || saving.value || unmounted) return
   publishing.value = true
   try {
     // 先保存再发布，保证部署的是最新设计
@@ -523,6 +539,7 @@ async function doPublish() {
       edges: edges.value
     })
     const updated = await publishDefinition(id)
+    if (unmounted) return
     def.status = updated.status
     def.version = updated.version
     // 直接复用发布接口返回的完整设计视图，避免 processKey 缺失时请求 /published/undefined 得到 null
@@ -534,9 +551,11 @@ async function doPublish() {
 }
 
 async function doUnpublish() {
+  if (publishing.value || saving.value || unmounted) return
   publishing.value = true
   try {
     const updated = await unpublishDefinition(id)
+    if (unmounted) return
     def.status = updated.status
     // 取消发布后同步清空已发布快照，按钮态与受让人预览即时回到草稿态
     publishedDesign.value = null
@@ -547,12 +566,14 @@ async function doUnpublish() {
 }
 
 async function previewBpmn() {
+  const seq = ++previewSeq
   try {
     const res = await getDefinitionBpmn(id)
+    if (unmounted || seq !== previewSeq) return
     bpmnXml.value = res.bpmnXml || '(暂无，请先保存或发布)'
     bpmnVisible.value = true
   } catch (e) {
-    ElMessage.error('加载失败')
+    if (!unmounted && seq === previewSeq) ElMessage.error('加载失败')
   }
 }
 
@@ -588,6 +609,12 @@ function goBack() {
 watch(() => route.params.id, () => location.reload())
 
 onMounted(load)
+
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  previewSeq++
+})
 </script>
 
 <style scoped>
