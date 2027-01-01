@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- CMS 栏目删除引用守卫：`CmsCategoryService.delete` 除子栏目外同步检查 `cms_article` 未删除文章引用，
+  存在关联文章时返回 409，避免逻辑删除栏目后文章指向失效栏目、后续编辑/发布被 `requireCategory` 阻断
 - IM 消息发送与已读游标边界：`ImMessageService.send` 将 `msgType` 收敛为 `TEXT/IMAGE/FILE`
   白名单，禁止客户端伪造 `SYSTEM` 或写入任意类型；`recall` 仅允许 `SENT` 态撤回；
   `markRead` 的原生最大消息 ID 查询补齐 `SqlWriters.withTenant`，避免跨租户游标推进

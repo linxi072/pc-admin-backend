@@ -104,7 +104,7 @@ public class CmsCategoryService {
     }
 
     /**
-     * 删除栏目（逻辑删除）。存在子栏目时拒绝，避免悬空父引用。
+     * 删除栏目（逻辑删除）。存在子栏目或关联文章时拒绝，避免悬空父引用与失效的 article.category_id。
      */
     @Transactional
     public void delete(Long id) {
@@ -114,6 +114,14 @@ public class CmsCategoryService {
                 CATEGORY.field("parent_id", Long.class).eq(id)));
         if (childCount > 0) {
             throw BusinessException.of(CommonErrorCode.CONFLICT, "栏目下存在 " + childCount + " 个子栏目，无法删除");
+        }
+        var article = SqlTables.CMS_ARTICLE;
+        long articleCount = SqlWriters.count(dsl, article, DSL.and(
+                SqlWriters.notDeleted(article),
+                article.field("category_id", Long.class).eq(id)));
+        if (articleCount > 0) {
+            throw BusinessException.of(CommonErrorCode.CONFLICT,
+                    "栏目下存在 " + articleCount + " 篇文章，请先迁移或删除文章后再删除栏目");
         }
         SqlWriters.delete(dsl, CATEGORY, id, true);
     }
