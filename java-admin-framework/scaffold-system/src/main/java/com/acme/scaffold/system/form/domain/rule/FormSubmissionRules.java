@@ -96,12 +96,16 @@ public final class FormSubmissionRules {
         if (isEmpty(value)) {
             return errors;
         }
+        if (type == null) {
+            errors.add(label + "字段类型非法");
+            return errors;
+        }
 
         switch (type) {
             case "INPUT", "TEXTAREA" -> errors.addAll(validateText(label, value, field));
             case "NUMBER" -> {
-                if (!(value instanceof Number)) {
-                    errors.add(label + "应为数字");
+                if (!(value instanceof Number n) || !isFinite(n)) {
+                    errors.add(label + "应为有限数字");
                 }
             }
             case "SELECT", "RADIO" -> errors.addAll(validateOption(label, value, field));
@@ -114,6 +118,17 @@ public final class FormSubmissionRules {
             default -> errors.add(label + "类型不支持校验：" + type);
         }
         return errors;
+    }
+
+    /** 浮点数 NaN / ±Infinity 非法：不是合法 JSON 数值，且会破坏落库 dataJson。 */
+    private static boolean isFinite(Number n) {
+        if (n instanceof Double d) {
+            return Double.isFinite(d);
+        }
+        if (n instanceof Float f) {
+            return Float.isFinite(f);
+        }
+        return true;
     }
 
     /** INPUT/TEXTAREA：值须为字符串且长度在 [minLength, maxLength] 内。 */

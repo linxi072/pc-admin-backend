@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 表单提交值校验加固：`FormSubmissionRules` 对未知/非法字段类型返回校验错误而非 NPE，
+  `NUMBER` 字段拒绝 `NaN`/`±Infinity` 等非有限数值，与前端数值有限性口径一致；
+  补充 `FormSubmissionRulesTest`（2 例）
 - 模板中心在途防重与卸载守卫：`TemplateCenterView` 为导出、模板下载、导入提交补入口级在途检查，
   导出/导入模板列表加载补请求代次，结果回填与提示在卸载后不再执行
 - 表单定义视图卸载守卫与删除防重：`FormDefinitionView` 为定义列表加载补请求代次与卸载标记，
