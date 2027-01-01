@@ -1,6 +1,7 @@
 package com.acme.scaffold.security.password;
 
 import com.acme.scaffold.common.exception.BusinessException;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -63,6 +64,26 @@ class PasswordPolicyTest {
 
         PasswordPolicy.PolicyConfig strictLen = new PasswordPolicy.PolicyConfig(12, 64, true, true, true, true, true);
         assertThrows(BusinessException.class, () -> PasswordPolicy.validate(STRONG, strictLen));
+    }
+
+    @Test
+    void utf8ByteLimitProtectsBcryptAndWeakMatchIsLocaleIndependent() {
+        // 30 个汉字 + 四类字符仅 34 个字符（<64），但 UTF-8 超过 72 字节
+        String cjkLong = "密".repeat(30) + "Aa1!";
+        BusinessException ex = assertThrows(BusinessException.class, () -> PasswordPolicy.validate(cjkLong));
+        assertTrue(ex.getMessage().contains("字节"));
+
+        Locale original = Locale.getDefault();
+        try {
+            Locale.setDefault(new Locale("tr", "TR"));
+            // 土耳其语小写 I→ı，若未使用 Locale.ROOT 会绕过常见弱口令拦截
+            PasswordPolicy.PolicyConfig onlyDenyCommon =
+                    new PasswordPolicy.PolicyConfig(8, 64, false, false, false, false, true);
+            assertThrows(BusinessException.class,
+                    () -> PasswordPolicy.validate("ADMIN123", onlyDenyCommon));
+        } finally {
+            Locale.setDefault(original);
+        }
     }
 
     @Test
