@@ -88,7 +88,7 @@ public class RefreshTokenService {
         }
         dsl.update(RT.table())
                 .set(lastUsedAtField(), Timestamp.valueOf(LocalDateTime.now()))
-                .where(idField().eq(token.getId()))
+                .where(SqlWriters.withTenant(RT, idField().eq(token.getId())))
                 .execute();
         return userId;
     }
@@ -109,8 +109,8 @@ public class RefreshTokenService {
         int claimed = dsl.update(RT.table())
                 .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
                 .set(revokeReasonField(), "ROTATED")
-                .where(idField().eq(old.getId())
-                        .and(revokedAtField().isNull()))
+                .where(SqlWriters.withTenant(RT, idField().eq(old.getId())
+                        .and(revokedAtField().isNull())))
                 .execute();
         if (claimed == 0) {
             // 已被并发请求轮换或吊销：按重放处理，吊销同族令牌
@@ -129,7 +129,7 @@ public class RefreshTokenService {
         dsl.update(RT.table())
                 .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
                 .set(revokeReasonField(), "LOGOUT")
-                .where(userIdField().eq(userId).and(revokedAtField().isNull()))
+                .where(SqlWriters.withTenant(RT, userIdField().eq(userId).and(revokedAtField().isNull())))
                 .execute();
     }
 
@@ -148,9 +148,9 @@ public class RefreshTokenService {
         return dsl.update(RT.table())
                 .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
                 .set(revokeReasonField(), "DEVICE_REVOKED")
-                .where(userIdField().eq(userId)
+                .where(SqlWriters.withTenant(RT, userIdField().eq(userId)
                         .and(RT.field("session_id", String.class).eq(sessionId))
-                        .and(revokedAtField().isNull()))
+                        .and(revokedAtField().isNull())))
                 .execute();
     }
 
@@ -166,9 +166,9 @@ public class RefreshTokenService {
         return dsl.update(RT.table())
                 .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
                 .set(revokeReasonField(), "DEVICE_REVOKED")
-                .where(userIdField().eq(userId)
+                .where(SqlWriters.withTenant(RT, userIdField().eq(userId)
                         .and(RT.field("client_id", String.class).eq(clientId))
-                        .and(revokedAtField().isNull()))
+                        .and(revokedAtField().isNull())))
                 .execute();
     }
 
@@ -192,9 +192,9 @@ public class RefreshTokenService {
         return dsl.update(RT.table())
                 .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
                 .set(revokeReasonField(), "DEVICE_REVOKED")
-                .where(userIdField().eq(userId)
+                .where(SqlWriters.withTenant(RT, userIdField().eq(userId)
                         .and(RT.field("device_id", String.class).eq(deviceId))
-                        .and(revokedAtField().isNull()))
+                        .and(revokedAtField().isNull())))
                 .execute();
     }
 
@@ -205,10 +205,10 @@ public class RefreshTokenService {
      * @return 活跃会话数（每个活跃刷新令牌代表一个在线设备/会话）
      */
     public int countActiveSessions(Long userId) {
-        return dsl.fetchCount(RT.table(),
+        return dsl.fetchCount(RT.table(), SqlWriters.withTenant(RT,
                 userIdField().eq(userId)
                         .and(revokedAtField().isNull())
-                        .and(expiresAtField().greaterThan(Timestamp.valueOf(LocalDateTime.now()))));
+                        .and(expiresAtField().greaterThan(Timestamp.valueOf(LocalDateTime.now())))));
     }
 
     /**
@@ -231,9 +231,9 @@ public class RefreshTokenService {
         List<SessionLimitRules.SessionInfo> infos = dsl
                 .select(idField(), issuedAtField(), lastUsedAtField())
                 .from(RT.table())
-                .where(userIdField().eq(userId)
+                .where(SqlWriters.withTenant(RT, userIdField().eq(userId)
                         .and(revokedAtField().isNull())
-                        .and(expiresAtField().greaterThan(Timestamp.valueOf(LocalDateTime.now()))))
+                        .and(expiresAtField().greaterThan(Timestamp.valueOf(LocalDateTime.now())))))
                 .fetch(r -> new SessionLimitRules.SessionInfo(
                         r.value1(),
                         r.value2() != null ? r.value2().toLocalDateTime() : null,
@@ -245,7 +245,7 @@ public class RefreshTokenService {
         dsl.update(RT.table())
                 .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
                 .set(revokeReasonField(), "SESSION_LIMIT")
-                .where(idField().in(toRevoke))
+                .where(SqlWriters.withTenant(RT, idField().in(toRevoke)))
                 .execute();
     }
 
@@ -254,7 +254,8 @@ public class RefreshTokenService {
                 .set(revokedAtField(), Timestamp.valueOf(LocalDateTime.now()))
                 .set(revokeReasonField(), "REUSE_DETECTED")
                 .set(RT.field("reuse_detected", Integer.class), 1)
-                .where(familyIdField().eq(familyId).and(revokedAtField().isNull()))
+                .where(SqlWriters.withTenant(RT,
+                        familyIdField().eq(familyId).and(revokedAtField().isNull())))
                 .execute();
         log.warn("检测到刷新令牌重放，已吊销家族 familyId={}", familyId);
     }

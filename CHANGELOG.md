@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 令牌服务租户边界：`TokenVersionService` 的版本读取/递增与 `RefreshTokenService` 的刷新令牌
+  校验、轮换、会话统计与按用户/会话/设备吊销等原生 DSL 条件统一经 `SqlWriters.withTenant`
+  装饰，避免鉴权后请求跨租户改写令牌版本或吊销他人会话；未建立租户上下文的登录/刷新流程
+  保持原有无主体语义
 - 本地总线并发裁剪：`LocalBus.produce` 将追加、环形裁剪与生产计数纳入同一临界区，并对
   `snapshot/reset/close` 同步，避免并发 `remove(0)` 因 `size()` 乐观判空抛
   `IndexOutOfBoundsException`；补充高并发有界性单测

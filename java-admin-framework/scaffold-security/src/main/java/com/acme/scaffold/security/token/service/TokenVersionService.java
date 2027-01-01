@@ -55,8 +55,8 @@ public class TokenVersionService {
         }
         Record1<Integer> row = dsl.select(USER.field("token_version", Integer.class))
                 .from(USER.table())
-                .where(DSL.and(SqlWriters.notDeleted(USER),
-                        USER.field("id", Long.class).eq(userId)))
+                .where(SqlWriters.withTenant(USER, DSL.and(SqlWriters.notDeleted(USER),
+                        USER.field("id", Long.class).eq(userId))))
                 .fetchOne();
         Integer version = row == null ? null : row.value1();
         if (version != null) {
@@ -80,8 +80,8 @@ public class TokenVersionService {
         int updated = dsl.update(USER.table())
                 .set(USER.field("token_version", Integer.class),
                         USER.field("token_version", Integer.class).plus(1))
-                .where(DSL.and(SqlWriters.notDeleted(USER),
-                        USER.field("id", Long.class).in(ids)))
+                .where(SqlWriters.withTenant(USER, DSL.and(SqlWriters.notDeleted(USER),
+                        USER.field("id", Long.class).in(ids))))
                 .execute();
         cache.invalidate(ids);
         log.info("Token 版本递增 userIdCount={} affected={}", ids.size(), updated);
