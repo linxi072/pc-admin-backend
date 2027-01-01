@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 追踪路由属性上下文路径归一：`OtlpTracingFilter.safePath` 改用 `ServletPaths.withinApplication`，
+  使 span 名称与 `http.route` 与控制器应用内部路径口径一致；补充 `OtlpTracingFilterRouteTest`（2 例）
 - 低代码表单数值有限性校验：`formSchema` 的 `makeNumberRangeValidator` 与 `validateForm`
   统一拒绝 `Infinity`/`-Infinity` 与非数字输入，无边界 `NUMBER` 字段也生成校验规则，
   `DynamicForm` 使用 `numericBound` 归一化 `:min`/`:max` 与校验口径一致；补充 `formSchema.test.js`（3 例）

@@ -1,6 +1,7 @@
 package com.acme.scaffold.observability.export;
 
 import com.acme.scaffold.common.tenant.TenantContext;
+import com.acme.scaffold.common.web.ServletPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -86,9 +87,9 @@ public class OtlpTracingFilter extends OncePerRequestFilter {
         }
     }
 
+    /** 应用内部路径（剥离可配置 context-path），使 http.route 与控制器路径口径一致。 */
     private static String safePath(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        return uri == null ? "/" : uri;
+        return ServletPaths.withinApplication(request);
     }
 
     /** 当前租户 ID：优先取拦截器请求属性，回落 ThreadLocal；无租户上下文时返回 null。 */
