@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -530,9 +531,14 @@ public class WorkflowService {
         record.setSnapshot(snapshot);
         record.setTraceId(org.slf4j.MDC.get("traceId"));
         record.setOccurredAt(LocalDateTime.now());
-        // ddl.sql 对 (tenant_id, operation_id) 建有唯一键：并发同 operationId 时由数据库最终仲裁，
-        // 避免「existsOperation 先查后插」竞态写入重复审批记录
-        SqlWriters.insert(dsl, WF_APPROVAL_RECORD, record);
+        // ddl.sql 对 (tenant_id, operation_id) 建有唯一键：并发同 operationId（不同幂等键）时
+        // 由数据库最终仲裁；转抛业务冲突以回滚本事务内的引擎写操作，避免重复审批或 500
+        try {
+            SqlWriters.insert(dsl, WF_APPROVAL_RECORD, record);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(CommonErrorCode.CONFLICT,
+                    "审批操作已提交，请勿重复操作");
+        }
     }
 
     private void refreshInstanceStatus(String processInstanceId) {

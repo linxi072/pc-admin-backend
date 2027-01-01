@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 审批操作唯一键冲突收敛：`WorkflowService.saveApprovalRecord` 捕获
+  `uk_wf_approval_tenant_operation` 的 `DataIntegrityViolationException` 并转抛业务冲突，
+  使并发同 `operationId`（不同幂等键）回滚本事务内的引擎写操作并返回 409，避免 500
+  与重复审批推进
 - 站内信一键已读并发计数：`MessageService.markAllRead` 改为按消息分组 CAS 条件更新，
   仅依据实际 0→1 的回执行数用单条 CASE 累加 `read_count`，与 `markRead` 共用幂等不变量，
   避免 `markRead` / 并发 `markAllRead` 抢占时按旧快照重复累加发件侧已读数
