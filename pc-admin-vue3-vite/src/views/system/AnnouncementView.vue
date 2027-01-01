@@ -271,7 +271,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Edit, Delete, Search, Promotion, VideoPause, Top, Reading, Bell } from '@element-plus/icons-vue'
 import {
@@ -331,18 +331,26 @@ const rules = {
   content: [{ required: true, message: '请输入公告内容', trigger: 'blur' }]
 }
 
+let loadSeq = 0
+let acting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await pageAnnouncements({ ...query })
+    if (stale()) return
     list.value = data.records || []
     total.value = data.total || 0
   } catch (e) {
     // 失败静默：http 拦截器已统一提示，此处只避免 Uncaught (in promise)
+    if (stale()) return
     list.value = []
     total.value = 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -390,9 +398,10 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || acting || unmounted) return
   // 校验失败时 validate() 会 reject，须捕获避免 Uncaught (in promise)
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || acting || unmounted) return
   const body = {
     title: form.title,
     content: form.content,
@@ -402,12 +411,16 @@ async function onSubmit() {
   }
   // 按钮 loading 防重：慢网络下重复点击曾创建出多条相同草稿/重复发布请求
   saving.value = true
+  acting = true
+  const editId = editingId.value
   try {
-    if (editingId.value !== null) {
-      await updateAnnouncement(editingId.value, body)
+    if (editId !== null) {
+      await updateAnnouncement(editId, body)
+      if (unmounted) return
       ElMessage.success('已保存')
     } else {
       await createAnnouncement(body)
+      if (unmounted) return
       ElMessage.success('已创建为草稿')
     }
     dialogVisible.value = false
@@ -416,6 +429,7 @@ async function onSubmit() {
     // 拦截器已提示；保持对话框开启便于就地修正
   } finally {
     saving.value = false
+    acting = false
   }
 }
 
@@ -427,12 +441,18 @@ function openPublish(row) {
 }
 
 async function onPublish() {
+  if (publishing.value || acting || unmounted) return
+  const targetId = publishTarget.value?.id
+  if (targetId == null) return
+  const payload = {
+    publishAt: publishForm.publishAt || undefined,
+    expireAt: publishForm.expireAt || undefined
+  }
   publishing.value = true
+  acting = true
   try {
-    await publishAnnouncement(publishTarget.value.id, {
-      publishAt: publishForm.publishAt || undefined,
-      expireAt: publishForm.expireAt || undefined
-    })
+    await publishAnnouncement(targetId, payload)
+    if (unmounted) return
     ElMessage.success('已发布')
     publishVisible.value = false
     load()
@@ -440,35 +460,51 @@ async function onPublish() {
     // 拦截器已提示
   } finally {
     publishing.value = false
+    acting = false
   }
 }
 
 async function onOffline(row) {
+  if (acting || saving.value || publishing.value || unmounted) return
+  acting = true
   try {
     await offlineAnnouncement(row.id)
+    if (unmounted) return
     ElMessage.success('已下线')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting = false
   }
 }
 
 async function onToggleTop(row) {
+  if (acting || saving.value || publishing.value || unmounted) return
+  acting = true
   try {
     await toggleAnnouncementTop(row.id)
+    if (unmounted) return
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting = false
   }
 }
 
 async function onDelete(row) {
+  if (acting || saving.value || publishing.value || unmounted) return
+  acting = true
   try {
     await deleteAnnouncement(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting = false
   }
 }
 
@@ -487,6 +523,7 @@ let detailSeq = 0
 
 /** 打开回执对话框：拉统计 + 第一页回执。 */
 async function openReceipts(row) {
+  if (unmounted) return
   const seq = ++receiptStatsSeq
   const targetId = row.id
   receiptTarget.value = row
@@ -496,19 +533,19 @@ async function openReceipts(row) {
   receiptVisible.value = true
   try {
     const stats = await getAnnouncementReadStats(targetId)
-    if (seq !== receiptStatsSeq || targetId !== receiptTarget.value?.id) return
+    if (seq !== receiptStatsSeq || targetId !== receiptTarget.value?.id || unmounted) return
     receiptStats.value = stats
   } catch (e) {
     // 拦截器已提示；统计缺失时对话框按「统计加载中…」降级
   }
-  loadReceipts()
+  if (seq === receiptStatsSeq && !unmounted) loadReceipts()
 }
 
 async function loadReceipts() {
   const target = receiptTarget.value
-  if (!target) return
+  if (!target || unmounted) return
   const seq = ++receiptListSeq
-  const stale = () => seq !== receiptListSeq || target !== receiptTarget.value || !receiptVisible.value
+  const stale = () => seq !== receiptListSeq || target !== receiptTarget.value || !receiptVisible.value || unmounted
   receiptLoading.value = true
   try {
     const data = await pageAnnouncementReceipts(target.id, {
@@ -541,25 +578,26 @@ function onReceiptSizeChange(size) {
 
 async function onRemindUnread() {
   const target = receiptTarget.value
-  if (!target) return
+  if (!target || reminding.value || unmounted) return
   reminding.value = true
   try {
     const res = await remindAnnouncementUnread(target.id)
-    if (target !== receiptTarget.value) return
+    if (target !== receiptTarget.value || unmounted) return
     const count = res?.reminded ?? res?.data?.reminded ?? 0
     ElMessage.success(`已向 ${count} 位未读用户发送催办`)
   } catch (e) {
     // 拦截器已提示（如「当前没有未读用户」）
   } finally {
-    if (target === receiptTarget.value) reminding.value = false
+    if (target === receiptTarget.value && !unmounted) reminding.value = false
   }
 }
 
 async function openDetail(row) {
+  if (unmounted) return
   const seq = ++detailSeq
   try {
     const data = await getAnnouncement(row.id)
-    if (seq !== detailSeq) return
+    if (seq !== detailSeq || unmounted) return
     current.value = data
     detailVisible.value = true
     // 详情即阅读：已发布公告自动落已读回执（懒插入模型）。失败静默——
@@ -577,6 +615,13 @@ async function openDetail(row) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  receiptStatsSeq++
+  receiptListSeq++
+  detailSeq++
+})
 </script>
 
 <style scoped>
