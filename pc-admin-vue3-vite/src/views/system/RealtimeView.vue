@@ -211,7 +211,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Promotion } from '@element-plus/icons-vue'
 import {
@@ -259,6 +259,7 @@ const userForm = reactive({
 const userLoading = ref(false)
 
 const pushResult = ref(null)
+let unmounted = false
 
 /** 业务负载：尝试解析为 JSON 对象，失败则作为纯文本透传；空串返回 null（仅推类型通知）。 */
 function buildPayload(text) {
@@ -280,13 +281,18 @@ function parseUserIds(text) {
   return Array.from(new Set(ids))
 }
 
+let templatesSeq = 0
+
 /** 拉取 WEBSOCKET 渠道、启用中的通知模板，供广播/定向推送复用。 */
 async function loadTemplates() {
+  const seq = ++templatesSeq
   try {
     const data = await pageNotificationTemplates({ channel: 'WEBSOCKET', enabled: true, size: 100 })
+    if (seq !== templatesSeq || unmounted) return
     templates.value = Array.isArray(data?.records) ? data.records : []
   } catch (e) {
     // 无权限或模板模块未启用时静默降级为空列表，不影响原始推送路径
+    if (seq !== templatesSeq || unmounted) return
     templates.value = []
   }
 }
@@ -320,28 +326,35 @@ async function refreshPreview(form) {
   const variables = { ...(form.variables || {}) }
   try {
     const res = await previewNotificationTemplate(templateId, variables)
-    if (previewSeqMap.get(form) !== seq || form.template?.id !== templateId) return
+    if (unmounted || previewSeqMap.get(form) !== seq || form.template?.id !== templateId) return
     form.preview = res?.rendered ?? ''
   } catch (e) {
-    if (previewSeqMap.get(form) === seq) form.preview = ''
+    if (!unmounted && previewSeqMap.get(form) === seq) form.preview = ''
   }
 }
 
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   error.value = ''
   try {
     const [count, list] = await Promise.all([realtimeOnlineCount(), listRealtimeSessions()])
+    if (stale()) return
     onlineCount.value = typeof count === 'number' ? count : 0
     sessions.value = Array.isArray(list) ? list : []
   } catch (e) {
+    if (stale()) return
     error.value = e?.message || '加载失败'
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function doBroadcast() {
+  if (broadcastLoading.value || unmounted) return
   if (!broadcastForm.useTemplate && !broadcastForm.type) {
     ElMessage.warning('请选择推送类型')
     return
@@ -367,10 +380,12 @@ async function doBroadcast() {
       const res = await realtimeBroadcast(broadcastForm.type, buildPayload(broadcastForm.payload), null, null)
       delivered = res?.delivered ?? 0
     }
+    if (unmounted) return
     pushResult.value = { ok: true, title: `广播已下发，成功触达 ${delivered} 个在线会话` }
     ElMessage.success(`广播成功触达 ${delivered} 个会话`)
   } catch (e) {
     // 响应拦截器已弹出错误提示（如 403 无权限），此处仅记录内联状态，避免重复提示
+    if (unmounted) return
     pushResult.value = { ok: false, title: e?.message || '广播推送失败' }
   } finally {
     broadcastLoading.value = false
@@ -378,6 +393,7 @@ async function doBroadcast() {
 }
 
 async function doPushToUser() {
+  if (userLoading.value || unmounted) return
   if (!userForm.useTemplate && !userForm.type) {
     ElMessage.warning('请选择推送类型')
     return
@@ -409,12 +425,14 @@ async function doPushToUser() {
       const res = await realtimePushToUser(ids, userForm.type, buildPayload(userForm.payload), null, null)
       delivered = res?.delivered ?? 0
     }
+    if (unmounted) return
     pushResult.value = {
       ok: true,
       title: `定向推送已下发，成功触达 ${delivered} / ${ids.length} 个用户`
     }
     ElMessage.success(`定向推送成功触达 ${delivered} 个用户`)
   } catch (e) {
+    if (unmounted) return
     pushResult.value = { ok: false, title: e?.message || '定向推送失败' }
   } finally {
     userLoading.value = false
@@ -424,6 +442,10 @@ async function doPushToUser() {
 onMounted(() => {
   load()
   loadTemplates()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
 })
 </script>
 
