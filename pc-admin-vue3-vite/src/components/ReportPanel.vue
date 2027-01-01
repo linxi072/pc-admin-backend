@@ -118,7 +118,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import BaseChart from '@/components/BaseChart.vue'
 import DrillDrawer from '@/components/DrillDrawer.vue'
@@ -312,11 +312,14 @@ function onFilterChange() {
 }
 
 let reqSeq = 0
+let unmounted = false
 
 async function load() {
   const seq = ++reqSeq
+  const stale = () => seq !== reqSeq || unmounted
   // 类型白名单：防止路由/菜单误配传入不支持的报表类型时静默展示空页
   if (!statMeta.value) {
+    if (unmounted) return
     loading.value = false
     error.value = `不支持的报表类型：${type.value}（仅支持 JOB_EXEC / LOGIN / API_CALL）`
     return
@@ -327,32 +330,36 @@ async function load() {
     const params = buildParams()
     if (rangeType.value === 'CUSTOM') {
       if (!params.start || !params.end) {
+        if (stale()) return
         error.value = '请选择自定义时间范围的开始与结束日期'
         return
       }
       // 前端预校验起止关系：后端 ReportQuery 会 fail-fast，此处提前给出可读提示，少一次无效请求
       if (params.start > params.end) {
+        if (stale()) return
         error.value = '自定义时间范围的开始日期不能晚于结束日期'
         return
       }
     }
     const data = await reportData(params)
-    if (seq !== reqSeq) return
+    if (stale()) return
     report.value = data
   } catch (e) {
-    if (seq !== reqSeq) return
+    if (stale()) return
     report.value = null
     error.value = e.message || '报表加载失败'
   } finally {
-    if (seq === reqSeq) loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function download() {
+  if (exporting.value || unmounted) return
   exporting.value = true
   try {
     const params = buildParams()
     const resp = await reportExport(params)
+    if (unmounted) return
     // requestRaw 不拆包：业务错误时 content-type 为 application/json，需转文本提示。
     // 正常导出才是 CSV Blob——非 Blob 一律显式包装，杜绝 createObjectURL 类型不匹配。
     const raw = resp?.data
@@ -367,6 +374,7 @@ async function download() {
     }
     if (blob.type && blob.type.includes('application/json')) {
       const text = await blob.text()
+      if (unmounted) return
       let msg = '导出失败'
       try {
         msg = JSON.parse(text).message || msg
@@ -374,6 +382,7 @@ async function download() {
       ElMessage.error(msg)
       return
     }
+    if (unmounted) return
     // 复用 utils/download 的 parseFileName（支持 RFC 5987 filename*，中文报表名不回退硬编码名）
     const filename = parseFileName(resp, '报表管理', 'csv')
     const url = URL.createObjectURL(blob)
@@ -386,6 +395,7 @@ async function download() {
     URL.revokeObjectURL(url)
     ElMessage.success(`已导出：${filename}`)
   } catch (e) {
+    if (unmounted) return
     ElMessage.error(e.message || '导出失败')
   } finally {
     exporting.value = false
@@ -450,6 +460,10 @@ function onStatusClick(p) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  reqSeq++
+})
 </script>
 
 <style scoped>
