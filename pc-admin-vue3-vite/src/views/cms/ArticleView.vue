@@ -124,7 +124,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Edit, Delete, Refresh, View } from '@element-plus/icons-vue'
 import {
@@ -200,23 +200,26 @@ function formatTime(value) {
 let listSeq = 0
 let editSeq = 0
 let detailSeq = 0
+let unmounted = false
 
 async function load() {
   const seq = ++listSeq
+  const stale = () => seq !== listSeq || unmounted
   loading.value = true
   try {
     const data = await pageArticles({ ...query })
-    if (seq !== listSeq) return
+    if (stale()) return
     rows.value = data.records || []
     total.value = data.total ?? 0
   } finally {
-    if (seq === listSeq) loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function loadCategories() {
   try {
     const data = await listCategories()
+    if (unmounted) return
     categories.value = Array.isArray(data) ? data : []
   } catch (e) {
     // 拦截器已统一提示
@@ -261,7 +264,7 @@ async function openEdit(row) {
   resetForm()
   try {
     const detail = await getArticle(row.id)
-    if (seq !== editSeq) return
+    if (unmounted || seq !== editSeq) return
     Object.assign(form, {
       id: detail.id,
       categoryId: detail.categoryId,
@@ -279,18 +282,19 @@ async function openDetail(row) {
   const seq = ++detailSeq
   detailData.value = {}
   try {
-    detailData.value = await getArticle(row.id)
-    if (seq !== detailSeq) return
+    const detail = await getArticle(row.id)
+    if (unmounted || seq !== detailSeq) return
+    detailData.value = detail
     detailVisible.value = true
     // 浏览计数由后端自增，成功后再更新本地展示
     await viewArticle(row.id).catch(() => {})
-    if (seq !== detailSeq) return
+    if (unmounted || seq !== detailSeq) return
     row.viewCount = (row.viewCount ?? 0) + 1
   } catch (e) { /* 已提示 */ }
 }
 
 async function onSubmit() {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
   submitting.value = true
   try {
@@ -303,6 +307,7 @@ async function onSubmit() {
       await createArticle(body)
       ElMessage.success('创建成功')
     }
+    if (unmounted) return
     dialogVisible.value = false
     await load()
   } finally {
@@ -316,8 +321,9 @@ async function onPublish(row) {
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed) return
+  if (!confirmed || unmounted) return
   await publishArticle(row.id)
+  if (unmounted) return
   ElMessage.success('发布成功')
   await load()
 }
@@ -328,8 +334,9 @@ async function onOffline(row) {
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed) return
+  if (!confirmed || unmounted) return
   await offlineArticle(row.id)
+  if (unmounted) return
   ElMessage.success('下线成功')
   await load()
 }
@@ -340,15 +347,24 @@ async function onDelete(row) {
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed) return
+  if (!confirmed || unmounted) return
   await deleteArticle(row.id)
+  if (unmounted) return
   ElMessage.success('删除成功')
   await load()
 }
 
 onMounted(async () => {
   await loadCategories()
+  if (unmounted) return
   await load()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  listSeq++
+  editSeq++
+  detailSeq++
 })
 </script>
 
