@@ -155,7 +155,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Edit, Delete, Lock } from '@element-plus/icons-vue'
 import { listRoles, getRole, createRole, updateRole, deleteRole, listRoleDataScopes, saveRoleDataScope } from '@/api/role'
@@ -370,15 +370,24 @@ function resetForm() {
   })
 }
 
+let loadSeq = 0
+let editSeq = 0
+let scopeSeq = 0
+let deleting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const [roles, menus, apis] = await Promise.all([listRoles(), fetchMenuTree(), listApiResources()])
+    if (stale()) return
     rows.value = roles
     permTree.value = buildPermissionTree(menus, apis)
-    await loadScopeSummaries(roles)
+    await loadScopeSummaries(roles, stale)
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -387,7 +396,7 @@ async function load() {
  * 单个角色查询失败不应让整个列表加载失败，故逐个 catch 并跳过。
  * 概览展示已配置的资源名（如「用户数据、部门数据」），多个资源用顿号连接。
  */
-async function loadScopeSummaries(roles) {
+async function loadScopeSummaries(roles, stale = () => unmounted) {
   const entries = await Promise.all(
     roles.map(async (r) => {
       try {
@@ -402,15 +411,13 @@ async function loadScopeSummaries(roles) {
       }
     })
   )
+  if (stale()) return
   const map = {}
   entries.filter(Boolean).forEach(([id, label]) => {
     map[id] = label
   })
   scopeMap.value = map
 }
-
-let editSeq = 0
-let scopeSeq = 0
 
 /** 打开数据权限弹窗：载入该角色已保存的规则。 */
 async function openDataScope(row) {
@@ -426,11 +433,11 @@ async function openDataScope(row) {
   })
   scopeVisible.value = true
   await nextTick()
-  if (seq !== scopeSeq) return
+  if (unmounted || seq !== scopeSeq) return
   orgTreeRef.value?.setCheckedKeys([])
   try {
     const [rules, tree] = await Promise.all([listRoleDataScopes(roleId), orgTree()])
-    if (seq !== scopeSeq || roleId !== scopeForm.roleId || !scopeVisible.value) return
+    if (unmounted || seq !== scopeSeq || roleId !== scopeForm.roleId || !scopeVisible.value) return
     currentRules.value = rules || []
     orgTreeData.value = tree || []
     const rule = rules.find((x) => x.resourceCode === scopeForm.resourceCode)
@@ -439,7 +446,7 @@ async function openDataScope(row) {
       scopeForm.orgIds = [...(rule.orgIds || [])]
     }
     await nextTick()
-    if (seq !== scopeSeq || roleId !== scopeForm.roleId) return
+    if (unmounted || seq !== scopeSeq || roleId !== scopeForm.roleId) return
     // 自定义范围需回显已勾选部门；非自定义时保持空选
     if (scopeForm.scopeType === 'CUSTOM') {
       orgTreeRef.value?.setCheckedKeys(scopeForm.orgIds)
@@ -470,7 +477,7 @@ function onResourceChange() {
 
 /** 保存数据权限：覆盖式提交，CUSTOM 之外不带 orgIds。 */
 async function onSaveScope() {
-  if (scopeSaving.value) return
+  if (scopeSaving.value || unmounted) return
   if (scopeForm.scopeType === 'CUSTOM') {
     // 取勾选的叶子节点即可，避免把父节点也写进规则
     const checked = orgTreeRef.value?.getCheckedKeys(true) || []
@@ -484,16 +491,18 @@ async function onSaveScope() {
   }
   scopeSaving.value = true
   try {
-    await saveRoleDataScope(scopeForm.roleId, {
+    const roleId = scopeForm.roleId
+    await saveRoleDataScope(roleId, {
       resourceCode: scopeForm.resourceCode,
       scopeType: scopeForm.scopeType,
       orgIds: scopeForm.orgIds
     })
+    if (unmounted) return
     ElMessage.success('数据权限已保存')
     scopeVisible.value = false
     // 保存后按加载同口径刷新该角色概览标签：早期直接回写 scopeForm.scopeType（枚举值），
     // 列表会把 "CUSTOM"/"ALL" 原文当文案渲染，且单资源保存会覆盖掉多资源 joined 标签
-    await refreshScopeSummary(scopeForm.roleId)
+    await refreshScopeSummary(roleId)
   } catch (e) {
     /* 拦截器已统一提示 */
   } finally {
@@ -505,6 +514,7 @@ async function onSaveScope() {
 async function refreshScopeSummary(roleId) {
   try {
     const rules = await listRoleDataScopes(roleId)
+    if (unmounted) return
     const labels = rules
       .map((x) => SUPPORTED_RESOURCES.find((s) => s.code === x.resourceCode)?.label)
       .filter(Boolean)
@@ -541,10 +551,10 @@ async function openEdit(row) {
   try {
     detail = await getRole(row.id)
   } catch (e) {
-    if (seq === editSeq) ElMessage.error('加载失败')
+    if (!unmounted && seq === editSeq) ElMessage.error('加载失败')
     return
   }
-  if (seq !== editSeq) return
+  if (unmounted || seq !== editSeq) return
   Object.assign(form, {
     id: detail.id, roleCode: detail.roleCode, roleName: detail.roleName,
     roleType: detail.roleType, status: detail.status, sortNo: detail.sortNo,
@@ -552,7 +562,7 @@ async function openEdit(row) {
   })
   dialogVisible.value = true
   await nextTick()
-  if (seq !== editSeq) return
+  if (unmounted || seq !== editSeq) return
   // 权限树回填：勾选该角色已分配的菜单 / 接口（统一 key 前缀）
   // 先置 programmatic 抑制级联，避免「勾选菜单」事件把接口权限改写成全量
   programmatic.value = true
@@ -561,11 +571,11 @@ async function openEdit(row) {
     ...(detail.apiIds || []).map((id) => 'A:' + id)
   ].filter((k) => permMenuId.value.has(k) || permApiId.value.has(k))
   permTreeRef.value?.setCheckedKeys(keys)
-  nextTick(() => { if (seq === editSeq) programmatic.value = false })
+  nextTick(() => { if (!unmounted && seq === editSeq) programmatic.value = false })
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
   saving.value = true
   try {
@@ -587,22 +597,35 @@ async function onSubmit() {
       await createRole(payload)
       ElMessage.success('创建成功')
     }
+    if (unmounted) return
     dialogVisible.value = false
-    load()
+    await load()
   } finally {
     saving.value = false
   }
 }
 
 async function onDelete(row) {
+  if (deleting || unmounted) return
+  deleting = true
   try {
     await deleteRole(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
-    load()
+    await load()
   } catch (e) {
     /* 拦截器已提示 */
+  } finally {
+    deleting = false
   }
 }
 
 onMounted(load)
+
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  editSeq++
+  scopeSeq++
+})
 </script>
