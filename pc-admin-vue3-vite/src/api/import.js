@@ -28,7 +28,7 @@ export const uploadImportFile = (code, file, dryRun = false) => {
   form.append('file', file)
   return request({
     method: 'POST',
-    url: `/api/system/import/${code}`,
+    url: `/api/system/import/${encodeURIComponent(code)}`,
     params: { dryRun },
     data: form
   })
@@ -42,7 +42,7 @@ export const uploadImportFileRaw = (code, file, dryRun = false, errorReport = tr
   form.append('file', file)
   return requestRaw({
     method: 'POST',
-    url: `/api/system/import/${code}`,
+    url: `/api/system/import/${encodeURIComponent(code)}`,
     params: { dryRun, errorReport },
     data: form,
     responseType: 'blob'

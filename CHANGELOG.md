@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 字符串路径段 URL 编码：`workflow.js` 的 `processKey`、`oauth2Token.js` 的 `jti`、
+  `import.js` 的导入 `code` 与 `approval.js` 的 `processInstanceId` 统一经
+  `encodeURIComponent` 编码，避免特殊字符截断路由或拼接越权路径；补充 `pathEncoding.test.js`
 - 安全限流与验证码边界：`CaptchaService.evictOldestIfFull` 按过期时间一次淘汰全部超额条目，
   避免并发生成下仅淘汰一条导致待校验表缓慢突破上限；`InMemoryRateLimiter`/`RedisRateLimiter`
   对非正窗口、非正阈值与空 key 直接拒绝，避免取模除零 500；补充 `InMemoryRateLimiterTest` 回归

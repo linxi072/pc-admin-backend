@@ -12,4 +12,4 @@ export const pageActiveTokens = (params) =>
 
 /** 吊销指定 jti 的 OAuth2 令牌（立即生效）。 */
 export const revokeToken = (jti) =>
-  request({ method: 'POST', url: `/api/system/oauth2-tokens/${jti}/revoke` })
+  request({ method: 'POST', url: `/api/system/oauth2-tokens/${encodeURIComponent(jti)}/revoke` })

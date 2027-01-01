@@ -53,7 +53,7 @@ export const getDefinition = (id) =>
 // GET /api/workflow/definitions/published/{processKey} -> WorkflowDesignView | null
 // 用于前端发起表单联动：返回非 null 表示该 processKey 已发布设计（隐藏审批人/主管选择框）
 export const getPublishedDefinition = (processKey) =>
-  request({ method: 'GET', url: `/api/workflow/definitions/published/${processKey}` })
+  request({ method: 'GET', url: `/api/workflow/definitions/published/${encodeURIComponent(processKey)}` })
 
 // DELETE /api/workflow/definitions/{id} -> void
 export const deleteDefinition = (id) =>
@@ -83,7 +83,7 @@ export const overdueTasks = (params) =>
 
 // GET /api/workflow/monitor/definition-versions/{processKey} -> List<DefinitionVersionView>
 export const definitionVersions = (processKey) =>
-  request({ method: 'GET', url: `/api/workflow/monitor/definition-versions/${processKey}` })
+  request({ method: 'GET', url: `/api/workflow/monitor/definition-versions/${encodeURIComponent(processKey)}` })
 
 // GET /api/workflow/monitor/stats -> MonitorStatsView
 export const monitorStats = () =>

@@ -19,4 +19,4 @@ export const approvalStartable = () => request({ method: 'GET', url: '/api/appro
 
 // GET /detail/{processInstanceId} -> InstanceDetailView
 export const approvalDetail = (processInstanceId) =>
-  request({ method: 'GET', url: `/api/approval/portal/detail/${processInstanceId}` })
+  request({ method: 'GET', url: `/api/approval/portal/detail/${encodeURIComponent(processInstanceId)}` })
