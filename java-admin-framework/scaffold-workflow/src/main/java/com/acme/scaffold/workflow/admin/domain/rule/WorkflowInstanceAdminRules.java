@@ -11,7 +11,7 @@ import java.util.Locale;
  */
 public final class WorkflowInstanceAdminRules {
 
-    /** wf_approval_record.operation_id 列宽（V32 建表：VARCHAR(64)，且带 uk_operation_id 唯一键）。 */
+    /** wf_approval_record.operation_id 列宽（V32 建表：VARCHAR(64)，且带 uk_wf_approval_tenant_operation 唯一键）。 */
     public static final int OPERATION_ID_MAX_LENGTH = 64;
 
     /** 实例挂起/恢复转移判定结果（穷尽）。 */
@@ -27,7 +27,7 @@ public final class WorkflowInstanceAdminRules {
      *
      * <p>原实现为 {@code action + "-" + 实例ID + "-" + System.currentTimeMillis()}：
      * {@code reassign} 会在同一毫秒内为多个活跃任务各插一条 REASSIGN 审计，时间戳完全相同，
-     * 直接撞 {@code uk_operation_id} 令整个事务回滚。唯一后缀由调用方生成（序号 + 随机段），
+     * 直接撞 {@code uk_wf_approval_tenant_operation} 令整个事务回滚。唯一后缀由调用方生成（序号 + 随机段），
      * 本方法只负责保留可读前缀并保证总长不越过列宽；前缀过长时截断，唯一性仍由尾部后缀保证。</p>
      *
      * @param action            审计动作，如 REASSIGN / SUSPEND / MIGRATE

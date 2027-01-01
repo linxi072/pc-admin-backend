@@ -12,7 +12,7 @@ import lombok.Data;
  * 未命中任何策略的字段按调用方声明的 {@code SensitiveType} 默认掩码（安全回落，绝不泄漏明文）。</p>
  *
  * <p><b>唯一键</b>：{@code uk_tenant_code} 保证同一租户内策略编码唯一；写入走「查现存 → 更新或插入」，
- * 唯一索引兜底并发（与幂等记录表同范式）。</p>
+ * 唯一索引兜底并发；逻辑删除时先为编码加墓碑后缀释放唯一键，保证同编码可重建。</p>
  */
 @Data
 public class SysMaskStrategyDO {

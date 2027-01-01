@@ -171,7 +171,8 @@ CREATE TABLE `sys_role_data_scope` (
     `scope_type` VARCHAR(20) NOT NULL,
     `combine_mode` VARCHAR(16) NOT NULL DEFAULT 'UNION',
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY `uk_role_resource` (`tenant_id`, `role_id`, `resource_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_role_data_scope_org` (
@@ -480,7 +481,8 @@ CREATE TABLE `wf_workflow_design` (
     `published_at` DATETIME(3) NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    `deleted` TINYINT UNSIGNED NOT NULL DEFAULT 0
+    `deleted` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    UNIQUE KEY `uk_tenant_key` (`tenant_id`, `process_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_idempotency_record` (
@@ -750,7 +752,8 @@ CREATE TABLE `sys_mask_strategy` (
     `created_by` VARCHAR(64) NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_by` VARCHAR(64) NULL,
-    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    UNIQUE KEY `uk_tenant_code` (`tenant_id`, `strategy_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_form_definition` (

@@ -71,7 +71,19 @@ public class WorkflowDesignService {
         e.setVersion(0);
         e.setNodesJson("[]");
         e.setEdgesJson("[]");
-        SqlWriters.insert(dsl, WF_WORKFLOW_DESIGN, e);
+        try {
+            SqlWriters.insert(dsl, WF_WORKFLOW_DESIGN, e);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            // 并发创建同 processKey 由 uk_tenant_key 仲裁：按已有幂等语义返回既有设计
+            WfWorkflowDesignDO concurrent = SqlWriters.fetchOne(dsl, WF_WORKFLOW_DESIGN,
+                    WfWorkflowDesignDO.class,
+                    SqlWriters.notDeleted(WF_WORKFLOW_DESIGN)
+                            .and(WF_WORKFLOW_DESIGN.field("process_key", String.class).eq(req.processKey())));
+            if (concurrent == null) {
+                throw ex;
+            }
+            return get(concurrent.getId());
+        }
         return get(e.getId());
     }
 

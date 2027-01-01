@@ -275,7 +275,7 @@ public final class SqlTables {
     /**
      * 通知免打扰时段表（列名与 V44__notification_quiet_hours.sql 严格一致）。无 deleted / version 列：
      * 「无行 = 无免打扰」的懒行模型，与 {@link #SYS_NOTIFICATION_PREFERENCE} 同范式；
-     * 唯一键 uk_user 保证同一用户至多一行（按接收者维度，而非按渠道——免打扰是时间维总闸，
+     * 唯一键 uk_quiet_tenant_user 保证同一用户至多一行（按接收者维度，而非按渠道——免打扰是时间维总闸，
      * 不区分渠道）。start_time / end_time 为 TIME 列（服务器本地时间，跨午夜窗口用起止关系表达）。
      */
     public static final TableRef SYS_NOTIFICATION_QUIET_HOURS = new TableRef("sys_notification_quiet_hours",

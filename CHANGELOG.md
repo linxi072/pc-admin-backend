@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 业务唯一约束补齐：`sys_role_data_scope` 增 `uk_role_resource`、`wf_workflow_design` 增
+  `uk_tenant_key`、`sys_mask_strategy` 增 `uk_tenant_code` 并提供增量升级脚本；
+  并发创建/改码撞键分别按既有幂等语义返回已有设计或 409，脱敏策略逻辑删除时加墓碑后缀释放唯一键；
+  同步修正多处陈旧唯一键名注释
 - 通知偏好与免打扰唯一约束：`sys_notification_preference` 补齐
   `uk_pref_tenant_user_channel_type`、`sys_notification_quiet_hours` 补齐 `uk_quiet_tenant_user`，
   新增增量升级脚本；两个服务在并发插入撞唯一键时回查竞争行并转为更新，消除重复配置行与 500

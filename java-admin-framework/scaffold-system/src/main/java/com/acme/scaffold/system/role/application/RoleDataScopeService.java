@@ -109,7 +109,12 @@ public class RoleDataScopeService {
         rule.setResourceCode(resourceCode);
         rule.setScopeType(scopeType.name());
         rule.setCombineMode("UNION");
-        SqlWriters.insert(dsl, SqlTables.SYS_ROLE_DATA_SCOPE, rule);
+        try {
+            SqlWriters.insert(dsl, SqlTables.SYS_ROLE_DATA_SCOPE, rule);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            // 并发覆盖式写入由 uk_role_resource 仲裁，拒绝产生重复规则而非静默叠加
+            throw BusinessException.conflict("数据权限规则并发更新，请重试");
+        }
 
         if (scopeType == SaveDataScopeRequest.DataScopeTypeView.CUSTOM) {
             for (Long orgId : orgIds) {

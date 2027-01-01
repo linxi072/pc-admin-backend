@@ -188,7 +188,12 @@ public class MaskStrategyService {
         d.setPriority(req.priority() != null ? req.priority() : 0);
         d.setEnabled(req.enabled() != null && req.enabled() ? 1 : 0);
         d.setRemark(req.remark());
-        SqlWriters.insert(dsl, SqlTables.MASK_STRATEGY, d);
+        try {
+            SqlWriters.insert(dsl, SqlTables.MASK_STRATEGY, d);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            // 并发创建同编码由 uk_tenant_code 仲裁，与前置查重同口径返回 409
+            throw BusinessException.conflict("策略编码已存在");
+        }
         EventPublishers.runAfterCommit(this::refreshCache);
         return d.getId();
     }
@@ -243,13 +248,27 @@ public class MaskStrategyService {
         if (req.remark() != null) {
             patch.setRemark(req.remark());
         }
-        SqlWriters.updateById(dsl, SqlTables.MASK_STRATEGY, id, patch);
+        try {
+            SqlWriters.updateById(dsl, SqlTables.MASK_STRATEGY, id, patch);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            // 并发修改编码撞唯一键时与前置查重同口径返回 409
+            throw BusinessException.conflict("策略编码已存在");
+        }
         EventPublishers.runAfterCommit(this::refreshCache);
     }
 
     /** 删除策略（逻辑删除，便于审计与恢复）。 */
     public void delete(Long id) {
-        requireById(id);
+        SysMaskStrategyDO existing = requireById(id);
+        // 墓碑行仍占用 uk_tenant_code：先给编码加墓碑后缀释放唯一键，保证同编码可重建
+        String suffix = "_del_" + id;
+        String code = existing.getStrategyCode();
+        String tombstoneCode = code.length() + suffix.length() > 64
+                ? code.substring(0, 64 - suffix.length()) + suffix
+                : code + suffix;
+        SysMaskStrategyDO patch = new SysMaskStrategyDO();
+        patch.setStrategyCode(tombstoneCode);
+        SqlWriters.updateById(dsl, SqlTables.MASK_STRATEGY, id, patch);
         SqlWriters.delete(dsl, SqlTables.MASK_STRATEGY, id, true);
         EventPublishers.runAfterCommit(this::refreshCache);
     }

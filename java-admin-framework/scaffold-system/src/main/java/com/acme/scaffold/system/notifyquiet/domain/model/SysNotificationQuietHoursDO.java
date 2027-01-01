@@ -12,7 +12,7 @@ import lombok.Data;
  * 故本表无 {@code deleted} 列）。</p>
  *
  * <p><b>按接收者维度、不按渠道</b>：免打扰是时间维总闸（先于 M13 偏好过滤生效），
- * 一名用户至多一行，唯一键 {@code uk_user} 兜底幂等；写入走「查现存 → 更新或插入」
+ * 一名用户至多一行，唯一键 {@code uk_quiet_tenant_user} 兜底幂等；写入走「查现存 → 更新或插入」
  * （本仓 jOOQ 动态 DSL 无 upsert API）。</p>
  *
  * <p><b>时间口径</b>：{@code start_time} / {@code end_time} 为 TIME 列，半开区间
