@@ -41,6 +41,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -81,8 +82,10 @@ public class ReportService {
     private final DSLContext dsl;
 
     /** 趋势序列空桶占位转由 {@link ReportStats} 承载（见 {@code ReportStats#ZERO}）。 */
-    private static final DateTimeFormatter WINDOW_FMT = DateTimeFormatter.ofPattern(CommonConstants.DATE_TIME_PATTERN);
-    private static final DateTimeFormatter DETAIL_TIME_FMT = DateTimeFormatter.ofPattern(CommonConstants.DATE_TIME_PATTERN);
+    private static final DateTimeFormatter WINDOW_FMT =
+            DateTimeFormatter.ofPattern(CommonConstants.DATE_TIME_PATTERN, Locale.ROOT);
+    private static final DateTimeFormatter DETAIL_TIME_FMT =
+            DateTimeFormatter.ofPattern(CommonConstants.DATE_TIME_PATTERN, Locale.ROOT);
 
     /** 明细表默认行数上限（最近执行 / 异常登录 / Top 接口）。 */
     private static final int DETAIL_LIMIT = 10;

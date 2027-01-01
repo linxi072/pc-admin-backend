@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 报表窗口与下钻日期解析区域无关：`ReportService.WINDOW_FMT`/`DETAIL_TIME_FMT` 与
+  `ReportDrillRules.resolveDay` 统一绑定 `Locale.ROOT`，避免非 ASCII 数字区域导致导出 CSV 文件名与
+  明细时间出现本地化数字、且按 ASCII 时间桶下钻时解析失败回退今日；补充 `ReportDrillRulesLocaleTest`（1 例）
 - 头像文件名时间戳区域无关：`ProfileController.FILE_TS` 固定 `Locale.ROOT`，
   避免默认区域为非 ASCII 数字区域时生成含本地化数字的文件名，导致旧头像清理白名单失效与文件累积；
   补充 `ProfileControllerAvatarTimestampTest`（1 例）

@@ -12,6 +12,7 @@ import com.acme.scaffold.workbench.report.dto.ReportType;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 /**
  * 报表下钻纯函数规则（无副作用、可离线单测）。
@@ -104,12 +105,12 @@ public final class ReportDrillRules {
             return LocalDate.now();
         }
         try {
-            return LocalDate.parse(parent, DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+            return LocalDate.parse(parent, DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT));
         } catch (Exception ignored) {
             // fall through
         }
         try {
-            MonthDay md = MonthDay.parse(parent, DateTimeFormatter.ofPattern("MM-dd"));
+            MonthDay md = MonthDay.parse(parent, DateTimeFormatter.ofPattern("MM-dd", Locale.ROOT));
             for (LocalDate d = w.from().toLocalDate(); !d.isAfter(w.to().toLocalDate()); d = d.plusDays(1)) {
                 if (d.getMonthValue() == md.getMonthValue() && d.getDayOfMonth() == md.getDayOfMonth()) {
                     return d;
