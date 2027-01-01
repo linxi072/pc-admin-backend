@@ -564,8 +564,14 @@ public class SqlStatement<R extends Record> implements Select<R>, SelectConditio
         try {
             Map<String, Object> row = c.mapper().selectOne(new DynamicStatement(sql, binds));
             if (row == null || row.isEmpty()) return 0;
-            Object v = row.values().iterator().next();
-            return v == null ? 0 : ((Number) v).intValue();
+                Object v = row.values().iterator().next();
+                if (v == null) {
+                    return 0;
+                }
+                // COUNT(*) 在 JDBC 侧可能为 Long/BigInteger：截断为 int 会得到负数，
+                // 统一按 [0, Integer.MAX_VALUE] 饱和收敛，保证分页与统计不会出现负总数
+                long value = ((Number) v).longValue();
+                return value <= 0L ? 0 : (value >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) value);
         } finally {
             c.fireEnd(sql);
         }

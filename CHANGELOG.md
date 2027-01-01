@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 计数溢出与越界分页：`SqlWriters.count` 改按 `long` 读取，`SqlStatement.fetchCount` 与
+  `DSLContext.fetchCount` 对超过 `Integer.MAX_VALUE` 的计数做饱和收敛，避免负总数；
+  `SqlWriters.page` 在 `offset >= total` 时提前返回空页，跳过无效 SELECT；
+  补充 `SqlWritersPageTest`（3 例）
 - 模糊查询与排除集合语义：新增 `SqlLike` 与 `Field.contains/containsIgnoreCase` 统一转义 `\ / % / _`
   通配符并配套 `LIKE ... ESCAPE`，迁移审计、监控、日志、用户、文件、工作流等 20+ 处搜索构造，
   消除输入 `%` 被当作全表通配与反斜杠误解释；`Field.notIn` 空集/全 null 返回恒真并忽略 null 元素，

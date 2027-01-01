@@ -168,8 +168,12 @@ public class DSLContext {
         SqlStatement<Record1<Integer>> q = selectCount();
         q.from(table).where(conditions);
         Record1<Integer> row = q.fetchOne();
-        Integer value = row == null ? null : row.value1();
-        return value == null ? 0 : value;
+        // 按 long 取值再饱和收敛，避免 COUNT(*) 超过 Integer.MAX_VALUE 时 intValue() 溢出为负数
+        Long value = row == null ? null : row.get(0, Long.class);
+        if (value == null || value <= 0L) {
+            return 0;
+        }
+        return value >= Integer.MAX_VALUE ? Integer.MAX_VALUE : value.intValue();
     }
 
     public boolean fetchExists(Select<?> select) {

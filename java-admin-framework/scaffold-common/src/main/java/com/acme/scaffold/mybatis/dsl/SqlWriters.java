@@ -237,17 +237,21 @@ public final class SqlWriters {
 
     /** 按条件统计数量。 */
     public static long count(DSLContext dsl, SqlTables.TableRef table, Condition cond) {
-        Integer total = dsl.selectCount().from(table.table()).where(withTenant(table, cond)).fetchOne(0, int.class);
-        return total == null ? 0L : total.longValue();
+        Long total = dsl.selectCount().from(table.table()).where(withTenant(table, cond)).fetchOne(0, long.class);
+        return total == null || total <= 0L ? 0L : total;
     }
 
     /** 分页查询（count + limit/offset），等价于 MyBatis-Plus 的 selectPage。 */
     public static <E> PageResult<E> page(DSLContext dsl, SqlTables.TableRef table, Class<E> type,
                                          Condition cond, PageQuery q, OrderField<?>... orderBy) {
         long total = count(dsl, table, cond);
-        SelectConditionStep<Record> step = scopedSelect(dsl, table, cond);
         int size = Math.min(Math.max(q.size(), 1), PageQuery.MAX_SIZE);
         long offset = (long) (q.page() - 1) * size;
+        // 越界页直接返回空页，避免 count 已确认无数据仍发起无效 SELECT 并扩大 offset 转换风险
+        if (total == 0L || offset >= total) {
+            return new PageResult<>(q.page(), size, total, List.of());
+        }
+        SelectConditionStep<Record> step = scopedSelect(dsl, table, cond);
         List<E> records;
         if (orderBy != null && orderBy.length > 0) {
             records = step.orderBy(orderBy)
