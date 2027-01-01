@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -24,7 +25,7 @@ public final class ReportStats {
 
     /** 趋势序列空桶占位（[主指标, 次指标]；第三元素失败数缺省为 0）。 */
     static final long[] ZERO = {0L, 0L};
-    static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("MM-dd");
+    static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("MM-dd", Locale.ROOT);
     /**
      * 耗时分布分桶标签（与 {@code durationCounts} SQL 聚合顺序严格一致）。
      *
@@ -85,7 +86,7 @@ public final class ReportStats {
         for (int h = 0; h < 24; h++) {
             long[] v = agg.getOrDefault(h, ZERO);
             long failed = v.length > 2 ? v[2] : 0L;
-            out.add(new ReportSeriesPointVO(String.format("%02d:00", h), v[0], v[1], failed));
+            out.add(new ReportSeriesPointVO(String.format(Locale.ROOT, "%02d:00", h), v[0], v[1], failed));
         }
         return out;
     }
