@@ -311,7 +311,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Promotion, Select, Reading, Bell, Search, Download } from '@element-plus/icons-vue'
 import {
@@ -401,26 +401,39 @@ const typeText = (t) => ({ NOTICE: '通知', ALERT: '告警', SYSTEM: '系统' }
 const readPercent = (row) =>
   row.totalCount ? Math.round((row.readCount / row.totalCount) * 100) : 0
 
+let loadSeq = 0
+let sentSeq = 0
+let unreadSeq = 0
+let optionsSeq = 0
+let acting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await pageMyMessages({ page: query.page, size: query.size, onlyUnread: onlyUnread.value })
+    if (stale()) return
     list.value = data.records || []
     total.value = data.total || 0
   } catch (e) {
     // 失败静默：http 拦截器已统一提示，此处只避免 Uncaught (in promise)
+    if (stale()) return
     list.value = []
     total.value = 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
-  loadUnread()
+  if (!stale()) loadUnread()
 }
 
 /** 未读数为展示增强：失败静默降级，保留上一次计数，不打扰消息列表。 */
 async function loadUnread() {
+  const seq = ++unreadSeq
   try {
     const data = await getUnreadCount()
+    if (seq !== unreadSeq || unmounted) return
     unread.value = data?.unread || 0
   } catch (e) {
     // 静默降级：不改动 unread
@@ -428,16 +441,20 @@ async function loadUnread() {
 }
 
 async function loadSent() {
+  const seq = ++sentSeq
+  const stale = () => seq !== sentSeq || unmounted
   sentLoading.value = true
   try {
     const data = await pageSentMessages({ page: sentQuery.page, size: sentQuery.size })
+    if (stale()) return
     sentList.value = data.records || []
     sentTotal.value = data.total || 0
   } catch (e) {
+    if (stale()) return
     sentList.value = []
     sentTotal.value = 0
   } finally {
-    sentLoading.value = false
+    if (!stale()) sentLoading.value = false
   }
 }
 
@@ -474,6 +491,7 @@ const mineExportColumns = [
   { label: '已读时间', get: (r) => r.readAt || '--' }
 ]
 function onExportMine() {
+  if (unmounted) return
   if (!list.value.length) {
     ElMessage.warning('当前页无数据可导出')
     return
@@ -492,6 +510,7 @@ const sentExportColumns = [
   { label: '发送时间', get: (r) => r.sentAt || '--' }
 ]
 function onExportSent() {
+  if (unmounted) return
   if (!sentList.value.length) {
     ElMessage.warning('当前页无数据可导出')
     return
@@ -503,32 +522,44 @@ function onExportSent() {
 }
 
 async function onRead(row) {
+  if (acting || unmounted) return
+  acting = true
   try {
     await markMessageRead(row.messageId)
+    if (unmounted) return
     ElMessage.success('已标记为已读')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting = false
   }
 }
 
 async function onReadAll() {
+  if (acting || unmounted) return
+  acting = true
   try {
     const res = await markAllMessagesRead()
+    if (unmounted) return
     ElMessage.success(`已标记 ${res?.updated ?? 0} 条为已读`)
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting = false
   }
 }
 
 async function openDetail(row) {
+  if (unmounted) return
   current.value = row
   detailVisible.value = true
   // 打开详情即视为已读，回执时间在此落库
   if (!row.isRead) {
     try {
       await markMessageRead(row.messageId)
+      if (unmounted) return
       load()
     } catch (e) {
       // 回执失败不影响详情阅读，拦截器已提示
@@ -543,6 +574,7 @@ let receiptListSeq = 0
 
 /** 打开回执对话框：拉统计 + 第一页回执。 */
 async function openReceipts(row) {
+  if (unmounted) return
   const seq = ++receiptStatsSeq
   const target = row
   const targetId = row.messageId ?? row.id
@@ -554,19 +586,19 @@ async function openReceipts(row) {
   receiptVisible.value = true
   try {
     const stats = await getMessageReadStats(targetId)
-    if (seq !== receiptStatsSeq || target !== receiptTarget.value) return
+    if (seq !== receiptStatsSeq || target !== receiptTarget.value || unmounted) return
     receiptStats.value = stats
   } catch (e) {
     // 拦截器已提示；统计缺失时对话框按「统计加载中…」降级
   }
-  loadReceipts()
+  if (seq === receiptStatsSeq && !unmounted) loadReceipts()
 }
 
 async function loadReceipts() {
   const target = receiptTarget.value
-  if (!target) return
+  if (!target || unmounted) return
   const seq = ++receiptListSeq
-  const stale = () => seq !== receiptListSeq || target !== receiptTarget.value || !receiptVisible.value
+  const stale = () => seq !== receiptListSeq || target !== receiptTarget.value || !receiptVisible.value || unmounted
   receiptLoading.value = true
   try {
     const data = await pageMessageReceipts(target.messageId ?? target.id, {
@@ -600,34 +632,37 @@ function onReceiptSizeChange(size) {
 
 async function onRemindUnread() {
   const target = receiptTarget.value
-  if (!target) return
+  if (!target || reminding.value || unmounted) return
   const targetId = target.messageId ?? target.id
   const seq = ++receiptStatsSeq
   reminding.value = true
   try {
     const res = await remindMessageUnread(targetId)
-    if (seq !== receiptStatsSeq || target !== receiptTarget.value) return
+    if (seq !== receiptStatsSeq || target !== receiptTarget.value || unmounted) return
     const count = res?.reminded ?? res?.data?.reminded ?? 0
     ElMessage.success(`已向 ${count} 位未读用户发送催办`)
     // 催办后未读数下降，刷新统计与回执
     const stats = await getMessageReadStats(targetId)
-    if (seq !== receiptStatsSeq || target !== receiptTarget.value) return
+    if (seq !== receiptStatsSeq || target !== receiptTarget.value || unmounted) return
     receiptStats.value = stats
     loadReceipts()
   } catch (e) {
     // 拦截器已提示（如「当前没有未读用户」）
   } finally {
-    if (seq === receiptStatsSeq) reminding.value = false
+    if (seq === receiptStatsSeq && !unmounted) reminding.value = false
   }
 }
 
 async function loadOptions() {
+  if (unmounted) return
+  const seq = ++optionsSeq
   try {
     const [roles, tree, users] = await Promise.all([
       listRoles(),
       orgTree(),
       pageUsers({ page: 1, size: 200 })
     ])
+    if (seq !== optionsSeq || unmounted) return
     roleOptions.value = roles || []
     orgFlatOptions.value = flattenTree(tree, { nameKey: 'orgName', labelKey: 'orgName' })
     userOptions.value = users?.records || []
@@ -637,6 +672,7 @@ async function loadOptions() {
 }
 
 function openSend() {
+  if (unmounted) return
   Object.assign(sendForm, {
     title: '', content: '', msgType: 'NOTICE', receiverIds: [], roleIds: [], orgIds: [],
     emails: '', mobiles: ''
@@ -648,73 +684,95 @@ function openSend() {
   loadOptions()
 }
 
-/** 邮件 / 短信渠道：走跨渠道统一端点，目标列表由文本域拆分。 */
-async function sendViaNotification() {
-  if (sendChannel.value === 'EMAIL') {
-    const emails = splitList(sendForm.emails)
-    if (emails.length === 0) {
+/** 邮件 / 短信渠道：走跨渠道统一端点，目标列表由文本域拆分（参数已由 onSend 固定）。 */
+async function sendViaNotification(snapshot) {
+  if (snapshot.channel === 'EMAIL') {
+    if (snapshot.emails.length === 0) {
       ElMessage.warning('请至少填写一个收件人邮箱')
       return
     }
     const res = await sendNotification({
-      channel: 'EMAIL', title: sendForm.title, content: sendForm.content,
-      msgType: sendForm.msgType, emails
+      channel: 'EMAIL', title: snapshot.title, content: snapshot.content,
+      msgType: snapshot.msgType, emails: snapshot.emails
     })
+    if (unmounted) return
     ElMessage.success(`已发送给 ${res?.delivered ?? 0} 个邮箱地址`)
     return
   }
-  const mobiles = splitList(sendForm.mobiles)
-  if (mobiles.length === 0) {
+  if (snapshot.mobiles.length === 0) {
     ElMessage.warning('请至少填写一个接收手机号')
     return
   }
   const res = await sendNotification({
     // 短信无主题：title 仅作审计标识（后端不随短信发送），取内容前缀便于审计识别
-    channel: 'SMS', title: sendForm.content.slice(0, 50) || '短信通知',
-    content: sendForm.content, mobiles
+    channel: 'SMS', title: snapshot.content.slice(0, 50) || '短信通知',
+    content: snapshot.content, mobiles: snapshot.mobiles
   })
+  if (unmounted) return
   ElMessage.success(`已发送给 ${res?.delivered ?? 0} 个手机号`)
 }
 
 async function onSend() {
+  if (sending.value || acting || unmounted) return
   // 校验失败时 validate() 会 reject，须捕获避免 Uncaught (in promise)
   if (!(await validateOrWarn(sendFormRef.value))) return
+  if (sending.value || acting || unmounted) return
 
+  const channel = sendChannel.value
+  const mode = sendMode.value
   // 邮件 / 短信渠道分支：目标校验与调用均不同于站内信
-  if (sendChannel.value !== 'IN_APP') {
+  if (channel !== 'IN_APP') {
+    const snapshot = {
+      channel,
+      title: sendForm.title,
+      content: sendForm.content,
+      msgType: sendForm.msgType,
+      emails: splitList(sendForm.emails),
+      mobiles: splitList(sendForm.mobiles)
+    }
+    if ((channel === 'EMAIL' && !snapshot.emails.length)
+        || (channel === 'SMS' && !snapshot.mobiles.length)) {
+      ElMessage.warning(channel === 'EMAIL' ? '请至少填写一个收件人邮箱' : '请至少填写一个接收手机号')
+      return
+    }
     sending.value = true
+    acting = true
     try {
-      await sendViaNotification()
+      await sendViaNotification(snapshot)
+      if (unmounted) return
       sendVisible.value = false
     } catch (e) {
       // 拦截器已提示；保持弹窗开启便于修正后重发
     } finally {
       sending.value = false
+      acting = false
     }
     return
   }
 
   // 校验：批量模式至少选一个角色或部门；单条模式至少选一个接收人
-  if (sendMode.value === 'batch' && sendForm.roleIds.length === 0 && sendForm.orgIds.length === 0) {
+  if (mode === 'batch' && sendForm.roleIds.length === 0 && sendForm.orgIds.length === 0) {
     ElMessage.warning('请至少选择一个角色或一个部门')
     return
   }
-  if (sendMode.value === 'single' && sendForm.receiverIds.length === 0) {
+  if (mode === 'single' && sendForm.receiverIds.length === 0) {
     ElMessage.warning('请至少选择一位接收人')
     return
   }
 
   const body =
-    sendMode.value === 'batch'
+    mode === 'batch'
       ? { title: sendForm.title, content: sendForm.content, msgType: sendForm.msgType,
-          roleIds: sendForm.roleIds, orgIds: sendForm.orgIds }
+          roleIds: [...sendForm.roleIds], orgIds: [...sendForm.orgIds] }
       : { title: sendForm.title, content: sendForm.content, msgType: sendForm.msgType,
-          receiverIds: sendForm.receiverIds }
+          receiverIds: [...sendForm.receiverIds] }
 
   // 按钮 loading 防重：慢网络下重复点击曾重复发送同一条站内信
   sending.value = true
+  acting = true
   try {
     const res = await sendMessage(body)
+    if (unmounted) return
     ElMessage.success(`已发送给 ${res?.receiverCount ?? 0} 人`)
     sendVisible.value = false
     activeTab.value = 'sent'
@@ -723,10 +781,20 @@ async function onSend() {
     // 拦截器已提示；保持弹窗开启便于修正后重发
   } finally {
     sending.value = false
+    acting = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  sentSeq++
+  unreadSeq++
+  optionsSeq++
+  receiptStatsSeq++
+  receiptListSeq++
+})
 </script>
 
 <style scoped>
