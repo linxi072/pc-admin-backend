@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 通知摘要并发双发：`NotificationDigestService` 新增基于 `id + item_count + last_at` 的原子认领
+  （毫秒精度对齐 DATETIME(3)，严格前进 1ms）、认领删除与失败释放；阈值刷新与兜底任务统一
+  先认领再投递，消除两条刷新路径并发投递同一聚合行的重复通知，同时保留失败重试与新条目保护
 - 令牌服务租户边界：`TokenVersionService` 的版本读取/递增与 `RefreshTokenService` 的刷新令牌
   校验、轮换、会话统计与按用户/会话/设备吊销等原生 DSL 条件统一经 `SqlWriters.withTenant`
   装饰，避免鉴权后请求跨租户改写令牌版本或吊销他人会话；未建立租户上下文的登录/刷新流程

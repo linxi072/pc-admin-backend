@@ -25,6 +25,7 @@ import com.acme.scaffold.system.notifypref.domain.rule.NotificationPreferenceRul
 import com.acme.scaffold.system.notifyquiet.application.NotificationQuietHoursService;
 import com.acme.scaffold.system.notifyquiet.domain.rule.NotificationQuietHoursRules;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -208,24 +209,28 @@ public class NotificationService {
      */
     private void flushDigestRows(List<SysNotificationDigestDO> flushRows) {
         for (SysNotificationDigestDO row : flushRows) {
-            boolean delivered = false;
-            try {
-                NotificationMessage digestMessage = digestService.buildDigestMessage(row);
-                if (digestMessage != null) {
-                    dispatch(digestMessage, null);
-                    delivered = true;
-                } else {
-                    log.warn("摘要无可达接收方，保留聚合行待重试 digestId={} userId={}",
-                            row.getId(), row.getUserId());
-                }
-            } catch (RuntimeException ex) {
-                log.warn("摘要刷新投递失败（保留聚合行待重试）digestId={} userId={} err={}",
-                        row.getId(), row.getUserId(), ex.toString());
+            // 先原子认领，避免与兜底定时任务并发双发同一聚合行
+            LocalDateTime claim = digestService.claimForFlush(row);
+            if (claim == null) {
+                continue;
             }
-            if (delivered) {
+            try {
+                try {
+                    NotificationMessage digestMessage = digestService.buildDigestMessage(row);
+                    if (digestMessage == null) {
+                        log.warn("摘要无可达接收方，保留聚合行待重试 digestId={} userId={}",
+                                row.getId(), row.getUserId());
+                        continue;
+                    }
+                    dispatch(digestMessage, null);
+                } catch (RuntimeException ex) {
+                    log.warn("摘要刷新投递失败（保留聚合行待重试）digestId={} userId={} err={}",
+                            row.getId(), row.getUserId(), ex.toString());
+                    continue;
+                }
                 // 删行异常不得穿透原投递请求或中断后续聚合行：保留聚合行由下轮按 item_count 条件重试
                 try {
-                    boolean removed = digestService.deleteIfUnchanged(row.getId(), row.getItemCount());
+                    boolean removed = digestService.deleteIfClaimed(row.getId(), row.getItemCount(), claim);
                     if (!removed) {
                         log.debug("摘要投递期间有新条目入队，保留聚合行待下轮刷新 digestId={}", row.getId());
                     }
@@ -233,6 +238,8 @@ public class NotificationService {
                     log.warn("摘要删行失败（已投递，保留聚合行待下轮重试）digestId={} err={}",
                             row.getId(), ex.toString());
                 }
+            } finally {
+                digestService.releaseClaim(row, claim);
             }
         }
     }

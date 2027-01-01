@@ -18,6 +18,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 
 import java.util.HashMap;
@@ -310,19 +311,69 @@ public class NotificationDigestService {
     }
 
     /**
-     * 仅当聚合行条目数仍等于投递前快照时物理删除；
-     * 若投递期间有新消息入队导致条目数增长，则保留聚合行待下一轮刷新，避免丢失新条目。
+     * 原子认领聚合行用于摘要投递：以「id + item_count + last_at」为 CAS 条件把 {@code last_at}
+     * 前推 1ms 作为认领标记，返回标记值；未抢到（已被其它刷新器认领或期间有新条目入队）返回 null。
+     *
+     * <p>阈值刷新与兜底任务共用此入口，保证同一聚合行在任一时刻只有一个刷新者执行 dispatch，
+     * 消除「先投递、后条件删」并发双发；失败时通过 {@link #releaseClaim} 还原 {@code last_at}
+     * 供下轮立即重试，无需新增表列。</p>
      */
-    public boolean deleteIfUnchanged(Long id, Integer itemCount) {
-        if (id == null) {
+    public LocalDateTime claimForFlush(SysNotificationDigestDO row) {
+        if (row == null || row.getId() == null) {
+            return null;
+        }
+        // DATETIME(3) 只保留毫秒；enqueue 返回的行携带纳秒精度内存时间，先对齐列精度再 CAS
+        LocalDateTime expected = row.getLastAt() == null ? null
+                : row.getLastAt().truncatedTo(ChronoUnit.MILLIS);
+        // 严格前进 1ms：避免与期望值落在同一毫秒导致 CAS 无法区分先后认领
+        LocalDateTime claim = (expected == null ? LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS)
+                : expected).plusMillis(1);
+        Condition cond = DIGEST.field("id", Long.class).eq(row.getId());
+        if (row.getItemCount() != null) {
+            cond = DSL.and(cond, DIGEST.field("item_count", Integer.class).eq(row.getItemCount()));
+        }
+        if (expected != null) {
+            cond = DSL.and(cond, DIGEST.field("last_at", LocalDateTime.class).eq(expected));
+        }
+        int updated = dsl.update(DIGEST.table())
+                .set(DIGEST.field("last_at", LocalDateTime.class), claim)
+                .where(SqlWriters.withTenant(DIGEST, cond))
+                .execute();
+        return updated > 0 ? claim : null;
+    }
+
+    /**
+     * 仅当本认领仍持有且条目数未增长时物理删除聚合行；
+     * 若投递期间有新消息入队导致条目数/时间戳变化，则保留聚合行待下一轮刷新，避免丢失新条目。
+     */
+    public boolean deleteIfClaimed(Long id, Integer itemCount, LocalDateTime claim) {
+        if (id == null || claim == null) {
             return false;
         }
         Condition cond = DIGEST.field("id", Long.class).eq(id);
         if (itemCount != null) {
             cond = DSL.and(cond, DIGEST.field("item_count", Integer.class).eq(itemCount));
         }
+        cond = DSL.and(cond, DIGEST.field("last_at", LocalDateTime.class).eq(claim));
         return dsl.deleteFrom(DIGEST.table())
                 .where(SqlWriters.withTenant(DIGEST, cond)).execute() > 0;
+    }
+
+    /** 投递失败时按原 {@code last_at} 释放认领；若期间已有新条目入队则不做任何回滚。 */
+    public void releaseClaim(SysNotificationDigestDO row, LocalDateTime claim) {
+        if (row == null || row.getId() == null || claim == null || row.getLastAt() == null) {
+            return;
+        }
+        Condition cond = DIGEST.field("id", Long.class).eq(row.getId())
+                .and(DIGEST.field("last_at", LocalDateTime.class).eq(claim));
+        if (row.getItemCount() != null) {
+            cond = DSL.and(cond, DIGEST.field("item_count", Integer.class).eq(row.getItemCount()));
+        }
+        dsl.update(DIGEST.table())
+                .set(DIGEST.field("last_at", LocalDateTime.class),
+                        row.getLastAt().truncatedTo(ChronoUnit.MILLIS))
+                .where(SqlWriters.withTenant(DIGEST, cond))
+                .execute();
     }
 
     // ------------------------------------------------------------------

@@ -4,6 +4,7 @@ import com.acme.scaffold.common.notification.NotificationMessage;
 import com.acme.scaffold.system.notification.application.NotificationService;
 import com.acme.scaffold.system.notifydigest.application.NotificationDigestService;
 import com.acme.scaffold.system.notifydigest.domain.model.SysNotificationDigestDO;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,26 +57,31 @@ public class NotificationDigestJob {
         }
         int deleted = 0;
         for (SysNotificationDigestDO row : due) {
-            NotificationMessage digestMessage = digestService.buildDigestMessage(row);
-            if (digestMessage == null) {
-                // 无处可投（用户已删 / 渠道地址缺失）：仅当条目未增长时删行，不进投递链路
-                if (digestService.deleteIfUnchanged(row.getId(), row.getItemCount())) {
-                    deleted++;
-                }
+            // 先原子认领，避免与阈值刷新并发双发同一聚合行
+            LocalDateTime claim = digestService.claimForFlush(row);
+            if (claim == null) {
                 continue;
             }
-            boolean delivered = false;
             try {
+                NotificationMessage digestMessage = digestService.buildDigestMessage(row);
+                if (digestMessage == null) {
+                    // 无处可投（用户已删 / 渠道地址缺失）：仅当条目未增长时删行，不进投递链路
+                    if (digestService.deleteIfClaimed(row.getId(), row.getItemCount(), claim)) {
+                        deleted++;
+                    }
+                    continue;
+                }
                 notificationService.dispatch(digestMessage);
-                delivered = true;
+                if (digestService.deleteIfClaimed(row.getId(), row.getItemCount(), claim)) {
+                    deleted++;
+                }
             } catch (RuntimeException ex) {
                 // 与阈值刷新路径一致：投递失败（渠道异常/熔断）时保留聚合行待下轮重试，
                 // 避免原消息已记 DIGEST_PENDING 却因删行导致该批通知永久丢失
                 log.warn("摘要兜底刷新投递失败（保留聚合行待重试）digestId={} userId={} err={}",
                         row.getId(), row.getUserId(), ex.toString());
-            }
-            if (delivered && digestService.deleteIfUnchanged(row.getId(), row.getItemCount())) {
-                deleted++;
+            } finally {
+                digestService.releaseClaim(row, claim);
             }
         }
         log.debug("摘要兜底刷新完成 due={} deleted={}", due.size(), deleted);
