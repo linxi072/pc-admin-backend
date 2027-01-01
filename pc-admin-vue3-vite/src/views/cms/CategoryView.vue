@@ -92,7 +92,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus, Edit, Delete, Refresh } from '@element-plus/icons-vue'
 import { listCategories, treeCategories, createCategory, updateCategory, deleteCategory } from '@/api/cms'
@@ -166,14 +166,21 @@ const filteredTree = computed(() => {
   return filterNodes(tree.value)
 })
 
+let loadSeq = 0
+let deleting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const [treeData, listData] = await Promise.all([treeCategories(), listCategories()])
+    if (stale()) return
     tree.value = Array.isArray(treeData) ? treeData : []
     flat.value = Array.isArray(listData) ? listData : []
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -206,8 +213,9 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (unmounted) return
   submitting.value = true
   try {
     const body = {
@@ -227,6 +235,7 @@ async function onSubmit() {
       await createCategory(body)
       ElMessage.success('创建成功')
     }
+    if (unmounted) return
     dialogVisible.value = false
     await load()
   } finally {
@@ -235,22 +244,32 @@ async function onSubmit() {
 }
 
 async function onDelete(row) {
+  if (deleting || unmounted) return
   const confirmed = await ElMessageBox.confirm(`确认删除栏目「${row.categoryName}」吗？若存在子栏目或关联文章，删除将被拒绝。`, '警告', {
     type: 'warning',
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed) return
+  if (!confirmed || unmounted) return
+  deleting = true
   try {
     await deleteCategory(row.id)
+    if (unmounted) return
     ElMessage.success('删除成功')
     await load()
   } catch {
     /* 拦截器已统一提示（含存在关联文章时的 409），避免未处理 Promise 拒绝 */
+  } finally {
+    deleting = false
   }
 }
 
 onMounted(load)
+
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>
