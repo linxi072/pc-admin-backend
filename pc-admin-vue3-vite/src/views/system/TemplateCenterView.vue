@@ -220,11 +220,17 @@
 
       <template #footer>
         <el-button @click="dialogVisible = false">{{ '关闭' }}</el-button>
-        <el-button :icon="View" :loading="submitting === 'dry'" @click="onSubmit(true)">{{ '预检' }}</el-button>
+        <el-button
+          :icon="View"
+          :loading="submitting === 'dry'"
+          :disabled="!!submitting"
+          @click="onSubmit(true)"
+        >{{ '预检' }}</el-button>
         <el-button
           type="primary"
           :icon="Upload"
           :loading="submitting === 'real'"
+          :disabled="!!submitting"
           @click="onSubmit(false)"
         >{{ '确认导入' }}</el-button>
       </template>
@@ -441,11 +447,13 @@ function onExceed(files) {
 }
 
 async function onSubmit(dryRun) {
+  if (submitting.value) return
   if (!selectedFile.value) {
     ElMessage.warning('请先选择要导入的文件')
     return
   }
-  submitting.value = dryRun ? 'dry' : 'real'
+  const mode = dryRun ? 'dry' : 'real'
+  submitting.value = mode
   try {
     if (withReport.value) {
       const handled = await submitWithReport(dryRun)
@@ -456,7 +464,7 @@ async function onSubmit(dryRun) {
   } catch (e) {
     // 响应拦截器已弹错误提示（如表头不匹配、格式不支持）
   } finally {
-    submitting.value = null
+    if (submitting.value === mode) submitting.value = null
   }
 }
 

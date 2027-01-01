@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 模板导入提交防重：`TemplateCenterView` 在预检/确认导入在途时同时禁用两个按钮，
+  `onSubmit` 入口加在途检查且仅按本轮模式复位状态，避免并发重复写库与预检结果覆盖导入结果
 - 菜单状态枚举契约：`MenuView` 状态下拉由 `ENABLED` 修正为后端 `RecordStatus` 白名单要求的
   `ACTIVE`，避免选「启用」保存必报 400 与编辑已有菜单时下拉空白；同步修正 `utils/status.js`
   注释以区分菜单与租户/OpenAPI 客户端的状态取值
