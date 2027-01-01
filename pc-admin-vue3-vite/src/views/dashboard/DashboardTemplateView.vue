@@ -458,9 +458,13 @@ async function onPublish(row) {
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
-  await publishDashboardTemplate(row.id)
-  ElMessage.success('发布成功')
-  await load()
+  try {
+    await publishDashboardTemplate(row.id)
+    ElMessage.success('发布成功')
+    await load()
+  } catch {
+    /* 拦截器已统一提示，避免状态机拒绝触发未处理 Promise 拒绝 */
+  }
 }
 
 async function onUnpublish(row) {
@@ -470,9 +474,13 @@ async function onUnpublish(row) {
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
-  await unpublishDashboardTemplate(row.id)
-  ElMessage.success('已撤销发布')
-  await load()
+  try {
+    await unpublishDashboardTemplate(row.id)
+    ElMessage.success('已撤销发布')
+    await load()
+  } catch {
+    /* 拦截器已统一提示 */
+  }
 }
 
 async function onDelete(row) {
@@ -482,9 +490,13 @@ async function onDelete(row) {
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
-  await deleteDashboardTemplate(row.id)
-  ElMessage.success('删除成功')
-  await load()
+  try {
+    await deleteDashboardTemplate(row.id)
+    ElMessage.success('删除成功')
+    await load()
+  } catch {
+    /* 拦截器已统一提示 */
+  }
 }
 
 onMounted(load)

@@ -562,6 +562,31 @@ function closeSend() {
 
 async function onSend() {
   if (!sendRow.value) return
+  // :required 仅控制样式；按渠道真实校验接收人，避免发出 delivered=0 的空投递
+  let recipients
+  if (sendNeedField('receiverIds')) {
+    recipients = splitCsvIds(sendForm.receiverIds)
+    if (!recipients.length && sendRow.value.channel !== 'WEBSOCKET') {
+      ElMessage.warning('请填写至少一个合法的十进制接收人 ID')
+      return
+    }
+    if (sendForm.receiverIds.trim() && !recipients.length) {
+      ElMessage.warning('接收人 ID 格式不正确，请使用逗号分隔的十进制 ID')
+      return
+    }
+  } else if (sendNeedField('emails')) {
+    recipients = splitCsv(sendForm.emails)
+    if (!recipients.length || recipients.some((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) {
+      ElMessage.warning('请填写有效的收件邮箱，多个用逗号分隔')
+      return
+    }
+  } else if (sendNeedField('mobiles')) {
+    recipients = splitCsv(sendForm.mobiles)
+    if (!recipients.length || recipients.some((m) => !/^1[3-9]\d{9}$/.test(m))) {
+      ElMessage.warning('请填写有效的接收手机号，多个用逗号分隔')
+      return
+    }
+  }
   sending.value = true
   try {
     // 仅传递非空变量：空值不入参，渲染时按未知变量保持 ${name} 原样
@@ -571,13 +596,15 @@ async function onSend() {
       if (val != null && String(val).trim() !== '') variables[v] = val
     })
     const body = { templateCode: sendRow.value.templateCode, variables }
-    if (sendNeedField('receiverIds') && sendForm.receiverIds) body.receiverIds = splitCsvIds(sendForm.receiverIds)
-    if (sendNeedField('emails') && sendForm.emails) body.emails = splitCsv(sendForm.emails)
-    if (sendNeedField('mobiles') && sendForm.mobiles) body.mobiles = splitCsv(sendForm.mobiles)
+    if (sendNeedField('receiverIds') && recipients?.length) body.receiverIds = recipients
+    if (sendNeedField('emails')) body.emails = recipients
+    if (sendNeedField('mobiles')) body.mobiles = recipients
     if (channelUsesWebhookUrl(sendRow.value.channel) && sendForm.webhookUrl) body.webhookUrl = sendForm.webhookUrl
     const res = await sendWithTemplateNotification(body)
     ElMessage.success(`已发送，投递 ${res?.delivered ?? 0} 个单元`)
     sendVisible.value = false
+  } catch {
+    /* 拦截器已统一提示，保留弹窗便于修正后重发 */
   } finally {
     sending.value = false
   }

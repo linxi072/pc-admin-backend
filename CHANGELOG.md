@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 前端异步操作异常收口与模板发送校验：`CategoryView.onDelete`、
+  `DashboardTemplateView` 发布/撤销/删除、`DesignListView.doDelete` 与
+  `NotificationTemplateView.onSend` 补齐 `catch` 避免后端业务拒绝触发未处理 Promise 拒绝；
+  按模板发送依据渠道实际校验接收人 ID / 邮箱 / 手机号，避免空投递与 `delivered=0` 误报成功
 - 前端雪花 ID 精度与列表请求代次：`ConversationView` 加成员改用字符串输入与十进制正则校验，
   避免 `el-input-number` 将 18 位雪花 ID 舍入为错误用户；`UserView.load` 与
   `ApiResourceView.load` 补齐请求代次屏障、卸载守卫与加载异常收口，`ApiResourceView`

@@ -240,9 +240,13 @@ async function onDelete(row) {
     cancelButtonText: '取消'
   }).catch(() => false)
   if (!confirmed) return
-  await deleteCategory(row.id)
-  ElMessage.success('删除成功')
-  await load()
+  try {
+    await deleteCategory(row.id)
+    ElMessage.success('删除成功')
+    await load()
+  } catch {
+    /* 拦截器已统一提示（含存在关联文章时的 409），避免未处理 Promise 拒绝 */
+  }
 }
 
 onMounted(load)

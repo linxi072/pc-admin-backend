@@ -170,9 +170,13 @@ async function doDelete(row) {
   } catch {
     return
   }
-  await deleteDefinition(row.id)
-  ElMessage.success('已删除')
-  load()
+  try {
+    await deleteDefinition(row.id)
+    ElMessage.success('已删除')
+    load()
+  } catch {
+    /* 拦截器已统一提示（如已发布拒绝删除），避免未处理 Promise 拒绝 */
+  }
 }
 
 async function previewBpmn(row) {
