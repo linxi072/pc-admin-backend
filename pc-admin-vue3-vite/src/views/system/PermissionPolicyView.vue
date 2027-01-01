@@ -121,7 +121,7 @@
 
 <script setup>
 
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { listRoles, listRoleDataScopes, saveRoleDataScope } from '@/api/role'
 import { listDataScopeResources } from '@/api/dataScope'
@@ -156,14 +156,23 @@ const SCOPE_OPTIONS = [
   { value: 'CUSTOM', label: '自定义部门' }
 ]
 
+let rolesSeq = 0
+let orgTreeSeq = 0
+let unmounted = false
+
 async function loadRoles() {
+  if (unmounted) return
+  const seq = ++rolesSeq
+  const stale = () => seq !== rolesSeq || unmounted
   roleLoading.value = true
   try {
-    roles.value = (await listRoles()) || []
+    const data = await listRoles()
+    if (stale()) return
+    roles.value = data || []
   } catch (e) {
     // 拦截器已统一提示
   } finally {
-    roleLoading.value = false
+    if (!stale()) roleLoading.value = false
   }
 }
 
@@ -176,13 +185,13 @@ let columnSeq = 0
 
 async function loadDataScopeRows() {
   const roleId = selectedRoleId.value
-  if (!roleId) {
+  if (!roleId || unmounted) {
     dataScopeSeq++
-    rows.value = []
+    if (!unmounted) rows.value = []
     return
   }
   const seq = ++dataScopeSeq
-  const stale = () => seq !== dataScopeSeq || roleId !== selectedRoleId.value
+  const stale = () => seq !== dataScopeSeq || roleId !== selectedRoleId.value || unmounted
   dataScopeLoading.value = true
   error.value = ''
   try {
@@ -213,14 +222,16 @@ async function loadDataScopeRows() {
 
 async function loadColumnRows() {
   const roleId = selectedRoleId.value
-  if (!roleId) {
+  if (!roleId || unmounted) {
     columnSeq++
-    columnResources.value = []
-    columnRows.value = []
+    if (!unmounted) {
+      columnResources.value = []
+      columnRows.value = []
+    }
     return
   }
   const seq = ++columnSeq
-  const stale = () => seq !== columnSeq || roleId !== selectedRoleId.value
+  const stale = () => seq !== columnSeq || roleId !== selectedRoleId.value || unmounted
   columnLoading.value = true
   try {
     const [resList, codes] = await Promise.all([
@@ -262,6 +273,7 @@ function onScopeChange(row) {
 }
 
 function openOrgDialog(row) {
+  if (unmounted) return
   dialogRow.value = row
   orgDialogVisible.value = true
   nextTick(() => {
@@ -277,7 +289,7 @@ function confirmOrgDialog() {
 }
 
 async function saveDataScopeRow(row) {
-  if (row.saving) return
+  if (row.saving || unmounted) return
   if (!row.scopeType) {
     ElMessage.warning('未配置（默认仅本人），请先选择数据范围')
     return
@@ -286,13 +298,16 @@ async function saveDataScopeRow(row) {
     ElMessage.warning('自定义范围必须至少选择一个部门')
     return
   }
+  const roleId = selectedRoleId.value
+  const payload = {
+    resourceCode: row.resourceCode,
+    scopeType: row.scopeType,
+    orgIds: row.scopeType === 'CUSTOM' ? [...row.orgIds] : []
+  }
   row.saving = true
   try {
-    await saveRoleDataScope(selectedRoleId.value, {
-      resourceCode: row.resourceCode,
-      scopeType: row.scopeType,
-      orgIds: row.scopeType === 'CUSTOM' ? row.orgIds : []
-    })
+    await saveRoleDataScope(roleId, payload)
+    if (unmounted) return
     ElMessage.success('数据权限已保存')
     await loadDataScopeRows()
   } catch (e) {
@@ -308,11 +323,13 @@ function onColumnToggle(row, val) {
 }
 
 async function saveColumnPermissions() {
-  if (columnSaving.value) return
+  if (columnSaving.value || unmounted) return
+  const roleId = selectedRoleId.value
+  const codes = columnRows.value.filter((r) => r.granted).map((r) => r.code)
   columnSaving.value = true
   try {
-    const codes = columnRows.value.filter((r) => r.granted).map((r) => r.code)
-    await saveRoleColumnPermissions(selectedRoleId.value, codes)
+    await saveRoleColumnPermissions(roleId, codes)
+    if (unmounted) return
     ElMessage.success('字段权限已保存')
     await loadColumnRows()
   } catch (e) {
@@ -324,13 +341,23 @@ async function saveColumnPermissions() {
 
 onMounted(() => {
   loadRoles()
+  const seq = ++orgTreeSeq
   orgTree()
     .then((data) => {
+      if (seq !== orgTreeSeq || unmounted) return
       orgTreeData.value = data || []
     })
     .catch(() => {
+      if (seq !== orgTreeSeq || unmounted) return
       orgTreeData.value = []
     })
+})
+onBeforeUnmount(() => {
+  unmounted = true
+  rolesSeq++
+  orgTreeSeq++
+  dataScopeSeq++
+  columnSeq++
 })
 </script>
 

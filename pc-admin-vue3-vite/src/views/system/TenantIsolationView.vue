@@ -185,7 +185,7 @@
 
 <script setup>
 
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getTenantIsolationStatus, auditTenantIsolation } from '@/api/tenantIsolation'
 import { logError } from '@/utils/logger'
@@ -197,28 +197,42 @@ const status = ref(null)
 const audit = ref(null)
 const auditLoading = ref(false)
 
+let loadSeq = 0
+let auditSeq = 0
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   error.value = ''
   try {
-    status.value = await getTenantIsolationStatus()
+    const data = await getTenantIsolationStatus()
+    if (stale()) return
+    status.value = data
   } catch (e) {
+    if (stale()) return
     error.value = e?.message || '加载失败'
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function loadAudit() {
+  const seq = ++auditSeq
+  const stale = () => seq !== auditSeq || unmounted
   auditLoading.value = true
   try {
-    audit.value = await auditTenantIsolation()
+    const data = await auditTenantIsolation()
+    if (stale()) return
+    audit.value = data
   } catch (e) {
     // 自检失败不影响配置态势展示，仅清空上一次结果
+    if (stale()) return
     audit.value = null
     logError('存量隔离自检失败', e)
   } finally {
-    auditLoading.value = false
+    if (!stale()) auditLoading.value = false
   }
 }
 
@@ -244,5 +258,10 @@ function alertType(s) {
 onMounted(() => {
   load()
   loadAudit()
+})
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  auditSeq++
 })
 </script>
