@@ -62,6 +62,9 @@ public class RedisRateLimiter implements RateLimiter {
 
     @Override
     public boolean tryAcquire(String key, int max, int windowSeconds, long nowMillis) {
+        if (key == null || max <= 0 || windowSeconds <= 0) {
+            return false;
+        }
         long windowMillis = (long) windowSeconds * 1000L;
         long windowStart = nowMillis - (nowMillis % windowMillis);
         String redisKey = properties.getKeyPrefix() + ":" + key + ":" + windowStart;

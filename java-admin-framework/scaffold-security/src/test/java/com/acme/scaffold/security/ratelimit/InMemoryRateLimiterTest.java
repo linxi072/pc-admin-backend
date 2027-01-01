@@ -33,4 +33,14 @@ class InMemoryRateLimiterTest {
         assertTrue(limiter.tryAcquire("hot", 2, 60, 1_000L));
         assertFalse(limiter.tryAcquire("hot", 2, 60, 1_000L));
     }
+
+    @Test
+    void invalidWindowOrThresholdDeniesWithoutException() {
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter();
+        assertFalse(limiter.tryAcquire("ip", 10, 0, 1_000L));
+        assertFalse(limiter.tryAcquire("ip", 10, -5, 1_000L));
+        assertFalse(limiter.tryAcquire("ip", 0, 60, 1_000L));
+        assertFalse(limiter.tryAcquire(null, 10, 60, 1_000L));
+        assertEquals(0, limiter.bucketCount());
+    }
 }

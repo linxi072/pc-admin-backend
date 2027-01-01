@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 安全限流与验证码边界：`CaptchaService.evictOldestIfFull` 按过期时间一次淘汰全部超额条目，
+  避免并发生成下仅淘汰一条导致待校验表缓慢突破上限；`InMemoryRateLimiter`/`RedisRateLimiter`
+  对非正窗口、非正阈值与空 key 直接拒绝，避免取模除零 500；补充 `InMemoryRateLimiterTest` 回归
 - CMS 栏目删除引用守卫：`CmsCategoryService.delete` 除子栏目外同步检查 `cms_article` 未删除文章引用，
   存在关联文章时返回 409，避免逻辑删除栏目后文章指向失效栏目、后续编辑/发布被 `requireCategory` 阻断
 - IM 消息发送与已读游标边界：`ImMessageService.send` 将 `msgType` 收敛为 `TEXT/IMAGE/FILE`

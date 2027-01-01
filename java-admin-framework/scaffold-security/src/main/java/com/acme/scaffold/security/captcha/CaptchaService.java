@@ -2,6 +2,9 @@ package com.acme.scaffold.security.captcha;
 
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -69,22 +72,17 @@ public class CaptchaService {
         purgeExpired();
     }
 
-    /** 达上限时淘汰最早过期的条目，保证匿名端点无法无限占用堆内存。 */
+    /** 达上限时按过期时间淘汰超额的最早条目，保证并发生成下匿名端点也无法无限占用堆内存。 */
     private void evictOldestIfFull() {
         int limit = props.getMaxPending() > 0 ? props.getMaxPending() : DEFAULT_MAX_PENDING;
-        if (store.size() < limit) {
+        int excess = store.size() - limit + 1;
+        if (excess <= 0) {
             return;
         }
-        String oldest = null;
-        Instant oldestAt = null;
-        for (Map.Entry<String, Entry> e : store.entrySet()) {
-            if (oldestAt == null || e.getValue().expireAt().isBefore(oldestAt)) {
-                oldest = e.getKey();
-                oldestAt = e.getValue().expireAt();
-            }
-        }
-        if (oldest != null) {
-            store.remove(oldest);
+        List<Map.Entry<String, Entry>> candidates = new ArrayList<>(store.entrySet());
+        candidates.sort(Comparator.comparing(e -> e.getValue().expireAt()));
+        for (int i = 0; i < Math.min(excess, candidates.size()); i++) {
+            store.remove(candidates.get(i).getKey());
         }
     }
 

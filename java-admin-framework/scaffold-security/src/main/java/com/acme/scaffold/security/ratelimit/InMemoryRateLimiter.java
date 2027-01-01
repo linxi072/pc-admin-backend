@@ -43,6 +43,10 @@ public class InMemoryRateLimiter implements RateLimiter {
      */
     @Override
     public boolean tryAcquire(String key, int max, int windowSeconds, long nowMillis) {
+        // 非法注解配置（非正窗口/阈值）应保守拒绝，而非在取模处抛 ArithmeticException 变成 500
+        if (key == null || max <= 0 || windowSeconds <= 0) {
+            return false;
+        }
         long windowMillis = (long) windowSeconds * 1000L;
         long windowStart = nowMillis - (nowMillis % windowMillis);
         Bucket bucket = buckets.computeIfAbsent(key, k -> new Bucket(windowStart, 0));
