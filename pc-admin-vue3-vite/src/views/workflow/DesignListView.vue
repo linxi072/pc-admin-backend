@@ -77,7 +77,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Edit, Upload, Download, View, Delete } from '@element-plus/icons-vue'
@@ -106,12 +106,21 @@ const createForm = reactive({ processKey: '', processName: '', description: '' }
 const bpmnVisible = ref(false)
 const bpmnXml = ref('')
 
+let loadSeq = 0
+let previewSeq = 0
+let deleting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
-    rows.value = await listDefinitions()
+    const data = await listDefinitions()
+    if (stale()) return
+    rows.value = data
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -123,6 +132,7 @@ function openCreate() {
 }
 
 async function submitCreate() {
+  if (creating.value || unmounted) return
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(createForm.processKey)) {
     ElMessage.error('流程编码需以字母开头且仅含字母/数字/下划线')
     return
@@ -130,6 +140,7 @@ async function submitCreate() {
   creating.value = true
   try {
     const def = await createDefinition({ ...createForm })
+    if (unmounted) return
     ElMessage.success('草稿已创建')
     createVisible.value = false
     router.push(`/workflow/designer/${def.id}`)
@@ -143,53 +154,71 @@ function openDesigner(row) {
 }
 
 async function doPublish(row) {
+  if (row._publishing || unmounted) return
   row._publishing = true
   try {
     await publishDefinition(row.id)
+    if (unmounted) return
     ElMessage.success('已发布，新发起的实例将使用最新版本')
-    load()
+    await load()
   } finally {
     row._publishing = false
   }
 }
 
 async function doUnpublish(row) {
+  if (row._publishing || unmounted) return
   row._publishing = true
   try {
     await unpublishDefinition(row.id)
+    if (unmounted) return
     ElMessage.success('已取消发布')
-    load()
+    await load()
   } finally {
     row._publishing = false
   }
 }
 
 async function doDelete(row) {
+  if (deleting || unmounted) return
   try {
     await ElMessageBox.confirm(`确认删除「${row.processName}」？`, '提示', { type: 'warning' })
   } catch {
     return
   }
+  if (deleting || unmounted) return
+  deleting = true
   try {
     await deleteDefinition(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
-    load()
+    await load()
   } catch {
     /* 拦截器已统一提示（如已发布拒绝删除），避免未处理 Promise 拒绝 */
+  } finally {
+    deleting = false
   }
 }
 
 async function previewBpmn(row) {
+  const seq = ++previewSeq
   try {
     const res = await getDefinitionBpmn(row.id)
+    if (unmounted || seq !== previewSeq) return
     bpmnXml.value = res.bpmnXml || '(暂无)'
     bpmnVisible.value = true
   } catch (e) {
-    ElMessage.error('加载失败')
+    if (!unmounted && seq === previewSeq) ElMessage.error('加载失败')
   }
 }
 
 onMounted(load)
+
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  previewSeq++
+})
 </script>
 
 <style scoped>
