@@ -331,10 +331,10 @@ public class FileService {
             conds.add(SqlTables.SYS_FILE.field("source_module", String.class).eq(sourceModule.trim()));
         }
         if (uploaderName != null && !uploaderName.isBlank()) {
-            conds.add(SqlTables.SYS_FILE.field("uploader_name", String.class).like("%" + uploaderName.trim() + "%"));
+            conds.add(SqlTables.SYS_FILE.field("uploader_name", String.class).contains(uploaderName.trim()));
         }
         if (originalName != null && !originalName.isBlank()) {
-            conds.add(SqlTables.SYS_FILE.field("original_name", String.class).like("%" + originalName.trim() + "%"));
+            conds.add(SqlTables.SYS_FILE.field("original_name", String.class).contains(originalName.trim()));
         }
         Condition cond = DSL.and(conds);
         PageQuery q = PageQuery.of(page, size, sortField, sortDirection);
@@ -354,10 +354,10 @@ public class FileService {
             conds.add(SqlTables.SYS_FILE.field("source_module", String.class).eq(sourceModule.trim()));
         }
         if (uploaderName != null && !uploaderName.isBlank()) {
-            conds.add(SqlTables.SYS_FILE.field("uploader_name", String.class).like("%" + uploaderName.trim() + "%"));
+            conds.add(SqlTables.SYS_FILE.field("uploader_name", String.class).contains(uploaderName.trim()));
         }
         if (originalName != null && !originalName.isBlank()) {
-            conds.add(SqlTables.SYS_FILE.field("original_name", String.class).like("%" + originalName.trim() + "%"));
+            conds.add(SqlTables.SYS_FILE.field("original_name", String.class).contains(originalName.trim()));
         }
         Condition cond = DSL.and(conds);
         List<SysFileDO> records = SqlWriters.fetchList(dsl, FILE, SysFileDO.class, cond,
@@ -380,10 +380,10 @@ public class FileService {
             conds.add(SqlTables.SYS_FILE.field("source_module", String.class).eq(sourceModule.trim()));
         }
         if (uploaderName != null && !uploaderName.isBlank()) {
-            conds.add(SqlTables.SYS_FILE.field("uploader_name", String.class).like("%" + uploaderName.trim() + "%"));
+            conds.add(SqlTables.SYS_FILE.field("uploader_name", String.class).contains(uploaderName.trim()));
         }
         if (originalName != null && !originalName.isBlank()) {
-            conds.add(SqlTables.SYS_FILE.field("original_name", String.class).like("%" + originalName.trim() + "%"));
+            conds.add(SqlTables.SYS_FILE.field("original_name", String.class).contains(originalName.trim()));
         }
         Condition cond = DSL.and(conds);
         KeysetPageQuery q = new KeysetPageQuery(size, cursor);

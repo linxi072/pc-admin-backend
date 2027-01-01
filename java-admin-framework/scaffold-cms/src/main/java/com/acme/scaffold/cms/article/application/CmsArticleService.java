@@ -215,7 +215,7 @@ public class CmsArticleService {
             conds.add(ARTICLE.field("category_id", Long.class).eq(categoryId));
         }
         if (title != null && !title.isBlank()) {
-            conds.add(ARTICLE.field("title", String.class).like("%" + title.trim() + "%"));
+            conds.add(ARTICLE.field("title", String.class).contains(title.trim()));
         }
         if (status != null && !status.isBlank()) {
             conds.add(ARTICLE.field("status", String.class).eq(status.trim()));

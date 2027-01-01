@@ -13,6 +13,7 @@ import com.acme.scaffold.mybatis.dsl.Field;
 import com.acme.scaffold.mybatis.dsl.OrderField;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.announcement.domain.model.SysAnnouncementDO;
 import com.acme.scaffold.system.announcement.domain.model.SysAnnouncementReadDO;
 import com.acme.scaffold.system.announcement.domain.rule.AnnouncementReadRules;
@@ -229,12 +230,12 @@ public class AnnouncementReadService {
         conds.add(SqlTables.SYS_ANNOUNCEMENT_READ.field("announcement_id", Long.class).eq(query.announcementId()));
         if (StringUtils.hasText(query.keyword())) {
             // 阅读人关键字走子查询限定 user_id 集合：保持主表单表分页，免 join
-            String kw = "%" + query.keyword().trim() + "%";
+            String kw = SqlLike.contains(query.keyword().trim());
             conds.add(SqlTables.SYS_ANNOUNCEMENT_READ.field("user_id", Long.class).in(
                     dsl.select(usr.field("id", Long.class)).from(usr.table())
                             .where(SqlWriters.withTenant(usr,
-                                    DSL.or(usr.field("display_name", String.class).like(kw),
-                                            usr.field("username", String.class).like(kw))))));
+                                    DSL.or(usr.field("display_name", String.class).like(kw, SqlLike.ESCAPE),
+                                            usr.field("username", String.class).like(kw, SqlLike.ESCAPE))))));
         }
 
         var q = query.toPageQuery();
@@ -266,7 +267,7 @@ public class AnnouncementReadService {
         List<Condition> conds = new ArrayList<>();
         conds.add(SqlWriters.notDeleted(ann));
         if (StringUtils.hasText(keyword)) {
-            conds.add(ann.field("title", String.class).like("%" + keyword.trim() + "%"));
+            conds.add(ann.field("title", String.class).contains(keyword.trim()));
         }
         var q = PageQuery.of(page, size);
         PageResult<SysAnnouncementDO> pageResult = SqlWriters.page(dsl, ann, SysAnnouncementDO.class,

@@ -14,6 +14,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.Field;
 import com.acme.scaffold.mybatis.dsl.KeysetPager;
 import com.acme.scaffold.mybatis.dsl.Record;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -401,7 +402,7 @@ public class AuditLogService {
 
     /** 转义 LIKE 通配符，避免用户输入的 % / _ 被当作模式匹配。 */
     private static String likePattern(String raw) {
-        return "%" + raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return SqlLike.contains(raw);
     }
 
     /** 把查询条件翻译为 jOOQ 条件集合；无过滤条件时返回恒真。 */

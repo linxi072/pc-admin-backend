@@ -17,6 +17,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.security.entity.SysRefreshTokenDO;
 import com.acme.scaffold.security.token.service.TokenVersionService;
 import com.acme.scaffold.system.user.domain.model.SysUserDO;
@@ -307,12 +308,12 @@ public class MonitorService {
             conds.add(SqlTables.SYS_OPERATION_LOG.field("module_code", String.class).eq(module));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = SqlLike.contains(keyword.trim());
             conds.add(DSL.or(
-                    SqlTables.SYS_OPERATION_LOG.field("request_path", String.class).like(kw),
-                    SqlTables.SYS_OPERATION_LOG.field("operation_name", String.class).like(kw),
-                    SqlTables.SYS_OPERATION_LOG.field("operator_name", String.class).like(kw),
-                    SqlTables.SYS_OPERATION_LOG.field("trace_id", String.class).like(kw)));
+                    SqlTables.SYS_OPERATION_LOG.field("request_path", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_OPERATION_LOG.field("operation_name", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_OPERATION_LOG.field("operator_name", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_OPERATION_LOG.field("trace_id", String.class).like(kw, SqlLike.ESCAPE)));
         }
 
         var pageQuery = PageQuery.of(page, size, sortField, sortDirection);

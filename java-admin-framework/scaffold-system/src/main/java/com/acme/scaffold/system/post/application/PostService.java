@@ -11,6 +11,7 @@ import com.acme.scaffold.mybatis.dsl.FetchSupport;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.post.domain.model.SysPostDO;
 import com.acme.scaffold.system.post.domain.rule.PostRules;
 import com.acme.scaffold.system.post.dto.AssignUserPostsRequest;
@@ -82,10 +83,10 @@ public class PostService {
         conds.add(SqlWriters.notDeleted(POST));
 
         if (StringUtils.hasText(query.keyword())) {
-            String kw = "%" + query.keyword().trim() + "%";
+            String kw = SqlLike.contains(query.keyword().trim());
             conds.add(DSL.or(
-                    SqlTables.SYS_POST.field("post_code", String.class).like(kw),
-                    SqlTables.SYS_POST.field("post_name", String.class).like(kw)));
+                    SqlTables.SYS_POST.field("post_code", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_POST.field("post_name", String.class).like(kw, SqlLike.ESCAPE)));
         }
         if (StringUtils.hasText(query.status())) {
             conds.add(SqlTables.SYS_POST.field("status", String.class).eq(query.status().trim()));

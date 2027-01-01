@@ -10,6 +10,7 @@ import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -277,10 +278,10 @@ public class WorkflowMonitorService {
             conds.add(WF_INSTANCE_EXT.field("status", String.class).eq(status));
         }
         if (StringUtils.hasText(keyword)) {
-            String like = "%" + keyword + "%";
+            String like = SqlLike.contains(keyword);
             conds.add(DSL.or(
-                    WF_INSTANCE_EXT.field("title", String.class).like(like),
-                    WF_INSTANCE_EXT.field("business_id", String.class).like(like)));
+                    WF_INSTANCE_EXT.field("title", String.class).like(like, SqlLike.ESCAPE),
+                    WF_INSTANCE_EXT.field("business_id", String.class).like(like, SqlLike.ESCAPE)));
         }
         return DSL.and(conds);
     }

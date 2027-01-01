@@ -12,6 +12,7 @@ import com.acme.scaffold.mybatis.dsl.FetchSupport;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.notifymgmt.domain.model.SysNotificationTemplateDO;
 import com.acme.scaffold.system.notifymgmt.domain.rule.NotificationTemplateRules;
 import com.acme.scaffold.system.notifymgmt.dto.CreateNotificationTemplateRequest;
@@ -257,11 +258,11 @@ public class NotificationTemplateService {
                     .eq(enabled ? 1 : 0));
         }
         if (StringUtils.hasText(keyword)) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = SqlLike.contains(keyword.trim());
             conds.add(DSL.or(
-                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_code", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_name", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("content", String.class).like(kw)));
+                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_code", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("template_name", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_TEMPLATE.field("content", String.class).like(kw, SqlLike.ESCAPE)));
         }
         return DSL.and(conds);
     }

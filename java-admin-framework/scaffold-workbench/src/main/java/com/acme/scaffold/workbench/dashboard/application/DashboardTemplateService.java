@@ -187,7 +187,7 @@ public class DashboardTemplateService {
             conds.add(T.field("template_code", String.class).eq(templateCode.trim()));
         }
         if (templateName != null && !templateName.isBlank()) {
-            conds.add(T.field("template_name", String.class).like("%" + templateName.trim() + "%"));
+            conds.add(T.field("template_name", String.class).contains(templateName.trim()));
         }
         if (status != null && !status.isBlank()) {
             conds.add(T.field("status", String.class).eq(status.trim()));

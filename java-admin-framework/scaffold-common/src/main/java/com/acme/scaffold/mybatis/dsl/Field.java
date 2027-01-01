@@ -6,6 +6,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
+import static com.acme.scaffold.mybatis.dsl.SqlLike.ESCAPE;
+
 /**
  * 类型化列 / SQL 表达式。兼容原 jOOQ 动态 DSL 的常用构造方式：
  * 比较、范围、集合、空值、排序、聚合、别名与 CASE 表达式。
@@ -153,6 +155,16 @@ public class Field<T> extends SqlFragment implements OrderField<T> {
         return Condition.of(sql + " LIKE ? ESCAPE '" + escape + "'", value);
     }
 
+    /** 模糊包含：转义关键词中的 LIKE 元字符，仅保留首尾通配。 */
+    public Condition contains(String raw) {
+        return like(SqlLike.contains(raw), ESCAPE);
+    }
+
+    /** 忽略大小写的模糊包含：同样转义 LIKE 元字符，避免通配符注入。 */
+    public Condition containsIgnoreCase(String raw) {
+        return Condition.of("lower(" + sql + ") LIKE lower(?) ESCAPE '\\'", SqlLike.contains(raw));
+    }
+
     public Condition likeIgnoreCase(Object value) {
         return Condition.of("lower(" + sql + ") LIKE lower(?)", value);
     }
@@ -199,9 +211,33 @@ public class Field<T> extends SqlFragment implements OrderField<T> {
         return new Condition(sql + " IN (" + q.renderSql() + ")", joinBinds(q.renderBinds()));
     }
 
+    /**
+     * 排除集合：空集合或仅含 null 时返回恒真（不排除任何行）；
+     * 忽略集合中的 null，避免 SQL {@code NOT IN (..., NULL)} 因三值逻辑导致全表空结果。
+     */
     public Condition notIn(Collection<?> values) {
-        Condition c = in(values);
-        return new Condition(c.sql.replace(" IN (", " NOT IN ("), new ArrayList<>(c.binds));
+        if (values == null || values.isEmpty()) {
+            return Condition.TRUE;
+        }
+        List<Object> nonNull = new ArrayList<>(values.size());
+        for (Object v : values) {
+            if (v != null) {
+                nonNull.add(v);
+            }
+        }
+        if (nonNull.isEmpty()) {
+            return Condition.TRUE;
+        }
+        StringBuilder sb = new StringBuilder(sql).append(" NOT IN (");
+        List<Object> b = new ArrayList<>(binds);
+        for (int i = 0; i < nonNull.size(); i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append('?');
+            b.add(nonNull.get(i));
+        }
+        return new Condition(sb.append(')').toString(), b);
     }
 
     public Condition notIn(Object... values) {

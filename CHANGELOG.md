@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 模糊查询与排除集合语义：新增 `SqlLike` 与 `Field.contains/containsIgnoreCase` 统一转义 `\ / % / _`
+  通配符并配套 `LIKE ... ESCAPE`，迁移审计、监控、日志、用户、文件、工作流等 20+ 处搜索构造，
+  消除输入 `%` 被当作全表通配与反斜杠误解释；`Field.notIn` 空集/全 null 返回恒真并忽略 null 元素，
+  避免空排除集误过滤全部行；补充 `SqlLikeAndNotInTest`（4 例）
 - 数值转换与比例阈值精度：`Record.convert` 将整数/`BigDecimal`/`BigInteger` 转 `BigDecimal` 时不再经
   `double` 中转，避免 18 位雪花 ID 与高精度金额丢有效位；`WorkflowDesignService.computeThreshold`
   的 RATIO 改为 `BigDecimal` 精确向上取整并钳制到 `[1, size]`，消除整除比例被浮点误差抬高一格的问题；

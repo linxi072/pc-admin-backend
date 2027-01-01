@@ -13,6 +13,7 @@ import com.acme.scaffold.mybatis.dsl.SnakeRecordMapper;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.security.entity.SysLoginLogDO;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -165,7 +166,7 @@ public class LoginLogService {
                 SqlTables.SYS_LOGIN_LOG.field("occurred_at", java.time.LocalDateTime.class).le(end)));
         if (username != null && !username.isBlank()) {
             conds.add(SqlTables.SYS_LOGIN_LOG.field("username", String.class)
-                    .like("%" + username.trim() + "%"));
+                    .contains(username.trim()));
         }
         if (result != null && !result.isBlank()) {
             conds.add(SqlTables.SYS_LOGIN_LOG.field("result", String.class).eq(result.trim()));
@@ -179,15 +180,15 @@ public class LoginLogService {
         }
         if (ipAddress != null && !ipAddress.isBlank()) {
             conds.add(SqlTables.SYS_LOGIN_LOG.field("ip_address", String.class)
-                    .like("%" + ipAddress.trim() + "%"));
+                    .contains(ipAddress.trim()));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = SqlLike.contains(keyword.trim());
             conds.add(DSL.or(
-                    SqlTables.SYS_LOGIN_LOG.field("username", String.class).like(kw),
-                    SqlTables.SYS_LOGIN_LOG.field("ip_address", String.class).like(kw),
-                    SqlTables.SYS_LOGIN_LOG.field("failure_code", String.class).like(kw),
-                    SqlTables.SYS_LOGIN_LOG.field("trace_id", String.class).like(kw)));
+                    SqlTables.SYS_LOGIN_LOG.field("username", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_LOGIN_LOG.field("ip_address", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_LOGIN_LOG.field("failure_code", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_LOGIN_LOG.field("trace_id", String.class).like(kw, SqlLike.ESCAPE)));
         }
         return DSL.and(conds);
     }

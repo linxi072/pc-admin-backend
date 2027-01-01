@@ -11,6 +11,7 @@ import com.acme.scaffold.common.idempotency.rules.IdempotencyRecordRules;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -167,10 +168,10 @@ public class IdempotencyRecordService {
         String kw = IdempotencyRecordRules.wrapKeyword(keyword);
         if (kw != null) {
             conds.add(DSL.or(
-                    table.field("idempotency_key", String.class).like(kw),
-                    table.field("api_scope", String.class).like(kw),
-                    table.field("error_code", String.class).like(kw),
-                    table.field("error_message", String.class).like(kw)));
+                    table.field("idempotency_key", String.class).like(kw, SqlLike.ESCAPE),
+                    table.field("api_scope", String.class).like(kw, SqlLike.ESCAPE),
+                    table.field("error_code", String.class).like(kw, SqlLike.ESCAPE),
+                    table.field("error_message", String.class).like(kw, SqlLike.ESCAPE)));
         }
         return DSL.and(conds);
     }

@@ -202,10 +202,10 @@ public class OnlineUserService implements OnlineSessionReleasePort {
                 .eq(SysOnlineSessionDO.STATUS_ONLINE));
         if (username != null) {
             conds.add(OS.field("username", String.class)
-                    .like("%" + username + "%"));
+                    .contains(username));
         }
         if (ip != null) {
-            conds.add(OS.field("login_ip", String.class).like("%" + ip + "%"));
+            conds.add(OS.field("login_ip", String.class).contains(ip));
         }
         if ("RESTRICTED".equalsIgnoreCase(status)) {
             if (restrictedUserIds.isEmpty()) {

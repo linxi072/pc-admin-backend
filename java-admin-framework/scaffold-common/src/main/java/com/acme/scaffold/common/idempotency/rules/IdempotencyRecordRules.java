@@ -3,6 +3,7 @@ package com.acme.scaffold.common.idempotency.rules;
 import java.util.Locale;
 import com.acme.scaffold.common.idempotency.IdempotencyStatus;
 import com.acme.scaffold.common.text.TextUtils;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 
 import java.time.LocalDateTime;
 
@@ -87,7 +88,7 @@ public final class IdempotencyRecordRules {
         if (keyword == null || keyword.isBlank()) {
             return null;
         }
-        return "%" + truncate(keyword.trim(), MAX_KEYWORD_LEN) + "%";
+        return SqlLike.contains(truncate(keyword.trim(), MAX_KEYWORD_LEN));
     }
 
     /**

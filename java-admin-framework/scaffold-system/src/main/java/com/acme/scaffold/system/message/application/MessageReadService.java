@@ -10,6 +10,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.FetchSupport;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.message.domain.model.SysMessageDO;
 import com.acme.scaffold.system.message.domain.model.SysMessageReceiptDO;
 import com.acme.scaffold.system.message.domain.rule.MessageReadRules;
@@ -98,12 +99,12 @@ public class MessageReadService {
         }
         if (query.hasKeyword()) {
             // 阅读人关键字走子查询限定 user_id 集合：保持主表单表分页，免 join
-            String kw = "%" + query.keyword().trim() + "%";
+            String kw = SqlLike.contains(query.keyword().trim());
             conds.add(rc.field("user_id", Long.class).in(
                     dsl.select(usr.field("id", Long.class)).from(usr.table())
                             .where(SqlWriters.withTenant(usr,
-                                    DSL.or(usr.field("display_name", String.class).like(kw),
-                                            usr.field("username", String.class).like(kw))))));
+                                    DSL.or(usr.field("display_name", String.class).like(kw, SqlLike.ESCAPE),
+                                            usr.field("username", String.class).like(kw, SqlLike.ESCAPE))))));
         }
 
         var q = query.toPageQuery();

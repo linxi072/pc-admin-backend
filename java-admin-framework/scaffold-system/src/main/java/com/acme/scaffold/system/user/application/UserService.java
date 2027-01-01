@@ -360,8 +360,8 @@ public class UserService {
         conds.add(SqlWriters.notDeleted(USER));
         if (StringUtils.hasText(query.username())) {
             conds.add(DSL.or(
-                    USER.field("username", String.class).like("%" + query.username() + "%"),
-                    USER.field("display_name", String.class).like("%" + query.username() + "%")));
+                    USER.field("username", String.class).contains(query.username()),
+                    USER.field("display_name", String.class).contains(query.username())));
         }
         if (StringUtils.hasText(query.status())) {
             conds.add(USER.field("status", String.class).eq(query.status()));

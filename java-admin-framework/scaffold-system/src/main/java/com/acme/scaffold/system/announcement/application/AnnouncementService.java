@@ -12,6 +12,7 @@ import com.acme.scaffold.mybatis.dsl.FetchSupport;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.announcement.domain.model.SysAnnouncementDO;
 import com.acme.scaffold.system.announcement.dto.AnnouncementQuery;
 import com.acme.scaffold.system.announcement.dto.AnnouncementView;
@@ -80,10 +81,10 @@ public class AnnouncementService {
         conds.add(SqlWriters.notDeleted(ANNOUNCEMENT));
 
         if (StringUtils.hasText(query.keyword())) {
-            String kw = "%" + query.keyword().trim() + "%";
+            String kw = SqlLike.contains(query.keyword().trim());
             conds.add(DSL.or(
-                    ANNOUNCEMENT.field("title", String.class).like(kw),
-                    ANNOUNCEMENT.field("content", String.class).like(kw)));
+                    ANNOUNCEMENT.field("title", String.class).like(kw, SqlLike.ESCAPE),
+                    ANNOUNCEMENT.field("content", String.class).like(kw, SqlLike.ESCAPE)));
         }
         if (StringUtils.hasText(query.status())) {
             conds.add(ANNOUNCEMENT.field("status", String.class).eq(query.status()));

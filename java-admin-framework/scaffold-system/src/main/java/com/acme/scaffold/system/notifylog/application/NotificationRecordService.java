@@ -8,6 +8,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.notifylog.domain.model.SysNotificationRecordDO;
 import com.acme.scaffold.system.notifylog.domain.rule.NotificationRecordRules;
 import java.time.LocalDateTime;
@@ -157,16 +158,16 @@ public class NotificationRecordService {
             conds.add(SqlTables.SYS_NOTIFICATION_RECORD.field("status", String.class).eq(st));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = SqlLike.contains(keyword.trim());
             conds.add(DSL.or(
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("channel", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("template_code", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("title_summary", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("content_summary", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("receiver_summary", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("error_message", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("trace_id", String.class).like(kw),
-                    SqlTables.SYS_NOTIFICATION_RECORD.field("operator_name", String.class).like(kw)));
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("channel", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("template_code", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("title_summary", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("content_summary", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("receiver_summary", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("error_message", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("trace_id", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_NOTIFICATION_RECORD.field("operator_name", String.class).like(kw, SqlLike.ESCAPE)));
         }
         return DSL.and(conds);
     }

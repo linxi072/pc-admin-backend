@@ -8,6 +8,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlSorts;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.smslog.domain.model.SysSmsRecordDO;
 import com.acme.scaffold.system.smslog.domain.rule.SmsRecordRules;
 import java.time.LocalDateTime;
@@ -137,12 +138,12 @@ public class SmsRecordService {
             conds.add(SqlTables.SYS_SMS_RECORD.field("provider", String.class).eq(pv));
         }
         if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
+            String kw = SqlLike.contains(keyword.trim());
             conds.add(DSL.or(
-                    SqlTables.SYS_SMS_RECORD.field("batch_no", String.class).like(kw),
-                    SqlTables.SYS_SMS_RECORD.field("operator_name", String.class).like(kw),
-                    SqlTables.SYS_SMS_RECORD.field("error_message", String.class).like(kw),
-                    SqlTables.SYS_SMS_RECORD.field("trace_id", String.class).like(kw)));
+                    SqlTables.SYS_SMS_RECORD.field("batch_no", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_SMS_RECORD.field("operator_name", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_SMS_RECORD.field("error_message", String.class).like(kw, SqlLike.ESCAPE),
+                    SqlTables.SYS_SMS_RECORD.field("trace_id", String.class).like(kw, SqlLike.ESCAPE)));
         }
         return DSL.and(conds);
     }

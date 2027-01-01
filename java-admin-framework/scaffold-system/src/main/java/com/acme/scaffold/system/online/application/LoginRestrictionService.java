@@ -57,7 +57,7 @@ public class LoginRestrictionService {
         List<Condition> conds = new ArrayList<>();
         String kw = username == null ? null : username.trim();
         if (StringUtils.hasText(kw)) {
-            conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("username", String.class).like("%" + kw + "%"));
+            conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("username", String.class).contains(kw));
         }
         if (StringUtils.hasText(status)) {
             conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("status", String.class).eq(status.trim().toUpperCase(Locale.ROOT)));

@@ -9,6 +9,7 @@ import com.acme.scaffold.mybatis.dsl.Record2;
 import com.acme.scaffold.mybatis.dsl.Record3;
 import com.acme.scaffold.mybatis.dsl.Record4;
 import com.acme.scaffold.mybatis.dsl.Result;
+import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.mybatis.dsl.SqlTables.TableRef;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -563,12 +564,11 @@ public class ReportService {
         if (keyword == null || keyword.isBlank()) {
             return null;
         }
-        String escaped = keyword.trim().replace("%", "\\%").replace("_", "\\_");
-        String pattern = "%" + escaped + "%";
+        String pattern = SqlLike.contains(keyword);
         return switch (type) {
-            case JOB_EXEC -> SYS_JOB_LOG.field("job_name", String.class).like(pattern, '\\');
-            case LOGIN -> SYS_LOGIN_LOG.field("username", String.class).like(pattern, '\\');
-            case API_CALL -> SYS_OPERATION_LOG.field("request_path", String.class).like(pattern, '\\');
+            case JOB_EXEC -> SYS_JOB_LOG.field("job_name", String.class).like(pattern, SqlLike.ESCAPE);
+            case LOGIN -> SYS_LOGIN_LOG.field("username", String.class).like(pattern, SqlLike.ESCAPE);
+            case API_CALL -> SYS_OPERATION_LOG.field("request_path", String.class).like(pattern, SqlLike.ESCAPE);
             default -> null;
         };
     }
