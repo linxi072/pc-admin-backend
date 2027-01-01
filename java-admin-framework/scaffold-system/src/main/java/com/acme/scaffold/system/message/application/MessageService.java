@@ -240,9 +240,12 @@ public class MessageService {
                 .limit(q.limit()).offset(q.offset())
                 .fetch();
 
-        List<Long> msgIds = receipts.stream().map(Record2::value1).toList();
+        List<Long> msgIds = new ArrayList<>(new LinkedHashSet<>(receipts.stream().map(Record2::value1).toList()));
         Map<Long, Integer> isReadMap = receipts.stream()
-                .collect(Collectors.toMap(Record2::value1, r -> r.value2() == null ? 0 : r.value2()));
+                // 历史重复回执行不导致 Duplicate key 500：同消息保留已读优先的标记
+                .collect(Collectors.toMap(Record2::value1,
+                        r -> r.value2() == null ? 0 : r.value2(),
+                        (a, b) -> a == 1 || b == 1 ? 1 : 0));
         return new PageResult<>(page, size, total, buildMineViews(msgIds, isReadMap, userId));
     }
 
@@ -266,10 +269,12 @@ public class MessageService {
         KeysetPageResult<SysMessageReceiptDO> raw = KeysetPager.query(dsl, RC, SysMessageReceiptDO.class,
                 DSL.and(conds), q,
                 r -> new Object[]{r.getIsRead(), r.getId()}, keyFields, ascending);
-        List<Long> msgIds = raw.records().stream().map(SysMessageReceiptDO::getMessageId).toList();
+        List<Long> msgIds = new ArrayList<>(new LinkedHashSet<>(
+                raw.records().stream().map(SysMessageReceiptDO::getMessageId).toList()));
         Map<Long, Integer> isReadMap = raw.records().stream()
                 .collect(Collectors.toMap(SysMessageReceiptDO::getMessageId,
-                        r -> r.getIsRead() == null ? 0 : r.getIsRead()));
+                        r -> r.getIsRead() == null ? 0 : r.getIsRead(),
+                        (a, b) -> a == 1 || b == 1 ? 1 : 0));
         return KeysetPageResult.of(raw.size(), buildMineViews(msgIds, isReadMap, userId), raw.nextCursor());
     }
 

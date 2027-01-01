@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 站内信回执唯一约束与重复容错：`ddl.sql` 为 `sys_message_receipt` 补齐
+  `uk_msg_receipt(tenant_id, message_id, user_id)`；`MessageService.pageMine` 与
+  `pageMineKeyset` 的 `Collectors.toMap` 增加已读优先合并函数并按消息 ID 去重保序，
+  避免历史重复回执行触发 `Duplicate key` 500 或消息卡片重复渲染
 - 密码策略字节与区域边界：`PasswordPolicy` 补齐 UTF-8 字节上限（72 字节，BCrypt 哈希上限）
   校验，避免 CJK 长口令触发哈希异常或截断；弱口令比对改用 `Locale.ROOT`，防止土耳其语等
   区域下字符映射差异绕过拦截；补充 `PasswordPolicyTest` 回归

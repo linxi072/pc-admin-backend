@@ -433,7 +433,9 @@ CREATE TABLE `sys_message_receipt` (
     `user_id` BIGINT UNSIGNED NOT NULL,
     `is_read` TINYINT UNSIGNED NOT NULL DEFAULT 0,
     `read_at` DATETIME(3) NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_msg_receipt` (`tenant_id`, `message_id`, `user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_monitor_sample` (
