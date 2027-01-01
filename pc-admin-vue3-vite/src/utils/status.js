@@ -9,7 +9,7 @@
 export const STATUS_TAGS = {
   ACTIVE: { label: '启用', type: 'success' },
   DISABLED: { label: '停用', type: 'info' },
-  // 菜单沿用 ENABLED / DISABLED 两套取值，与 ACTIVE 同义
+  // 租户 / OpenAPI 客户端沿用 ENABLED / DISABLED；菜单与其余基础数据使用 ACTIVE / DISABLED
   ENABLED: { label: '启用', type: 'success' },
   PUBLISHED: { label: '已发布', type: 'success' },
   OFFLINE: { label: '已下线', type: 'info' },

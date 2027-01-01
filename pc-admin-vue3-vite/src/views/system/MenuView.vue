@@ -173,7 +173,7 @@
         </el-form-item>
         <el-form-item :label="'状态'">
           <el-select v-model="form.status" style="width: 100%">
-            <el-option :label="'启用'" value="ENABLED" />
+            <el-option :label="'启用'" value="ACTIVE" />
             <el-option :label="'禁用'" value="DISABLED" />
           </el-select>
         </el-form-item>
