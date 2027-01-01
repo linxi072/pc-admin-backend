@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 数据权限关联子查询租户隔离：`DataScopeConditions` 的 `orgOfUser` 与 `userIdsInOrgs`
+  对原生 `sys_user_org` 子查询补齐 `SqlWriters.withTenant`，封堵强制租户隔离下关联表跨租户串数据；
+  补充 `DataScopeConditionsTenantTest`（2 例）
 - 上下文路径下的禁用特性 404 识别：`GlobalExceptionHandler.handleNotFound` 改用
   `ServletPaths.withinApplication` 剥离部署前缀，确保带 `APP_API_CONTEXT_PATH` 时仍返回
   `FEATURE_DISABLED` 而非通用 `NOT_FOUND`；补充 `GlobalExceptionHandlerTest`（2 例）

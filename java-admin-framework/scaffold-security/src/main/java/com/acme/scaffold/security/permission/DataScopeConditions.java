@@ -5,6 +5,7 @@ import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.Record1;
 import com.acme.scaffold.mybatis.dsl.Select;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
+import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 
@@ -89,15 +90,16 @@ public final class DataScopeConditions {
     private static Select<Record1<Long>> orgOfUser(Long userId) {
         return DSL.select(USER_ORG.field("org_id", Long.class))
                 .from(USER_ORG.table())
-                .where(DSL.and(
+                .where(SqlWriters.withTenant(USER_ORG, DSL.and(
                         USER_ORG.field("user_id", Long.class).eq(userId),
-                        USER_ORG.field("is_primary", Integer.class).eq(1)));
+                        USER_ORG.field("is_primary", Integer.class).eq(1))));
     }
 
     /** 取归属指定机构集合的用户ID子查询（基于 sys_user_org 多对多关联表）。 */
     private static Select<Record1<Long>> userIdsInOrgs(Set<Long> orgIds) {
         return DSL.select(USER_ORG.field("user_id", Long.class))
                 .from(USER_ORG.table())
-                .where(USER_ORG.field("org_id", Long.class).in(orgIds));
+                .where(SqlWriters.withTenant(USER_ORG,
+                        USER_ORG.field("org_id", Long.class).in(orgIds)));
     }
 }
