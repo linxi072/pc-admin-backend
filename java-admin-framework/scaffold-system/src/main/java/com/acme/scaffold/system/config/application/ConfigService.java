@@ -115,8 +115,14 @@ public class ConfigService {
      * 按配置键动态读取：命中缓存直接返回；未命中则从库加载并回填缓存。
      */
     public ConfigVO getByKey(String key) {
-        long generation = cacheGeneration.get();
-        ConcurrentHashMap<String, ConfigVO> snapshot = cache;
+        long generation;
+        ConcurrentHashMap<String, ConfigVO> snapshot;
+        // 代次与缓存引用须在同一锁内读取，否则整体刷新递增代次后、替换引用前，
+        // 读线程可能以新代次命中旧缓存快照
+        synchronized (refreshLock) {
+            generation = cacheGeneration.get();
+            snapshot = cache;
+        }
         ConfigVO cached = snapshot.get(key);
         if (cached != null) {
             return cached;
@@ -131,6 +137,10 @@ public class ConfigService {
         // 期间若发生写失效或整体刷新，不得把旧值回填进任何代次的缓存
         if (cacheGeneration.get() == generation) {
             snapshot.putIfAbsent(key, vo);
+            // putIfAbsent 与失效的 TOCTOU 窗口：写后复核代次并撤销过期回填
+            if (cacheGeneration.get() != generation) {
+                snapshot.remove(key, vo);
+            }
         }
         return vo;
     }

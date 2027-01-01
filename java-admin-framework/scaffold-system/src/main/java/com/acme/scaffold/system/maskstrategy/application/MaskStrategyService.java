@@ -65,14 +65,20 @@ public class MaskStrategyService {
 
     private final Map<Long, List<SysMaskStrategyDO>> activeCache = new ConcurrentHashMap<>();
     private final AtomicLong cacheVersion = new AtomicLong(0);
+    /** 代次读取与失效清空的共同锁，防止新代次读到清空前的旧缓存。 */
+    private final Object cacheLock = new Object();
 
     /**
      * 取某租户「启用中」的策略列表（按租户缓存，首次访问惰性加载）。
      * 解析面只关心启用项，停用项不进入命中集合。
      */
     public List<SysMaskStrategyDO> activeStrategies(long tenantId) {
-        long version = cacheVersion.get();
-        List<SysMaskStrategyDO> cached = activeCache.get(tenantId);
+        long version;
+        List<SysMaskStrategyDO> cached;
+        synchronized (cacheLock) {
+            version = cacheVersion.get();
+            cached = activeCache.get(tenantId);
+        }
         if (cached != null) {
             return cached;
         }
@@ -80,6 +86,10 @@ public class MaskStrategyService {
         // 写操作提交后的失效可能发生在回源期间：仅当代次未变才允许回填
         if (cacheVersion.get() == version) {
             activeCache.putIfAbsent(tenantId, loaded);
+            // putIfAbsent 与失效清空的 TOCTOU 窗口：写后复核代次并撤销过期回填
+            if (cacheVersion.get() != version) {
+                activeCache.remove(tenantId, loaded);
+            }
         }
         return loaded;
     }
@@ -93,10 +103,12 @@ public class MaskStrategyService {
 
     /** 全量失效（写操作提交后及管理端点主动触发）：策略可能跨租户生效，按租户局部失效会漏清非 0 租户。 */
     public long refreshCache() {
-        // 先递增代次再清空：此后任何旧代次的回源加载都不会回填进缓存
-        long next = cacheVersion.incrementAndGet();
-        activeCache.clear();
-        return next;
+        // 递增代次与清空在同一锁内原子完成：旧代次不得回填，新代次不得读到清空前的旧缓存
+        synchronized (cacheLock) {
+            long next = cacheVersion.incrementAndGet();
+            activeCache.clear();
+            return next;
+        }
     }
 
     /**

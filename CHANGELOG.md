@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 缓存代次竞态：`ConfigService`、`FormDefinitionService`、`MaskStrategyService` 将代次读取与缓存快照
+  读取纳入失效锁，封堵「递增代次后、清空/替换缓存前」新代次误命中旧缓存的窗口；回源回填在
+  `putIfAbsent` 后复核代次并撤销过期条目，避免与并发失效形成 TOCTOU
 - 流程监控越界分页：`WorkflowMonitorService.overdueTasks` 在 `offset >= total` 时直接返回空页，
   避免越界页无效调用引擎分页查询并收敛 `(int) offset` 边界；补充 `WorkflowMonitorServiceTest`（1 例）
 - 执行观测覆盖：`SqlStatement.fetchCount` / `fetchExists` 补齐 `fireStart` / `fireEnd` 监听回调，

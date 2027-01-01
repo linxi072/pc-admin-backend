@@ -51,6 +51,8 @@ public class FormDefinitionService {
     private final Map<String, FormDefinitionDO> codeCache = new ConcurrentHashMap<>();
     /** 缓存失效代次：写操作提交后递增，阻止回源旧读回填覆盖新定义。 */
     private final AtomicLong cacheGeneration = new AtomicLong();
+    /** 代次读取/回填与失效清空的共同锁，防止新代次读到清空前的旧缓存。 */
+    private final Object cacheLock = new Object();
 
     /** 全部表单定义（含停用，按 id 升序，供前端选择器/全量联动）。 */
     public List<FormDefinitionView> list() {
@@ -73,13 +75,21 @@ public class FormDefinitionService {
 
     /** 按编码取「启用中」表单定义（渲染面入口；停用/不存在均抛 NOT_FOUND）。 */
     public FormDefinitionView getEnabledByCode(String formCode) {
-        long generation = cacheGeneration.get();
-        FormDefinitionDO d = codeCache.get(formCode);
+        long generation;
+        FormDefinitionDO d;
+        synchronized (cacheLock) {
+            generation = cacheGeneration.get();
+            d = codeCache.get(formCode);
+        }
         if (d == null) {
             d = loadEnabledByCode(formCode);
             // 期间若发生写提交后的失效，不得将提交前的旧定义回填进缓存
             if (d != null && cacheGeneration.get() == generation) {
                 codeCache.putIfAbsent(formCode, d);
+                // putIfAbsent 与失效清空的 TOCTOU 窗口：写后复核代次并撤销过期回填
+                if (cacheGeneration.get() != generation) {
+                    codeCache.remove(formCode, d);
+                }
             }
         }
         // 缓存可能来自写操作前的历史加载：停用态一律拒绝下发
@@ -91,8 +101,10 @@ public class FormDefinitionService {
 
     /** 全量失效缓存（写操作事务提交后及管理端点主动触发）。 */
     public void refreshCache() {
-        cacheGeneration.incrementAndGet();
-        codeCache.clear();
+        synchronized (cacheLock) {
+            cacheGeneration.incrementAndGet();
+            codeCache.clear();
+        }
     }
 
     // ------------------------------------------------------------------
