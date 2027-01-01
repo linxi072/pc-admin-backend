@@ -240,7 +240,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { Download, Upload, UploadFilled, View } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -303,14 +303,22 @@ const reportKeywordPlaceholder = computed(() => {
 const filesTemplate = computed(() => exportRows.value.find((r) => r.code === 'files'))
 const reportTemplate = computed(() => exportRows.value.find((r) => r.code === 'report'))
 
+let exportSeq = 0
+let importSeq = 0
+let unmounted = false
+
 async function loadExport() {
+  const seq = ++exportSeq
+  const stale = () => seq !== exportSeq || unmounted
   exportLoading.value = true
   try {
-    exportRows.value = await listExportTemplates()
+    const data = await listExportTemplates()
+    if (stale()) return
+    exportRows.value = data
   } catch (e) {
     // 响应拦截器已弹错误提示
   } finally {
-    exportLoading.value = false
+    if (!stale()) exportLoading.value = false
   }
 }
 
@@ -343,6 +351,7 @@ function supportsXlsx(row) {
 
 /** 导出：Blob 处理统一走 utils/download（业务错误 JSON 已在其中提示）。 */
 async function onExport(row, format = 'CSV') {
+  if (exporting.value || unmounted) return
   exporting.value = `${row.code}:${format}`
   try {
     const resp = await downloadExport(buildParams(row, format))
@@ -352,7 +361,7 @@ async function onExport(row, format = 'CSV') {
       format === 'XLSX' ? 'xlsx' : 'csv',
       '导出失败'
     )
-    if (ok) ElMessage.success('导出成功')
+    if (ok && !unmounted) ElMessage.success('导出成功')
   } catch (e) {
     // 响应拦截器已弹错误提示
   } finally {
@@ -383,18 +392,23 @@ const resultHasSegment = computed(() =>
 )
 
 async function loadImport() {
+  const seq = ++importSeq
+  const stale = () => seq !== importSeq || unmounted
   importLoading.value = true
   try {
-    importRows.value = await listImportTemplates()
+    const data = await listImportTemplates()
+    if (stale()) return
+    importRows.value = data
   } catch (e) {
     // 响应拦截器已弹错误提示
   } finally {
-    importLoading.value = false
+    if (!stale()) importLoading.value = false
   }
 }
 
 /** 下载模板：Blob 处理统一走 utils/download（业务错误 JSON 已在其中提示）。 */
 async function onDownloadTemplate(row, format) {
+  if (downloading.value || unmounted) return
   downloading.value = `${row.code}:${format}`
   try {
     const resp = await downloadImportTemplate(row.code, format)
@@ -404,7 +418,7 @@ async function onDownloadTemplate(row, format) {
       format === 'XLSX' ? 'xlsx' : 'csv',
       '模板下载失败'
     )
-    if (ok) ElMessage.success('模板下载成功')
+    if (ok && !unmounted) ElMessage.success('模板下载成功')
   } catch (e) {
     // 响应拦截器已弹错误提示
   } finally {
@@ -447,7 +461,7 @@ function onExceed(files) {
 }
 
 async function onSubmit(dryRun) {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   if (!selectedFile.value) {
     ElMessage.warning('请先选择要导入的文件')
     return
@@ -457,9 +471,10 @@ async function onSubmit(dryRun) {
   try {
     if (withReport.value) {
       const handled = await submitWithReport(dryRun)
-      if (handled) return
+      if (handled || unmounted) return
     }
     const res = await uploadImportFile(current.value.code, selectedFile.value, dryRun)
+    if (unmounted) return
     handleResult(res, dryRun)
   } catch (e) {
     // 响应拦截器已弹错误提示（如表头不匹配、格式不支持）
@@ -470,6 +485,7 @@ async function onSubmit(dryRun) {
 
 /** 展示导入/预检结果（统计 + 内联错误明细表）。 */
 function handleResult(res, dryRun) {
+  if (unmounted) return
   result.value = res
   if (res.failureCount > 0) {
     ElMessage.warning(`${dryRun ? '预检' : '导入'}完成：成功 ${res.successCount} 行，失败 ${res.failureCount} 行`)
@@ -593,6 +609,12 @@ function parseImportErrorReport(text) {
 onMounted(() => {
   loadExport()
   loadImport()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  exportSeq++
+  importSeq++
 })
 </script>
 
