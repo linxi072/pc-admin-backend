@@ -123,7 +123,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Download, View, Delete } from '@element-plus/icons-vue'
 
@@ -170,18 +170,25 @@ function buildParams() {
   }
 }
 
+let loadSeq = 0
+let deleting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const [page, stat] = await Promise.all([
       pageSubmissions(buildParams()),
       getSubmissionStats()
     ])
+    if (stale()) return
     rows.value = page.records || []
     total.value = page.total || 0
     stats.value = stat || { totalCount: 0, byForm: [] }
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -210,10 +217,11 @@ function resetQuery() {
 let detailSeq = 0
 
 async function openDetail(row) {
+  if (unmounted) return
   const seq = ++detailSeq
   try {
     const data = await getSubmissionDetail(row.id)
-    if (seq !== detailSeq) return
+    if (seq !== detailSeq || unmounted) return
     detail.value = data
     detailVisible.value = true
   } catch (e) {
@@ -222,19 +230,26 @@ async function openDetail(row) {
 }
 
 async function onDelete(row) {
+  if (deleting || exporting.value || unmounted) return
+  deleting = true
   try {
     await removeSubmission(row.id)
+    if (unmounted) return
     ElMessage.success('删除成功')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting = false
   }
 }
 
 async function onExport() {
+  if (exporting.value || deleting || unmounted) return
   exporting.value = true
   try {
     const ok = await exportSubmissions(buildParams())
+    if (unmounted) return
     if (ok) ElMessage.success('导出已触发')
   } finally {
     exporting.value = false
@@ -252,6 +267,11 @@ function formatData(json) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  detailSeq++
+})
 </script>
 
 <style scoped>
