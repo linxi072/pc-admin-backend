@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- IM 消息发送与已读游标边界：`ImMessageService.send` 将 `msgType` 收敛为 `TEXT/IMAGE/FILE`
+  白名单，禁止客户端伪造 `SYSTEM` 或写入任意类型；`recall` 仅允许 `SENT` 态撤回；
+  `markRead` 的原生最大消息 ID 查询补齐 `SqlWriters.withTenant`，避免跨租户游标推进
 - 告警 Webhook 重试去重：`AlertRuleService` 以「规则 ID + 本轮越限起点」派生确定性合成告警 ID，
   `AlertReceiverService.ingestSynthetic` 按 ID 去重；Webhook 传输失败回退 firing 边沿后
   下轮重试仅重新投递，不再向收件箱与事件流写入重复告警；补充 `AlertRuleServiceTest` 回归

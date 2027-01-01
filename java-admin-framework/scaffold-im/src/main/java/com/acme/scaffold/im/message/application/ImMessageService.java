@@ -49,6 +49,10 @@ public class ImMessageService {
     /** 内容预览截断长度（实时推送气泡与通知摘要用）。 */
     private static final int PREVIEW_MAX = 50;
 
+    /** 用户可发送的消息类型白名单（SYSTEM 仅由服务端生成，禁止客户端伪造）。 */
+    private static final Set<String> SENDABLE_MSG_TYPES = Set.of(
+            ImStatus.MSG_TEXT, ImStatus.MSG_IMAGE, ImStatus.MSG_FILE);
+
     private final DSLContext dsl;
     private final SecurityContextFacade securityContextFacade;
     private final EventPublisher eventPublisher;
@@ -67,11 +71,16 @@ public class ImMessageService {
         if (content == null || content.isBlank()) {
             throw BusinessException.badRequest("消息内容不能为空");
         }
+        String msgType = req.getMsgType() == null || req.getMsgType().isBlank()
+                ? ImStatus.MSG_TEXT : req.getMsgType().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!SENDABLE_MSG_TYPES.contains(msgType)) {
+            throw BusinessException.badRequest("不支持的消息类型: " + req.getMsgType());
+        }
         ImMessageDO msg = new ImMessageDO();
         msg.setConversationId(req.getConversationId());
         msg.setSenderId(senderId);
         msg.setContent(content);
-        msg.setMsgType(req.getMsgType() == null || req.getMsgType().isBlank() ? ImStatus.MSG_TEXT : req.getMsgType());
+        msg.setMsgType(msgType);
         msg.setStatus(ImStatus.MSG_STATUS_SENT);
         msg.setReplyToId(req.getReplyToId());
         msg.setCreatedBy(operator);
@@ -145,11 +154,13 @@ public class ImMessageService {
         if (msg == null) {
             throw BusinessException.of(CommonErrorCode.NOT_FOUND, "消息不存在: " + id);
         }
-        if (!msg.getSenderId().equals(userId)) {
+        if (msg.getSenderId() == null || !msg.getSenderId().equals(userId)) {
             throw BusinessException.of(CommonErrorCode.FORBIDDEN, "仅可撤回本人发送的消息");
         }
-        if (ImStatus.MSG_STATUS_RECALLED.equals(msg.getStatus())) {
-            throw BusinessException.badRequest("消息已撤回");
+        // 仅 SENT 态可撤回：与 javadoc 口径一致，避免已撤回/系统态消息被重复覆盖
+        if (!ImStatus.MSG_STATUS_SENT.equals(msg.getStatus())) {
+            throw BusinessException.badRequest(
+                    ImStatus.MSG_STATUS_RECALLED.equals(msg.getStatus()) ? "消息已撤回" : "当前消息状态不可撤回");
         }
         msg.setStatus(ImStatus.MSG_STATUS_RECALLED);
         msg.setContent(null);
@@ -164,8 +175,9 @@ public class ImMessageService {
         requireMember(conversationId, userId);
         Long maxId = dsl.select(DSL.max(MESSAGE.field("id", Long.class)))
                 .from(MESSAGE.table())
-                .where(MESSAGE.field("conversation_id", Long.class).eq(conversationId)
-                        .and(SqlWriters.notDeleted(MESSAGE)))
+                .where(SqlWriters.withTenant(MESSAGE,
+                        MESSAGE.field("conversation_id", Long.class).eq(conversationId)
+                                .and(SqlWriters.notDeleted(MESSAGE))))
                 .fetchOne(0, Long.class);
         if (maxId == null) {
             // 会话内已无消息（全部撤回/删除）：保留既有游标，不能把它清空成 null，
