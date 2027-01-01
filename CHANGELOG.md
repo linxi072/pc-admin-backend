@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 定时任务启动一致性：`JobService.start` 将参数与单次执行时效性校验前移至 `cancelSchedule`
+  之前，并在注册/落库失败时撤销新调度且把已有旧调度的任务回落为 `PAUSED`，避免旧触发器
+  已删除后校验失败导致任务静默卡死在「运行中」
 - 云大模型降级边界：`CloudLlmProvider` 对非法请求配置与空/非法 2xx 响应统一包装为
   `LlmInvocationException`，`AiScaffoldService.resolveSpec` 的降级捕获扩展至运行期异常
   （保留 501 `LlmNotImplementedException` 上抛），避免空响应 NPE 穿透 `fallback-on-failure` 门禁

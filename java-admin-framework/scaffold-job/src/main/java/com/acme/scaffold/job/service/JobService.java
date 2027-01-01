@@ -230,42 +230,47 @@ public class JobService {
         if (!schedulerPort.available()) {
             throw new BusinessException(CommonErrorCode.BUSINESS_ERROR, "调度引擎不可用，暂无法启动任务");
         }
-        // 幂等：先取消可能存在的旧调度，避免一次性任务重复注册
-        cancelSchedule(job);
 
         Instant now = Instant.now();
-        String ref;
-        Instant nextFire;
-        switch (type) {
-            case CRON -> {
-                ref = schedulerPort.scheduleCron(id, job.getCronExpression());
-                nextFire = JobNextFire.compute(type, job.getCronExpression(), null, null,
-                        null, null, now, ZONE);
-            }
-            case SIMPLE -> {
-                JobIntervalUnit unit = intervalUnitOrNull(job.getIntervalUnit());
-                if (unit == null || job.getIntervalValue() == null || job.getIntervalValue() <= 0) {
-                    throw BusinessException.badRequest("任务间隔配置不完整，无法启动");
-                }
-                ref = schedulerPort.scheduleInterval(id, unit.toDuration(job.getIntervalValue()));
-                nextFire = JobNextFire.compute(type, null, job.getIntervalValue(), unit,
-                        null, toInstant(job.getLastFireTime()), now, ZONE);
-            }
-            case ONE_TIME -> {
-                Instant fireAt = toInstant(job.getOneTimeAt());
-                if (fireAt == null || !fireAt.isAfter(now)) {
-                    throw BusinessException.badRequest("单次执行时间已过，请修改执行时间后再启动");
-                }
-                ref = schedulerPort.scheduleOneTime(id, fireAt);
-                nextFire = fireAt;
-            }
-            default -> throw BusinessException.badRequest("不支持的触发类型");
+        // 参数与时效性校验必须早于 cancelSchedule：否则校验失败时旧触发器已被删除，
+        // 数据库仍为 RUNNING，任务将永久卡在「运行中」且不会被调度执行
+        JobIntervalUnit unit = type == JobTriggerType.SIMPLE ? intervalUnitOrNull(job.getIntervalUnit()) : null;
+        Instant fireAt = type == JobTriggerType.ONE_TIME ? toInstant(job.getOneTimeAt()) : null;
+        if (type == JobTriggerType.SIMPLE
+                && (unit == null || job.getIntervalValue() == null || job.getIntervalValue() <= 0)) {
+            throw BusinessException.badRequest("任务间隔配置不完整，无法启动");
+        }
+        if (type == JobTriggerType.ONE_TIME && (fireAt == null || !fireAt.isAfter(now))) {
+            throw BusinessException.badRequest("单次执行时间已过，请修改执行时间后再启动");
         }
 
-        SysJobDO patch = new SysJobDO();
-        patch.setStatus(JobStatus.RUNNING.name());
-        patch.setSchedulerRef(ref);
+        // 幂等：先取消可能存在的旧调度，避免一次性任务重复注册
+        cancelSchedule(job);
+        String oldRef = job.getSchedulerRef();
+        String ref = null;
         try {
+            Instant nextFire;
+            switch (type) {
+                case CRON -> {
+                    ref = schedulerPort.scheduleCron(id, job.getCronExpression());
+                    nextFire = JobNextFire.compute(type, job.getCronExpression(), null, null,
+                            null, null, now, ZONE);
+                }
+                case SIMPLE -> {
+                    ref = schedulerPort.scheduleInterval(id, unit.toDuration(job.getIntervalValue()));
+                    nextFire = JobNextFire.compute(type, null, job.getIntervalValue(), unit,
+                            null, toInstant(job.getLastFireTime()), now, ZONE);
+                }
+                case ONE_TIME -> {
+                    ref = schedulerPort.scheduleOneTime(id, fireAt);
+                    nextFire = fireAt;
+                }
+                default -> throw BusinessException.badRequest("不支持的触发类型");
+            }
+
+            SysJobDO patch = new SysJobDO();
+            patch.setStatus(JobStatus.RUNNING.name());
+            patch.setSchedulerRef(ref);
             if (nextFire != null) {
                 patch.setNextFireTime(LocalDateTime.ofInstant(nextFire, ZONE));
                 SqlWriters.updateById(dsl, SYS_JOB, id, patch);
@@ -273,17 +278,30 @@ public class JobService {
                 SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch,
                         Set.of("next_fire_time"));
             }
+            log.info("启动定时任务 id={} name={} type={} ref={} nextFire={}",
+                    id, job.getJobName(), type, ref, nextFire);
         } catch (RuntimeException ex) {
-            // 调度器已注册但数据库落库失败：撤销本次注册，避免残留仍会触发的孤儿调度
-            try {
-                cancelRegisteredRef(type, ref);
-            } catch (RuntimeException cleanup) {
-                ex.addSuppressed(cleanup);
+            // 撤销本次已注册但随后失败的调度，避免残留仍会触发的孤儿调度
+            if (ref != null && !ref.isBlank()) {
+                try {
+                    cancelRegisteredRef(type, ref);
+                } catch (RuntimeException cleanup) {
+                    ex.addSuppressed(cleanup);
+                }
+            }
+            // 旧调度已取消且新调度未生效：将数据库回落到 PAUSED，避免「假运行中」
+            if (oldRef != null && !oldRef.isBlank()) {
+                try {
+                    SysJobDO paused = new SysJobDO();
+                    paused.setStatus(JobStatus.PAUSED.name());
+                    SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, paused,
+                            Set.of("scheduler_ref", "next_fire_time"));
+                } catch (RuntimeException cleanup) {
+                    ex.addSuppressed(cleanup);
+                }
             }
             throw ex;
         }
-        log.info("启动定时任务 id={} name={} type={} ref={} nextFire={}",
-                id, job.getJobName(), type, ref, nextFire);
     }
 
     /** 暂停任务：立即取消调度并清空调度引用与下次执行时间。 */
