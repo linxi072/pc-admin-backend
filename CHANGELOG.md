@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 审批工作台与流程实例治理卸载守卫：`PortalView` 为门户/详情加载补卸载代次，为审批、转办/委派、认领与发起补确认后在途复核和载荷快照；
+  `InstanceAdminView` 为实例/用户/定义加载补请求代次，为挂起/恢复/改派/迁移补入口防重、确认后复核与目标快照
 - 个人中心安全与偏好面板卸载守卫与在途防重：`DevicePanel` 为设备列表加载补请求代次，为下线/退出其他设备补确认后在途复核与目标快照；
   `PasswordPanel` / `ProfileCard` / `ContactPanel` 为改密、头像上传、绑定/解绑补入口防重、载荷快照与卸载后回写拦截；
   `PreferencePanel` / `NotificationPreferencePanel` / `NotificationQuietHoursPanel` 为偏好加载补请求代次，为保存补载荷快照与卸载后提示拦截

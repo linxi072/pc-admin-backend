@@ -254,7 +254,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { View, ArrowDown } from '@element-plus/icons-vue'
@@ -327,13 +327,15 @@ function recordActionType(action) {
 
 let loadSeq = 0
 let detailSeq = 0
+let unmounted = false
+const stale = (seq) => seq !== loadSeq || unmounted
 
 async function load() {
   const seq = ++loadSeq
   loading.value = true
   try {
     const data = await approvalDashboard()
-    if (seq !== loadSeq) return
+    if (stale(seq)) return
     portal.todoTasks = data.todoTasks || []
     portal.doneTasks = data.doneTasks || []
     portal.myInstances = data.myInstances || []
@@ -345,22 +347,22 @@ async function load() {
       stats.startableCount = data.stats.startableCount ?? 0
     }
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (!stale(seq)) loading.value = false
   }
 }
 
 async function openDetail(processInstanceId) {
-  if (!processInstanceId) return
+  if (!processInstanceId || unmounted) return
   const seq = ++detailSeq
   detailVisible.value = true
   detailLoading.value = true
   detail.value = null
   try {
     const data = await approvalDetail(processInstanceId)
-    if (seq !== detailSeq || !detailVisible.value) return
+    if (seq !== detailSeq || unmounted || !detailVisible.value) return
     detail.value = data
   } catch (e) { /* 已提示 */ } finally {
-    if (seq === detailSeq) detailLoading.value = false
+    if (seq === detailSeq && !unmounted) detailLoading.value = false
   }
 }
 
@@ -376,20 +378,22 @@ function openApprove(row, reject) {
 }
 
 async function submitApprove() {
-  if (acting.value) return
+  if (acting.value || unmounted) return
+  const payload = {
+    taskId: current.value.taskId,
+    action: rejectMode.value ? 'REJECT' : 'APPROVE',
+    opinion: opinion.value,
+    operationId: genOpId()
+  }
   acting.value = true
   try {
-    await approvalApprove({
-      taskId: current.value.taskId,
-      action: rejectMode.value ? 'REJECT' : 'APPROVE',
-      opinion: opinion.value,
-      operationId: genOpId()
-    })
-    ElMessage.success(rejectMode.value ? '已驳回' : '已通过')
+    await approvalApprove(payload)
+    if (unmounted) return
+    ElMessage.success(payload.action === 'REJECT' ? '已驳回' : '已通过')
     approveVisible.value = false
     await load()
   } finally {
-    acting.value = false
+    if (!unmounted) acting.value = false
   }
 }
 
@@ -402,53 +406,55 @@ function openAssign(row, mode) {
 }
 
 async function submitAssign() {
-  if (acting.value) return
+  if (acting.value || unmounted) return
   // 雪花 ID 超出 2^53，须以十进制字符串透传并由 Jackson 反序列化为 Long
   const toUserId = String(targetUserId.value ?? '').trim()
   if (!/^[1-9]\d*$/.test(toUserId)) {
     ElMessage.warning('请填写有效的目标用户 ID')
     return
   }
+  const mode = assignMode.value
+  const body = {
+    taskId: current.value.taskId,
+    toUserId,
+    opinion: opinion.value,
+    operationId: genOpId()
+  }
   acting.value = true
   try {
-    const body = {
-      taskId: current.value.taskId,
-      toUserId,
-      opinion: opinion.value,
-      operationId: genOpId()
-    }
-    if (assignMode.value === 'transfer') {
+    if (mode === 'transfer') {
       await approvalTransfer(body)
-      ElMessage.success('已转办')
     } else {
       await approvalDelegate(body)
-      ElMessage.success('已委派')
     }
+    if (unmounted) return
+    ElMessage.success(mode === 'transfer' ? '已转办' : '已委派')
     assignVisible.value = false
     await load()
   } finally {
-    acting.value = false
+    if (!unmounted) acting.value = false
   }
 }
 
 async function onMore(command, row) {
-  if (acting.value) return
+  if (acting.value || unmounted) return
   if (command === 'delegate') {
     openAssign(row, 'delegate')
     return
   }
+  const taskId = row.taskId
   acting.value = true
   try {
     if (command === 'claim') {
-      await approvalClaim(row.taskId)
-      ElMessage.success('已认领')
+      await approvalClaim(taskId)
     } else if (command === 'resolve') {
-      await approvalResolveDelegate({ taskId: row.taskId, opinion: '', operationId: genOpId() })
-      ElMessage.success('已办结委派')
+      await approvalResolveDelegate({ taskId, opinion: '', operationId: genOpId() })
     }
+    if (unmounted) return
+    ElMessage.success(command === 'claim' ? '已认领' : '已办结委派')
     await load()
   } finally {
-    acting.value = false
+    if (!unmounted) acting.value = false
   }
 }
 
@@ -461,31 +467,38 @@ function openStart(row) {
 }
 
 async function submitStart() {
-  if (acting.value) return
+  if (acting.value || unmounted) return
   if (!startForm.businessType.trim() || !startForm.businessId.trim() || !startForm.title.trim()) {
     ElMessage.warning('请填写必填项')
     return
   }
+  const payload = {
+    processKey: startForm.processKey,
+    businessType: startForm.businessType.trim(),
+    businessId: startForm.businessId.trim(),
+    title: startForm.title.trim(),
+    assigneeUserIds: [],
+    formFields: {}
+  }
   acting.value = true
   try {
-    await approvalStart({
-      processKey: startForm.processKey,
-      businessType: startForm.businessType.trim(),
-      businessId: startForm.businessId.trim(),
-      title: startForm.title.trim(),
-      assigneeUserIds: [],
-      formFields: {}
-    })
+    await approvalStart(payload)
+    if (unmounted) return
     ElMessage.success('流程已发起')
     startVisible.value = false
     activeTab.value = 'instances'
     await load()
   } finally {
-    acting.value = false
+    if (!unmounted) acting.value = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  detailSeq++
+})
 </script>
 
 <style scoped>

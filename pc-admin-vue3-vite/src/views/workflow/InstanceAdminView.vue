@@ -186,7 +186,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshLeft, VideoPause, VideoPlay, Switch, Promotion, Download } from '@element-plus/icons-vue'
 import { runningInstances, suspendInstance, resumeInstance, reassignInstance, migrateInstance, listDefinitions } from '@/api/workflow'
@@ -220,17 +220,21 @@ function buildParams() {
 }
 
 let loadSeq = 0
+let usersSeq = 0
+let defsSeq = 0
+let unmounted = false
+const stale = (seq) => seq !== loadSeq || unmounted
 
 async function load() {
   const seq = ++loadSeq
   loading.value = true
   try {
     const page = await runningInstances(buildParams())
-    if (seq !== loadSeq) return
+    if (stale(seq)) return
     rows.value = page.records || []
     total.value = page.total || 0
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (!stale(seq)) loading.value = false
   }
 }
 
@@ -274,38 +278,46 @@ function formatMinutes(m) {
 
 // ---- 挂起 / 恢复 ----
 async function onSuspend(row) {
+  if (acting.value || submitting.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认挂起该流程实例？挂起后所有在途任务将被冻结。', '提示', { type: 'warning' })
   } catch {
     return
   }
-  acting.value = row.processInstanceId + ':suspend'
+  if (acting.value || submitting.value || unmounted) return
+  const pid = row.processInstanceId
+  acting.value = pid + ':suspend'
   try {
-    await suspendInstance(row.processInstanceId)
-    setSuspended(row.processInstanceId, true)
+    await suspendInstance(pid)
+    if (unmounted) return
+    setSuspended(pid, true)
     ElMessage.success('已挂起')
   } catch (e) {
     // 拦截器已统一提示（含 409 已挂起）
   } finally {
-    acting.value = ''
+    if (!unmounted) acting.value = ''
   }
 }
 
 async function onResume(row) {
+  if (acting.value || submitting.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认恢复该流程实例？', '提示', { type: 'warning' })
   } catch {
     return
   }
-  acting.value = row.processInstanceId + ':resume'
+  if (acting.value || submitting.value || unmounted) return
+  const pid = row.processInstanceId
+  acting.value = pid + ':resume'
   try {
-    await resumeInstance(row.processInstanceId)
-    setSuspended(row.processInstanceId, false)
+    await resumeInstance(pid)
+    if (unmounted) return
+    setSuspended(pid, false)
     ElMessage.success('已恢复')
   } catch (e) {
     // 拦截器已统一提示（含 409 未挂起）
   } finally {
-    acting.value = ''
+    if (!unmounted) acting.value = ''
   }
 }
 
@@ -322,14 +334,19 @@ const selectedUserName = computed(() => {
 })
 
 async function loadUsers() {
+  if (unmounted) return
+  const seq = ++usersSeq
+  const stale = () => seq !== usersSeq || unmounted
   userLoading.value = true
   try {
     const page = await pageUsers({ page: 1, size: 200 })
+    if (stale()) return
     userOptions.value = page.records || []
   } catch (e) {
+    if (stale()) return
     userOptions.value = []
   } finally {
-    userLoading.value = false
+    if (!stale()) userLoading.value = false
   }
 }
 
@@ -340,20 +357,25 @@ function openReassign(row) {
 }
 
 async function submitReassign() {
-  if (submitting.value) return
+  if (submitting.value || acting.value || unmounted) return
   if (!reassignForm.toUserId) return
+  const pid = currentRow.value.processInstanceId
+  const toUserId = reassignForm.toUserId
   submitting.value = true
-  acting.value = currentRow.value.processInstanceId + ':reassign'
+  acting.value = pid + ':reassign'
   try {
-    await reassignInstance(currentRow.value.processInstanceId, reassignForm.toUserId)
+    await reassignInstance(pid, toUserId)
+    if (unmounted) return
     ElMessage.success('已改派')
     reassignVisible.value = false
     await load()
   } catch (e) {
     // 拦截器已统一提示（含 400/404/409）
   } finally {
-    submitting.value = false
-    acting.value = ''
+    if (!unmounted) {
+      submitting.value = false
+      acting.value = ''
+    }
   }
 }
 
@@ -369,13 +391,19 @@ const selectedDefName = computed(() => {
 })
 
 async function loadDefinitions() {
+  if (unmounted) return
+  const seq = ++defsSeq
+  const stale = () => seq !== defsSeq || unmounted
   defLoading.value = true
   try {
-    definitionOptions.value = (await listDefinitions()) || []
+    const list = await listDefinitions()
+    if (stale()) return
+    definitionOptions.value = list || []
   } catch (e) {
+    if (stale()) return
     definitionOptions.value = []
   } finally {
-    defLoading.value = false
+    if (!stale()) defLoading.value = false
   }
 }
 
@@ -386,20 +414,25 @@ function openMigrate(row) {
 }
 
 async function submitMigrate() {
-  if (submitting.value) return
+  if (submitting.value || acting.value || unmounted) return
   if (!migrateForm.toProcessDefinitionId) return
+  const pid = currentRow.value.processInstanceId
+  const toProcessDefinitionId = migrateForm.toProcessDefinitionId
   submitting.value = true
-  acting.value = currentRow.value.processInstanceId + ':migrate'
+  acting.value = pid + ':migrate'
   try {
-    await migrateInstance(currentRow.value.processInstanceId, migrateForm.toProcessDefinitionId)
+    await migrateInstance(pid, toProcessDefinitionId)
+    if (unmounted) return
     ElMessage.success('已迁移')
     migrateVisible.value = false
     await load()
   } catch (e) {
     // 拦截器已统一提示（含 400/404 目标不存在或相同）
   } finally {
-    submitting.value = false
-    acting.value = ''
+    if (!unmounted) {
+      submitting.value = false
+      acting.value = ''
+    }
   }
 }
 
@@ -416,6 +449,7 @@ const exportColumns = [
   { label: '停留', get: (r) => formatMinutes(r.stayedMinutes) }
 ]
 function onExportCsv() {
+  if (unmounted) return
   if (!rows.value.length) {
     ElMessage.warning('当前页无数据可导出')
     return
@@ -427,6 +461,12 @@ function onExportCsv() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  usersSeq++
+  defsSeq++
+})
 </script>
 
 <style scoped>
