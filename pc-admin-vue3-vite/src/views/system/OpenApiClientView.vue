@@ -217,7 +217,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Delete, Edit, Search, RefreshLeft, Refresh, CopyDocument, Key } from '@element-plus/icons-vue'
 import {
@@ -242,6 +242,10 @@ const query = reactive({
   sortDirection: ''
 })
 
+let loadSeq = 0
+let acting = false
+let unmounted = false
+
 function buildParams() {
   return {
     page: query.page,
@@ -254,13 +258,16 @@ function buildParams() {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const page = await pageOpenApiClients(buildParams())
+    if (stale()) return
     rows.value = page.records || []
     total.value = page.total || 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -342,21 +349,27 @@ function resetCreateForm() {
 }
 
 async function onCreate() {
+  if (creating.value || acting || unmounted) return
   if (!(await validateOrWarn(createFormRef.value))) return
+  if (creating.value || acting || unmounted) return
+  const payload = {
+    clientId: createForm.clientId,
+    clientName: createForm.clientName,
+    scopes: createForm.scopes || undefined,
+    expiredAt: createForm.expiredAt || undefined,
+    remark: createForm.remark || undefined
+  }
   creating.value = true
+  acting = true
   try {
-    const res = await createOpenApiClient({
-      clientId: createForm.clientId,
-      clientName: createForm.clientName,
-      scopes: createForm.scopes || undefined,
-      expiredAt: createForm.expiredAt || undefined,
-      remark: createForm.remark || undefined
-    })
+    const res = await createOpenApiClient(payload)
+    if (unmounted) return
     createVisible.value = false
     showSecret('注册成功', res)
     load()
   } finally {
     creating.value = false
+    acting = false
   }
 }
 
@@ -393,43 +406,60 @@ function resetEditForm() {
 }
 
 async function onSave() {
-  if (saving.value) return
+  if (saving.value || acting || unmounted) return
   if (!(await validateOrWarn(editFormRef.value))) return
+  if (saving.value || acting || unmounted) return
+  const id = editingId.value
+  const payload = {
+    clientName: editForm.clientName,
+    scopes: editForm.scopes || undefined,
+    status: editForm.status,
+    expiredAt: editForm.expiredAt || undefined,
+    remark: editForm.remark || undefined
+  }
   saving.value = true
+  acting = true
   try {
-    await updateOpenApiClient(editingId.value, {
-      clientName: editForm.clientName,
-      scopes: editForm.scopes || undefined,
-      status: editForm.status,
-      expiredAt: editForm.expiredAt || undefined,
-      remark: editForm.remark || undefined
-    })
+    await updateOpenApiClient(id, payload)
+    if (unmounted) return
     ElMessage.success('更新成功')
     editVisible.value = false
     load()
   } finally {
     saving.value = false
+    acting = false
   }
 }
 
 // ---- 删除 / 轮换 ----
 async function onDelete(row) {
+  if (acting || creating.value || saving.value || tokenTesting.value || unmounted) return
+  acting = true
   try {
     await deleteOpenApiClient(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    acting = false
   }
 }
 
 async function onRotate(row) {
+  // 明文密钥仅展示一次：重复轮换会让前一次展示的密钥立即失效，必须在入口阻断
+  if (acting || creating.value || saving.value || tokenTesting.value || unmounted) return
+  acting = true
   try {
     const res = await rotateOpenApiClientSecret(row.id)
+    if (unmounted) return
     showSecret('密钥已轮换', res)
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    acting = false
   }
 }
 
@@ -439,6 +469,7 @@ const secretTitle = ref('')
 const secretValue = ref('')
 
 function showSecret(title, res) {
+  if (unmounted) return
   secretTitle.value = title
   secretValue.value = res?.plainSecret || ''
   secretVisible.value = true
@@ -449,10 +480,14 @@ function closeSecret() {
 }
 
 async function onCopySecret() {
+  if (unmounted || !secretValue.value) return
+  const value = secretValue.value
   try {
-    await navigator.clipboard.writeText(secretValue.value)
+    await navigator.clipboard.writeText(value)
+    if (unmounted) return
     ElMessage.success('已复制到剪贴板')
   } catch (e) {
+    if (unmounted) return
     ElMessage.warning('复制失败，请手动选择复制')
   }
 }
@@ -477,15 +512,19 @@ function resetTokenTest() {
 }
 
 async function onIssueToken() {
+  if (tokenTesting.value || acting || unmounted) return
   if (!tokenForm.clientId || !tokenForm.clientSecret) {
     ElMessage.warning('请填写客户端ID与密钥')
     return
   }
+  const clientId = tokenForm.clientId
+  const clientSecret = tokenForm.clientSecret
   tokenTesting.value = true
   tokenResult.value = null
   try {
     // issueClientToken 经 requestRaw 返回原始 OAuth2 响应包络 { access_token, token_type, expires_in, scope }
-    const resp = await issueClientToken(tokenForm.clientId, tokenForm.clientSecret)
+    const resp = await issueClientToken(clientId, clientSecret)
+    if (unmounted) return
     tokenResult.value = resp.data
     ElMessage.success('令牌签发成功')
   } catch (e) {
@@ -496,6 +535,10 @@ async function onIssueToken() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>

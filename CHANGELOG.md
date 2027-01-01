@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 令牌与开放平台视图在途防重与卸载守卫：`TokenManagerView` 为列表加载补请求代次并阻断重复吊销，
+  `OpenApiClientView` 为列表加载补请求代次、固定创建/编辑/签发参数，为吊销密钥轮换与令牌签发补统一在途防重，
+  避免重复轮换导致展示已失效的明文密钥
 - 告警接收端点令牌定长比较：`AlertWebhookController` 改用 `MessageDigest.isEqual` 校验
   `X-Alert-Token`，消除字符串前缀逐字节比较的时序侧信道；补充 `AlertWebhookControllerTest`（2 例）
 - 表单提交管理视图在途防重与卸载守卫：`FormSubmissionManageView` 为列表与详情加载补请求代次和卸载标记，

@@ -116,7 +116,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Refresh, CircleClose, Download } from '@element-plus/icons-vue'
 import { pageActiveTokens, revokeToken } from '@/api/oauth2Token'
@@ -132,6 +132,10 @@ const query = reactive({
   userId: ''
 })
 
+let loadSeq = 0
+let revoking = false
+let unmounted = false
+
 function buildParams() {
   const params = { page: query.page, size: query.size }
   if (query.clientId) params.clientId = query.clientId
@@ -143,13 +147,16 @@ function buildParams() {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const page = await pageActiveTokens(buildParams())
+    if (stale()) return
     rows.value = page.records || []
     total.value = page.total || 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -182,12 +189,17 @@ function isExpired(t) {
 }
 
 async function onRevoke(row) {
+  if (revoking || unmounted) return
+  revoking = true
   try {
     await revokeToken(row.jti)
+    if (unmounted) return
     ElMessage.success(row.jti + ' ' + '吊销已提交，持有该令牌的客户端在下次请求时即被拒绝。')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    revoking = false
   }
 }
 
@@ -211,6 +223,7 @@ const exportColumns = [
 ]
 
 function onExportCsv() {
+  if (unmounted) return
   if (!rows.value.length) {
     ElMessage.warning('当前页无数据可导出')
     return
@@ -222,6 +235,10 @@ function onExportCsv() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>
