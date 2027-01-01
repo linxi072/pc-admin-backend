@@ -259,9 +259,13 @@ function fmtUptime(ms) {
 }
 
 // 失败统一静默：http 拦截器已弹出提示，此处只保证不产生 Uncaught (in promise)
+let metricsSeq = 0
 async function loadMetrics() {
+  const seq = ++metricsSeq
   try {
-    metrics.value = await getServerMetrics()
+    const data = await getServerMetrics()
+    if (seq !== metricsSeq) return
+    metrics.value = data
   } catch (e) {
     /* 拦截器已提示 */
   }
@@ -434,6 +438,7 @@ onBeforeUnmount(() => {
     timer = null
   }
   // 作废所有在途请求，避免卸载后回写响应式状态
+  metricsSeq++
   sampleSeq++
   onlineSeq++
   sessionSeq++

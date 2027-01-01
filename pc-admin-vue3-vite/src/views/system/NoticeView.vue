@@ -59,10 +59,15 @@ watch(activeTab, (val) => {
 const unread = ref(0)
 const unreadAnnouncements = ref(0)
 let timer = null
+// 请求代次屏障：focus 事件与 60s 轮询可能交叠，旧响应不得覆盖新角标
+let unreadSeq = 0
+let announcementSeq = 0
 
 async function loadUnread() {
+  const seq = ++unreadSeq
   try {
     const res = await getUnreadCount()
+    if (seq !== unreadSeq) return
     unread.value = res?.data?.unread ?? res?.unread ?? 0
   } catch (e) {
     // 顶栏轮询失败不打扰用户，仅保留上一次计数
@@ -71,8 +76,10 @@ async function loadUnread() {
 
 // 未读公告数（V40 回执中心）：我的未读 = 当前有效公告 − 我已读（反连接，服务端推导）
 async function loadUnreadAnnouncements() {
+  const seq = ++announcementSeq
   try {
     const res = await myUnreadAnnouncements({ page: 1, size: 1 })
+    if (seq !== announcementSeq) return
     unreadAnnouncements.value = res?.total ?? res?.data?.total ?? 0
   } catch (e) {
     // 失败保留上一次计数（如权限差异导致 403 时角标保持 0）
@@ -96,6 +103,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  unreadSeq++
+  announcementSeq++
   window.removeEventListener('focus', onFocus)
   if (timer) clearInterval(timer)
 })

@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 轮询指标代次：`RuntimeMonitorView.loadMetrics`、`NoticeView` 未读站内信/公告计数补齐请求代次屏障与
+  卸载失效守卫，`NotificationBell` 卸载时作废在途汇总/近期/已读请求，避免旧轮询响应覆盖新状态
 - 大小写归一化区域无关：全部协议/枚举值的 `toLowerCase()` / `toUpperCase()` 统一改为
   `Locale.ROOT`（覆盖任务、告警、工作流、报表、幂等、通知、API 资源等 25 处文件），
   避免土耳其语等默认 Locale 将 `info` 转为 `İNFO` 导致枚举解析失败；补充区域切换单测

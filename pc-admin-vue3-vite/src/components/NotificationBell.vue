@@ -201,6 +201,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  // 作废在途异步请求，避免组件卸载后回写状态或弹出提示
+  summarySeq++
+  recentSeq++
+  readSeq++
   if (pollTimer) clearInterval(pollTimer)
   if (offRealtime) offRealtime()
 })
