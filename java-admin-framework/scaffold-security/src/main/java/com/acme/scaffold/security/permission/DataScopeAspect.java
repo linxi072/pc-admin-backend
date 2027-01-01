@@ -60,11 +60,18 @@ public class DataScopeAspect {
         Long userId = securityContextFacade.getCurrentPrincipal()
                 .map(p -> p.userId())
                 .orElse(null);
+        // 保存外层范围：嵌套 @DataScope（如外层列表方法调用内层受限查询）结束时
+        // 必须恢复外层上下文，不能直接 clear，否则外层后续查询会因上下文缺失 fail-closed
+        DataScopeContext.Scope previous = DataScopeContext.current();
         DataScopeContext.set(new DataScopeContext.Scope(userId, result));
         try {
             return joinPoint.proceed();
         } finally {
-            DataScopeContext.clear();
+            if (previous == null) {
+                DataScopeContext.clear();
+            } else {
+                DataScopeContext.set(previous);
+            }
         }
     }
 

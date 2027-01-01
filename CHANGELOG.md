@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 嵌套数据权限上下文：`DataScopeAspect` 在进入前保存外层 `DataScopeContext`，`finally` 中按栈恢复
+  而非直接 `clear`，避免嵌套 `@DataScope` 调用返回后外层因上下文缺失触发 fail-closed 空查询；
+  补充 `DataScopeAspectNestingTest`（1 例）
 - 无状态语言解析：`I18nConfig` 改用 `RequestParamLocaleResolver` 按 `?lang=` 即时解析语言，
   `setLocale` 不再触发 `SessionLocaleResolver.getSession(true)`，消除 JWT 无状态接口每请求创建
   `HttpSession`/JSESSIONID 的会话堆积；补充 `RequestParamLocaleResolverTest`（1 例）
