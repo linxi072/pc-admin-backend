@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -36,7 +36,6 @@ public class AuditAspect {
     private final ObjectMapper objectMapper;
     private final ClientIpResolver clientIpResolver;
     private final AuditProperties auditProperties;
-    private final Random random = new Random();
 
     /** 保留 4 参构造器以兼容既有测试；读审计开关默认关闭。 */
     public AuditAspect(SecurityContextFacade securityContextFacade, AuditLogService auditLogService,
@@ -53,6 +52,17 @@ public class AuditAspect {
         this.objectMapper = objectMapper;
         this.clientIpResolver = clientIpResolver;
         this.auditProperties = auditProperties;
+    }
+
+    /**
+     * 读审计采样判定（纯函数）：{@code rate} 非有限值或 ≤0 时不采样；
+     * {@code draw} 取自 [0,1) 均匀分布，严格小于采样率时命中。
+     */
+    public static boolean shouldSampleRead(double rate, double draw) {
+        if (!Double.isFinite(rate) || rate <= 0.0) {
+            return false;
+        }
+        return draw < Math.min(rate, 1.0);
     }
 
     @Around("@annotation(com.acme.scaffold.common.audit.AuditOperation)")
@@ -96,9 +106,10 @@ public class AuditAspect {
         if (annotation == null) {
             return joinPoint.proceed();
         }
-        // 采样：readSampleRate ∈ [0,1]，1=全量，0=不采（与开关关闭等价）
+        // 采样：readSampleRate ∈ [0,1]，1=全量，0=不采（与开关关闭等价）；
+        // 使用 ThreadLocalRandom 消除共享 Random 在并发读请求下的锁竞争
         double rate = auditProperties.getReadSampleRate();
-        if (rate <= 0.0 || random.nextDouble() >= rate) {
+        if (!shouldSampleRead(rate, ThreadLocalRandom.current().nextDouble())) {
             return joinPoint.proceed();
         }
 

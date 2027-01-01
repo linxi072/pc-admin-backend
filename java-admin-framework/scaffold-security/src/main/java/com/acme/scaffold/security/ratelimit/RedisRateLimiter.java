@@ -117,7 +117,8 @@ public class RedisRateLimiter implements RateLimiter {
         try {
             String raw = redisTemplate.opsForValue().get(redisKey);
             return raw == null ? 0 : Integer.parseInt(raw);
-        } catch (DataAccessException ex) {
+        } catch (DataAccessException | NumberFormatException ex) {
+            // 除 Redis 不可用外，键被外部写入非数字内容时同样不得把观测接口打成 500
             log.debug("Redis 读取限流计数失败（key={}），回落本地计数", redisKey);
             return fallback.currentCount(key);
         }

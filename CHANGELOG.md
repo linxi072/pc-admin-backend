@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 审计采样与 Redis 限流观测健壮性：`AuditAspect` 读采样改用 `ThreadLocalRandom` 消除共享随机源锁竞争，
+  抽出 `shouldSampleRead` 纯函数拒绝非有限/非正采样率并补边界单测；`RedisRateLimiter.currentCount`
+  对非数字 Redis 值回落本地兜底计数，避免观测接口 500
 - 个人中心主页、公共组件与租户治理弹窗卸载守卫：`ProfileView` 为资料加载补代次，拦截确认弹窗返回后的会话跳转；
   `ApiDocView` / `DrillDrawer` / `CopyText` 补请求代次、参数快照与卸载后提示拦截；
   `TenantGovernanceDialog` 为总览加载补代次，为存量归位与跨租户迁移补在途防重和参数快照
