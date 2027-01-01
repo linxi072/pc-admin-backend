@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 审批操作在途防重：`TaskView` 的通过/驳回、转办、委派、交还及 `PortalView` 的审批、转办/委派、
+  更多操作、发起流程入口统一增加 `acting` 在途检查，避免重复点击生成不同 `operationId`
+  并发推进同一审批任务
 - 报表时间桶标签区域无关：`ReportStats` 的 `DAY_FMT` 与整点标签格式化统一绑定 `Locale.ROOT`，
   避免默认区域为阿拉伯语/泰语等非 ASCII 数字区域时产生本地化数字与前端图表/CSV 口径不一致；
   补充 `ReportStatsLocaleTest`（1 例）

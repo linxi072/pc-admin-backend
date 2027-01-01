@@ -376,6 +376,7 @@ function openApprove(row, reject) {
 }
 
 async function submitApprove() {
+  if (acting.value) return
   acting.value = true
   try {
     await approvalApprove({
@@ -401,6 +402,7 @@ function openAssign(row, mode) {
 }
 
 async function submitAssign() {
+  if (acting.value) return
   // 雪花 ID 超出 2^53，须以十进制字符串透传并由 Jackson 反序列化为 Long
   const toUserId = String(targetUserId.value ?? '').trim()
   if (!/^[1-9]\d*$/.test(toUserId)) {
@@ -430,6 +432,7 @@ async function submitAssign() {
 }
 
 async function onMore(command, row) {
+  if (acting.value) return
   if (command === 'delegate') {
     openAssign(row, 'delegate')
     return
@@ -458,6 +461,7 @@ function openStart(row) {
 }
 
 async function submitStart() {
+  if (acting.value) return
   if (!startForm.businessType.trim() || !startForm.businessId.trim() || !startForm.title.trim()) {
     ElMessage.warning('请填写必填项')
     return

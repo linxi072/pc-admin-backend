@@ -185,6 +185,7 @@ function openReject(row) {
 }
 
 async function submitApprove() {
+  if (acting.value) return
   acting.value = true
   try {
     await completeTask({
@@ -208,6 +209,7 @@ function openTransfer(row) {
   transferVisible.value = true
 }
 async function submitTransfer() {
+  if (acting.value) return
   if (!transferTo.value) {
     ElMessage.warning('请选择转办人')
     return
@@ -235,6 +237,7 @@ function openDelegate(row) {
   delegateVisible.value = true
 }
 async function submitDelegate() {
+  if (acting.value) return
   if (!delegateTo.value) {
     ElMessage.warning('请选择被委托人')
     return
@@ -261,6 +264,7 @@ function openResolve(row) {
   resolveVisible.value = true
 }
 async function submitResolve() {
+  if (acting.value) return
   acting.value = true
   try {
     await resolveDelegateTask({
