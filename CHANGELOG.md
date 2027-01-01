@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- IM 会话视图卸载守卫：`ImConversationView` 为会话列表与消息加载补齐请求代次和卸载标记，
+  异步挂载完成后及已读标记、发送/撤回回调均检查卸载状态，避免离开路由后旧响应回写或误标已读
 - 审计摘要身份证/卡号识别收窄：`SensitiveMasker.maskSummary` 为身份证追加出生日期约束、
   为银行卡追加卡组织 IIN 前缀约束，避免 18 位雪花 ID 被误掩码而丢失审计排障线索，
   `maskIdCard`/`maskBankCard` 公共契约不变；补充 `SensitiveMaskerTest`（1 例）

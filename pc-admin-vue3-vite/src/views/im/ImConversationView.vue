@@ -106,7 +106,7 @@
 
 <script setup>
 
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -133,6 +133,7 @@ const msgSize = ref(30)
 const msgTotal = ref(0)
 const draft = ref('')
 const msgScrollbar = ref()
+let unmounted = false
 
 const totalUnread = computed(() =>
   conversations.value.reduce((sum, conv) => sum + (conv.unreadCount || 0), 0)
@@ -158,37 +159,44 @@ function shortTime(value) {
   return String(value).replace('T', ' ').slice(5, 16)
 }
 
+let conversationSeq = 0
+let messageSeq = 0
+
 async function loadMyId() {
   try {
     const profile = await getProfile()
+    if (unmounted) return
     myUserId.value = profile?.id ?? null
   } catch {
+    if (unmounted) return
     myUserId.value = null
   }
 }
 
 async function loadConversations() {
+  const seq = ++conversationSeq
+  const stale = () => seq !== conversationSeq || unmounted
   loadingConversations.value = true
   try {
     const data = await listMyConversations()
+    if (stale()) return
     conversations.value = Array.isArray(data) ? data : []
   } catch (e) {
     // 拦截器已统一提示
   } finally {
-    loadingConversations.value = false
+    if (!stale()) loadingConversations.value = false
   }
 }
-
-let messageSeq = 0
 
 async function selectConversation(conv) {
   activeConversationId.value = conv.id
   msgPage.value = 1
   await loadMessages()
-  if (conv.id !== activeConversationId.value) return
+  if (unmounted || conv.id !== activeConversationId.value) return
   // 打开会话即标记已读，并同步列表未读数
   try {
     await markConversationRead(conv.id)
+    if (unmounted || conv.id !== activeConversationId.value) return
     conv.unreadCount = 0
   } catch {
     // 已读失败不阻断浏览
@@ -206,25 +214,26 @@ async function loadMessages() {
       page: msgPage.value,
       size: msgSize.value
     })
-    if (seq !== messageSeq || convId !== activeConversationId.value) return
+    if (unmounted || seq !== messageSeq || convId !== activeConversationId.value) return
     messages.value = data.records || []
     msgTotal.value = data.total ?? 0
     await nextTick()
     // 消息按时间正序，滚动到底部展示最新
     msgScrollbar.value?.setScrollTop(999999)
   } finally {
-    if (seq === messageSeq) loadingMessages.value = false
+    if (!unmounted && seq === messageSeq) loadingMessages.value = false
   }
 }
 
 async function onSend() {
   // Enter 键不受按钮 loading 限制，需显式防重避免连按重复发送
-  if (sending.value) return
+  if (sending.value || unmounted) return
   const content = draft.value.trim()
   if (!content) return
   sending.value = true
   try {
     await sendMessage({ conversationId: activeConversationId.value, content, msgType: 'TEXT' })
+    if (unmounted) return
     draft.value = ''
     await loadMessages()
     await loadConversations()
@@ -247,12 +256,14 @@ async function onRecall(msg) {
   } catch (e) {
     return // 拦截器已统一提示
   }
+  if (unmounted) return
   ElMessage.success('已撤回')
   await loadMessages()
 }
 
 onMounted(async () => {
   await Promise.all([loadMyId(), loadConversations()])
+  if (unmounted) return
   // 支持从会话管理页跳转定位：/im/message?conversationId=x
   // 会话 ID 为 18 位雪花 ID，必须以字符串比较，避免 Number() 舍入后错配或找不到
   const targetId = typeof route.query.conversationId === 'string'
@@ -262,8 +273,15 @@ onMounted(async () => {
     const conv = conversations.value.find((c) => String(c.id) === targetId)
     if (conv) await selectConversation(conv)
   }
+  if (unmounted) return
   // 顶部总未读（失败静默，不影响主流程）
   unreadCount().catch(() => {})
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  conversationSeq++
+  messageSeq++
 })
 </script>
 
