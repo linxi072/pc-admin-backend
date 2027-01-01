@@ -31,4 +31,21 @@ class FormSubmissionRulesTest {
                 Map.of("amount", Float.NEGATIVE_INFINITY)).size());
         assertTrue(FormSubmissionRules.validateSubmission(schema, Map.of("amount", 12.5)).isEmpty());
     }
+
+    @Test
+    void lengthAttrsShouldRejectFractionalValues() {
+        String schema = """
+                {"version":1,"fields":[{"key":"name","label":"姓名","type":"INPUT","maxLength":3.5}]}
+                """;
+        assertTrue(FormSchemaRules.validate(schema).stream().anyMatch(e -> e.contains("整数")));
+        assertTrue(FormSubmissionRules.validateSubmission(schema, Map.of("name", "abcd"))
+                .stream().anyMatch(e -> e.contains("长度约束非法")));
+
+        String valid = """
+                {"version":1,"fields":[{"key":"name","label":"姓名","type":"INPUT","maxLength":"3"}]}
+                """;
+        assertTrue(FormSchemaRules.validate(valid).isEmpty());
+        assertTrue(FormSubmissionRules.validateSubmission(valid, Map.of("name", "abcd"))
+                .stream().anyMatch(e -> e.contains("不超过 3")));
+    }
 }

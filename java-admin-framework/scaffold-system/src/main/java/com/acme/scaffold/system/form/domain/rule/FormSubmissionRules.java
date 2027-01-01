@@ -141,11 +141,21 @@ public final class FormSubmissionRules {
         int len = s.length();
         JsonNode min = field.path("minLength");
         JsonNode max = field.path("maxLength");
-        if (!min.isMissingNode() && !min.isNull() && min.canConvertToInt() && len < min.asInt()) {
-            errors.add(label + "至少 " + min.asInt() + " 个字符");
+        if (!min.isMissingNode() && !min.isNull()) {
+            Integer v = FormSchemaRules.integerAttr(min);
+            if (v == null) {
+                errors.add(label + "长度约束非法");
+            } else if (len < v) {
+                errors.add(label + "至少 " + v + " 个字符");
+            }
         }
-        if (!max.isMissingNode() && !max.isNull() && max.canConvertToInt() && len > max.asInt()) {
-            errors.add(label + "不超过 " + max.asInt() + " 个字符");
+        if (!max.isMissingNode() && !max.isNull()) {
+            Integer v = FormSchemaRules.integerAttr(max);
+            if (v == null) {
+                errors.add(label + "长度约束非法");
+            } else if (len > v) {
+                errors.add(label + "不超过 " + v + " 个字符");
+            }
         }
         return errors;
     }

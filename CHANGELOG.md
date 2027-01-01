@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 表单长度约束整数化：`FormSchemaRules.integerAttr` 统一拒绝 `3.5` 等小数长度属性
+  （消除 `canConvertToInt` 静默截断与前端 `Number.isInteger` 的契约不一致），
+  `FormSubmissionRules.validateText` 复用同一解析口径并对历史脏 schema 返回「长度约束非法」；
+  扩展 `FormSubmissionRulesTest`（1 例）
 - 表单提交值校验加固：`FormSubmissionRules` 对未知/非法字段类型返回校验错误而非 NPE，
   `NUMBER` 字段拒绝 `NaN`/`±Infinity` 等非有限数值，与前端数值有限性口径一致；
   补充 `FormSubmissionRulesTest`（2 例）

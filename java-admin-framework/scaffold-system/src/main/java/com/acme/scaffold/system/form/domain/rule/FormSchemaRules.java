@@ -196,6 +196,25 @@ public final class FormSchemaRules {
         return errors;
     }
 
+    /**
+     * 解析整数属性：仅接受整型 JSON 数值或纯整数字符串；
+     * 拒绝 3.5 等小数（{@code canConvertToInt} 会静默截断，与前端 Number.isInteger 口径不一致）。
+     */
+    static Integer integerAttr(JsonNode n) {
+        if (n == null || n.isMissingNode() || n.isNull()) {
+            return null;
+        }
+        String raw = n.asText().trim();
+        if (!raw.matches("-?\\d+")) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(raw);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     /** 校验长度类属性（maxLength/minLength/rows）：须为非负整数且不超上限；minLength 不得大于 maxLength。 */
     private static List<String> validateLengthAttrs(String at, JsonNode f) {
         List<String> errors = new ArrayList<>();
@@ -204,13 +223,14 @@ public final class FormSchemaRules {
             if (n.isMissingNode() || n.isNull()) {
                 continue;
             }
-            if (!n.canConvertToInt() || n.asInt() < 0 || n.asInt() > MAX_LENGTH_LIMIT) {
+            Integer v = integerAttr(n);
+            if (v == null || v < 0 || v > MAX_LENGTH_LIMIT) {
                 errors.add(at + "." + attr + " 须为 0~" + MAX_LENGTH_LIMIT + " 的整数");
             }
         }
-        int min = f.path("minLength").canConvertToInt() ? f.path("minLength").asInt() : -1;
-        int max = f.path("maxLength").canConvertToInt() ? f.path("maxLength").asInt() : -1;
-        if (min >= 0 && max >= 0 && min > max) {
+        Integer min = integerAttr(f.path("minLength"));
+        Integer max = integerAttr(f.path("maxLength"));
+        if (min != null && max != null && min > max) {
             errors.add(at + ".minLength 不得大于 maxLength");
         }
         return errors;
