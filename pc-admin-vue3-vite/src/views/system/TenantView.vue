@@ -301,7 +301,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Plus, Edit, Delete, DataAnalysis, UserFilled, Operation } from '@element-plus/icons-vue'
 import {
@@ -366,6 +366,11 @@ const overviewVisible = ref(false)
 const overviewLoading = ref(false)
 const overview = ref(null)
 
+let loadSeq = 0
+let overviewSeq = 0
+let acting = false
+let unmounted = false
+
 /** LocalDateTime 字符串（"2026-10-26T14:30:00"）→ "2026-10-26 14:30"；空值回落 '长期'。 */
 function fmtDateTime(v) {
   if (!v) return '长期'
@@ -374,13 +379,16 @@ function fmtDateTime(v) {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await tenantPage({ ...query })
-    rows.value = data.records
-    total.value = data.total
+    if (stale()) return
+    rows.value = data.records || []
+    total.value = data.total ?? 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -435,9 +443,13 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || acting || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || acting || unmounted) return
   saving.value = true
+  acting = true
+  const editing = isEdit.value
+  const tenantId = form.id
   try {
     // 后端 LocalDateTime 以 ISO 接收：空格分隔转 T 分隔，空值传 null
     const expireAt = form.expireAt ? String(form.expireAt).replace(' ', 'T') : null
@@ -450,17 +462,20 @@ async function onSubmit() {
       expireAt,
       remark: form.remark || null
     }
-    if (isEdit.value) {
-      await updateTenant(form.id, payload)
+    if (editing) {
+      await updateTenant(tenantId, payload)
+      if (unmounted) return
       ElMessage.success('更新成功')
     } else {
       await createTenant({ tenantCode: form.tenantCode, ...payload })
+      if (unmounted) return
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false
     load()
   } finally {
     saving.value = false
+    acting = false
   }
 }
 
@@ -478,8 +493,12 @@ function openProvision(row) {
 }
 
 async function onProvision() {
+  if (provisioning.value || acting || unmounted) return
   if (!(await validateOrWarn(provisionRef.value))) return
+  if (provisioning.value || acting || unmounted) return
   provisioning.value = true
+  acting = true
+  const tenantId = provisionTenantId.value
   try {
     const payload = {
       adminUsername: provisionForm.adminUsername || null,
@@ -488,7 +507,8 @@ async function onProvision() {
       adminMobile: provisionForm.adminMobile || null,
       adminEmail: provisionForm.adminEmail || null
     }
-    const view = await provisionTenant(provisionTenantId.value, payload)
+    const view = await provisionTenant(tenantId, payload)
+    if (unmounted) return
     ElMessage.success(`开通成功：管理员 ${view.adminUsername}（角色 ${view.roleCode}）`)
     provisionVisible.value = false
     load()
@@ -496,43 +516,59 @@ async function onProvision() {
     /* 拦截器已统一提示（如已开通会返回冲突错误） */
   } finally {
     provisioning.value = false
+    acting = false
   }
 }
 
 async function onToggle(row) {
+  if (acting || unmounted) return
   const enable = row.status === 'DISABLED'
+  acting = true
   try {
     await toggleTenant(row.id, enable)
+    if (unmounted) return
     ElMessage.success(enable ? '已启用' : '已禁用')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    acting = false
   }
 }
 
 async function onDelete(row) {
+  if (acting || unmounted) return
+  acting = true
   try {
     await removeTenant(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    acting = false
   }
 }
 
 async function openOverview() {
+  if (unmounted) return
   overviewVisible.value = true
   await loadOverview()
 }
 
 async function loadOverview() {
+  const seq = ++overviewSeq
+  const stale = () => seq !== overviewSeq || unmounted
   overviewLoading.value = true
   try {
-    overview.value = await getTenantOverview()
+    const data = await getTenantOverview()
+    if (stale()) return
+    overview.value = data
   } catch (e) {
     /* 拦截器已统一提示 */
   } finally {
-    overviewLoading.value = false
+    if (!stale()) overviewLoading.value = false
   }
 }
 
@@ -545,6 +581,11 @@ function toPairs(map) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  overviewSeq++
+})
 </script>
 
 <style scoped>
