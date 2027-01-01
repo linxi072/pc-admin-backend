@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 表单缓存租户隔离：`FormDefinitionService.codeCache` 键由 `form_code` 改为 `tenantId:form_code`，
+  并在跨租户旁路作用域禁用缓存，避免回源 SQL 已按 tenant_id 过滤但缓存跨租户串扰导致
+  表单 Schema 泄漏；补充 `FormDefinitionServiceTest`（1 例）
 - 缓存代次竞态：`ConfigService`、`FormDefinitionService`、`MaskStrategyService` 将代次读取与缓存快照
   读取纳入失效锁，封堵「递增代次后、清空/替换缓存前」新代次误命中旧缓存的窗口；回源回填在
   `putIfAbsent` 后复核代次并撤销过期条目，避免与并发失效形成 TOCTOU

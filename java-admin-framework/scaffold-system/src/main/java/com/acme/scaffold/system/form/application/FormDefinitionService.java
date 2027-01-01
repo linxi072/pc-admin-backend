@@ -3,6 +3,7 @@ import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.event.EventPublishers;
 
 import com.acme.scaffold.common.exception.BusinessException;
+import com.acme.scaffold.common.tenant.TenantContext;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
@@ -47,7 +48,7 @@ public class FormDefinitionService {
 
     private final DSLContext dsl;
 
-    /** 按编码缓存（spike 单租户 tenant=0 口径，键为 form_code）。 */
+    /** 按「租户 + 编码」缓存：表单定义带 tenant_id，单键 form_code 会跨租户串扰。 */
     private final Map<String, FormDefinitionDO> codeCache = new ConcurrentHashMap<>();
     /** 缓存失效代次：写操作提交后递增，阻止回源旧读回填覆盖新定义。 */
     private final AtomicLong cacheGeneration = new AtomicLong();
@@ -75,20 +76,23 @@ public class FormDefinitionService {
 
     /** 按编码取「启用中」表单定义（渲染面入口；停用/不存在均抛 NOT_FOUND）。 */
     public FormDefinitionView getEnabledByCode(String formCode) {
-        long generation;
-        FormDefinitionDO d;
-        synchronized (cacheLock) {
-            generation = cacheGeneration.get();
-            d = codeCache.get(formCode);
+        String key = cacheKey(formCode);
+        long generation = -1L;
+        FormDefinitionDO d = null;
+        if (key != null) {
+            synchronized (cacheLock) {
+                generation = cacheGeneration.get();
+                d = codeCache.get(key);
+            }
         }
         if (d == null) {
             d = loadEnabledByCode(formCode);
             // 期间若发生写提交后的失效，不得将提交前的旧定义回填进缓存
-            if (d != null && cacheGeneration.get() == generation) {
-                codeCache.putIfAbsent(formCode, d);
+            if (key != null && d != null && cacheGeneration.get() == generation) {
+                codeCache.putIfAbsent(key, d);
                 // putIfAbsent 与失效清空的 TOCTOU 窗口：写后复核代次并撤销过期回填
                 if (cacheGeneration.get() != generation) {
-                    codeCache.remove(formCode, d);
+                    codeCache.remove(key, d);
                 }
             }
         }
@@ -97,6 +101,15 @@ public class FormDefinitionService {
             throw new BusinessException(CommonErrorCode.NOT_FOUND, "表单定义不存在或已停用");
         }
         return FormDefinitionView.of(d);
+    }
+
+    /** 缓存键绑定当前租户作用域；跨租户旁路下 SQL 不受 tenant_id 约束，禁用缓存避免污染。 */
+    private String cacheKey(String formCode) {
+        if (TenantContext.isBypass()) {
+            return null;
+        }
+        long tenantId = TenantContext.isSet() ? TenantContext.requireTenantId() : 0L;
+        return tenantId + ":" + formCode;
     }
 
     /** 全量失效缓存（写操作事务提交后及管理端点主动触发）。 */
