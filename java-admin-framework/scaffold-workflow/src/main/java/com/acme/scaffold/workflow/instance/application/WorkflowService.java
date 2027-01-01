@@ -112,7 +112,14 @@ public class WorkflowService {
         ext.setStarterOrgId(0L);
         ext.setStatus("RUNNING");
         ext.setStartedAt(LocalDateTime.now());
-        SqlWriters.insert(dsl, WF_INSTANCE_EXT, ext);
+        // 应用层 count 防重无法阻断并发发起：由 uk_wf_active_business 最终仲裁，
+        // 冲突时回滚本事务（含引擎实例与待办扩展行）并返回 409
+        try {
+            SqlWriters.insert(dsl, WF_INSTANCE_EXT, ext);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(CommonErrorCode.CONFLICT,
+                    "该业务单据已存在运行中的审批流程，请勿重复发起");
+        }
 
         List<WorkflowEnginePort.TaskInfo> activeTasks = engine.activeTasks(instance.processInstanceId());
         activeTasks.forEach(t -> saveTaskExt(instance.processInstanceId(), t));

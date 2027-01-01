@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 流程并发重复发起：`ddl.sql` 为 `wf_instance_ext` 补齐主键与条件唯一键
+  `uk_wf_active_business`（仅在 `RUNNING` 时按租户+业务类型+业务 ID 生成，完结后释放）；
+  `WorkflowService.start` 捕获唯一键冲突转 409 并回滚本事务内的引擎实例与待办扩展行，
+  消除「先查后建」在并发双击/重试下产生多份流程的缺陷
 - 异步审计租户上下文：`AuditLogService.submit` 在请求线程捕获 `TenantContext` 并通过
   `TenantContext.runWith` 传递至审计线程池与降级同步写入，避免强制租户隔离下异步线程丢失
   作用域、将全部租户操作日志写入平台租户 0 导致本租户不可见

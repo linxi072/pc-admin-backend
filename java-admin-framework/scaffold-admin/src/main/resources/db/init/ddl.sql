@@ -289,7 +289,14 @@ CREATE TABLE `wf_instance_ext` (
     `status` VARCHAR(20) NOT NULL,
     `started_at` DATETIME(3) NOT NULL,
     `finished_at` DATETIME(3) NULL,
-    `version` INT UNSIGNED NOT NULL DEFAULT 0
+    `version` INT UNSIGNED NOT NULL DEFAULT 0,
+    -- 仅在 RUNNING 时生成业务键：同一租户+业务单据最多一份运行中实例，
+    -- 完结后自动释放唯一约束，允许该单据再次发起新审批
+    `active_business_key` VARCHAR(300)
+        GENERATED ALWAYS AS (IF(`status` = 'RUNNING',
+            CONCAT(`tenant_id`, ':', CHAR_LENGTH(`business_type`), ':', `business_type`, ':', `business_id`), NULL)) STORED,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_wf_active_business` (`active_business_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `wf_task_ext` (
