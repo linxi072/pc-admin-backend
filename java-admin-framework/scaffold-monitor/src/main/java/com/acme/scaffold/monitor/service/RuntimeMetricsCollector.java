@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,7 +30,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class RuntimeMetricsCollector {
 
-    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern(CommonConstants.DATE_TIME_PATTERN);
+    private static final DateTimeFormatter FMT =
+            DateTimeFormatter.ofPattern(CommonConstants.DATE_TIME_PATTERN, Locale.ROOT);
 
     private final OperatingSystemMXBean os;
     private final MemoryMXBean memory;

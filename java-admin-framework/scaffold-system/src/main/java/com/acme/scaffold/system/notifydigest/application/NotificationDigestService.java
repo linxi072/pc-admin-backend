@@ -92,7 +92,8 @@ public class NotificationDigestService {
     }
 
     /** 统计截止时刻格式（摘要正文 {@code ${date}}）。 */
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN);
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN, Locale.ROOT);
 
     /**
      * 未聚合（直通）结果：{@code digested=false}、无待刷新行。

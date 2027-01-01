@@ -8,6 +8,7 @@ import com.acme.scaffold.security.permission.PermissionService;
 import com.acme.scaffold.security.user.UserAccount;
 import com.acme.scaffold.security.user.UserAccountDataPort;
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -98,7 +99,7 @@ public class OAuth2UserAuthenticator {
             return SecurityErrorCode.ACCOUNT_RESTRICTED.message() + "（长期，请联系管理员）";
         }
         return SecurityErrorCode.ACCOUNT_RESTRICTED.message() + "，预计 "
-                + restriction.expireAt().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                + restriction.expireAt().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT))
                 + " 解除";
     }
 }

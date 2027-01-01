@@ -39,7 +39,7 @@ public class ProfileDeviceService {
             SqlTables.SYS_REFRESH_TOKEN;
 
     private static final java.time.format.DateTimeFormatter UA_TIME =
-            java.time.format.DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN);
+            java.time.format.DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN, Locale.ROOT);
 
     /**
      * 我的登录设备：一条未过期的 refresh_token 记录 = 一次登录会话。

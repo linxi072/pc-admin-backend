@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 运行与安全/通知时间格式化统一区域无关：`RuntimeMetricsCollector`、`AuthService`、
+  `OAuth2UserAuthenticator`、`ProfileDeviceService`、`NotificationDigestService` 的
+  `DateTimeFormatter.ofPattern` 全部绑定 `Locale.ROOT`，全库日期时间格式不再随默认区域产生本地化数字
 - 报表窗口与下钻日期解析区域无关：`ReportService.WINDOW_FMT`/`DETAIL_TIME_FMT` 与
   `ReportDrillRules.resolveDay` 统一绑定 `Locale.ROOT`，避免非 ASCII 数字区域导致导出 CSV 文件名与
   明细时间出现本地化数字、且按 ASCII 时间桶下钻时解析失败回退今日；补充 `ReportDrillRulesLocaleTest`（1 例）

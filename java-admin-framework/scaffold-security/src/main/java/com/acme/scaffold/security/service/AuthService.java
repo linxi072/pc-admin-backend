@@ -31,6 +31,7 @@ import com.acme.scaffold.security.vo.TokenView;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +54,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     /** 限制解除时间展示格式（yyyy-MM-dd HH:mm）。 */
-    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN);
+    private static final DateTimeFormatter DATE_TIME_FORMATTER =
+            DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN, Locale.ROOT);
 
     private final UserAccountDataPort accountPort;
     private final PermissionService permissionService;
