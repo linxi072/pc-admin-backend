@@ -225,7 +225,7 @@ public class WorkflowDesignService {
 
     // ---------- 私有辅助 ----------
 
-    private int computeThreshold(WorkflowNodeDTO node, int size) {
+    static int computeThreshold(WorkflowNodeDTO node, int size) {
         if (size <= 0) {
             return 0;
         }
@@ -234,7 +234,12 @@ public class WorkflowDesignService {
             case "ALL" -> size;
             case "RATIO" -> {
                 BigDecimal ratio = node.approvalRatio() == null ? BigDecimal.ONE : node.approvalRatio();
-                yield (int) Math.ceil(size * ratio.doubleValue());
+                // BigDecimal 精确向上取整并钳制到 [1, size]，避免 double 二进制误差
+                // 把本应整除的乘积抬高一格，或超大比例使阈值超过审批人数
+                BigDecimal scaled = BigDecimal.valueOf(size).multiply(ratio)
+                        .setScale(0, java.math.RoundingMode.CEILING);
+                yield scaled.compareTo(BigDecimal.valueOf(size)) > 0
+                        ? size : Math.max(1, scaled.intValue());
             }
             default -> 1; // ANY
         };

@@ -114,8 +114,21 @@ public class Record {
             if (targetType == Byte.class || targetType == byte.class) return (T) Byte.valueOf(n.byteValue());
             if (targetType == Double.class || targetType == double.class) return (T) Double.valueOf(n.doubleValue());
             if (targetType == Float.class || targetType == float.class) return (T) Float.valueOf(n.floatValue());
-            if (targetType == BigDecimal.class) return (T) BigDecimal.valueOf(n.doubleValue());
-            if (targetType == BigInteger.class) return (T) BigInteger.valueOf(n.longValue());
+            // 经 double 中转会让 18 位雪花 ID 与高精度 DECIMAL 丢失有效位；整数与
+            // BigDecimal/BigInteger 按精确十进制转换，仅浮点源保留原有 double 路径
+            if (targetType == BigDecimal.class) {
+                if (n instanceof BigDecimal bd) return (T) bd;
+                if (n instanceof BigInteger bi) return (T) new BigDecimal(bi);
+                if (n instanceof Long || n instanceof Integer || n instanceof Short || n instanceof Byte) {
+                    return (T) BigDecimal.valueOf(n.longValue());
+                }
+                return (T) BigDecimal.valueOf(n.doubleValue());
+            }
+            if (targetType == BigInteger.class) {
+                if (n instanceof BigInteger bi) return (T) bi;
+                if (n instanceof BigDecimal bd) return (T) bd.toBigInteger();
+                return (T) BigInteger.valueOf(n.longValue());
+            }
             if (targetType == Boolean.class || targetType == boolean.class) return (T) Boolean.valueOf(n.intValue() != 0);
         }
         if (value instanceof Boolean b) {

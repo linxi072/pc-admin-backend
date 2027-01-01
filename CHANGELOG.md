@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 数值转换与比例阈值精度：`Record.convert` 将整数/`BigDecimal`/`BigInteger` 转 `BigDecimal` 时不再经
+  `double` 中转，避免 18 位雪花 ID 与高精度金额丢有效位；`WorkflowDesignService.computeThreshold`
+  的 RATIO 改为 `BigDecimal` 精确向上取整并钳制到 `[1, size]`，消除整除比例被浮点误差抬高一格的问题；
+  补充 `RecordConvertTest`（3 例）与 `WorkflowDesignThresholdTest`（2 例）
 - 业务唯一约束补齐：`sys_role_data_scope` 增 `uk_role_resource`、`wf_workflow_design` 增
   `uk_tenant_key`、`sys_mask_strategy` 增 `uk_tenant_code` 并提供增量升级脚本；
   并发创建/改码撞键分别按既有幂等语义返回已有设计或 409，脱敏策略逻辑删除时加墓碑后缀释放唯一键；
