@@ -4,6 +4,7 @@ import com.acme.scaffold.common.api.Result;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.error.ErrorCode;
 import com.acme.scaffold.common.i18n.I18nService;
+import com.acme.scaffold.common.web.ServletPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -90,7 +91,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<Result<Void>> handleNotFound(NoResourceFoundException ex, HttpServletRequest request) {
-        String path = request.getRequestURI();
+        // 剥离可配置 context-path，确保带部署前缀的禁用特性路径仍能命中白名单
+        String path = ServletPaths.withinApplication(request);
         // D6：特性开关关闭时相关控制器不注册，菜单链接命中 404。
         // 识别禁用特性路径，返回明确的「功能未启用」包络，而非裸 404。
         if (path != null && (path.startsWith("/api/system/chaos")

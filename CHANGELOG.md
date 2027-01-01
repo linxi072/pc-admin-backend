@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 上下文路径下的禁用特性 404 识别：`GlobalExceptionHandler.handleNotFound` 改用
+  `ServletPaths.withinApplication` 剥离部署前缀，确保带 `APP_API_CONTEXT_PATH` 时仍返回
+  `FEATURE_DISABLED` 而非通用 `NOT_FOUND`；补充 `GlobalExceptionHandlerTest`（2 例）
 - 工作台异步加载代次守卫：`WorkbenchView` 为统计卡与最近动态各自引入请求代次与卸载标记，
   避免重复点「重试」或路由离开后旧响应覆盖新状态与残留 loading 态
 - 上下文路径下的路径判定归一化：新增 `ServletPaths.withinApplication` 剥离可配置
