@@ -178,7 +178,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Plus, Edit, Key, Delete } from '@element-plus/icons-vue'
 import { pageUsers, createUser, updateUser, deleteUser, resetPassword } from '@/api/user'
@@ -242,14 +242,20 @@ const resetVisible = ref(false)
 const resetRef = ref()
 const resetForm = reactive({ id: null, password: '' })
 
+// 请求代次屏障：连续搜索/翻页/排序时仅最新一页响应可写入表格状态
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await pageUsers({ ...query })
+    if (seq !== loadSeq) return
     rows.value = data.records
     total.value = data.total
+  } catch (e) {
+    if (seq === loadSeq) logError('[UserView] load failed', e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -390,4 +396,7 @@ async function onDelete(row) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>

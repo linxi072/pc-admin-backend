@@ -228,7 +228,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Delete, Edit, Refresh } from '@element-plus/icons-vue'
 import {
@@ -240,6 +240,7 @@ import {
   syncApiResources
 } from '@/api/apiResource'
 import { validateOrWarn } from '@/utils/validate'
+import { logError } from '@/utils/logger'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -307,13 +308,20 @@ function riskLabel(r) {
   return r === 'HIGH' ? '高' : r === 'MEDIUM' ? '中' : '低'
 }
 
-async function load() {
+// 请求代次屏障：刷新数据与用户当前页码解耦，旧响应不得覆盖新列表或重置分页
+let loadSeq = 0
+async function load(resetPage = false) {
+  if (resetPage) page.value = 1
+  const seq = ++loadSeq
   loading.value = true
   try {
-    all.value = await listApiResources()
-    page.value = 1
+    const data = await listApiResources()
+    if (seq !== loadSeq) return
+    all.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    if (seq === loadSeq) logError('[ApiResourceView] load failed', e)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -356,7 +364,7 @@ async function onSubmit() {
     }
     dialogVisible.value = false
     editingId.value = null
-    load()
+    load(true)
   } finally {
     saving.value = false
   }
@@ -366,7 +374,7 @@ async function onDelete(row) {
   try {
     await deleteApiResource(row.id)
     ElMessage.success('已删除')
-    load()
+    load(true)
   } catch (e) {
     /* 拦截器已统一提示 */
   }
@@ -417,13 +425,16 @@ async function onSync() {
       `同步完成：新增 ${r.insertedCount} 条，更新 ${r.updatedCount} 条，无变化 ${r.unchangedCount} 条`
     )
     scanVisible.value = false
-    load()
+    load(true)
   } finally {
     syncing.value = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>
 
 <style scoped>

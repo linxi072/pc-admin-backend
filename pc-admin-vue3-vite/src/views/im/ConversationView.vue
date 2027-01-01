@@ -92,7 +92,7 @@
     <el-dialog v-model="addMemberVisible" :title="'加成员'" width="420px" destroy-on-close>
       <el-form :model="addMemberForm" :rules="addMemberRules" ref="addMemberFormRef" label-width="90px">
         <el-form-item :label="'成员 ID'" prop="userId">
-          <el-input-number v-model="addMemberForm.userId" :min="1" style="width: 100%" />
+          <el-input v-model="addMemberForm.userId" :placeholder="'请输入十进制成员用户 ID'" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -136,14 +136,18 @@ const createForm = reactive({
 })
 const memberIdsText = ref('')
 
-const addMemberForm = reactive({ conversationId: null, userId: 1 })
+// 成员 ID 以十进制字符串透传，避免 18 位雪花 ID 经 Number 舍入失真
+const addMemberForm = reactive({ conversationId: null, userId: '' })
 
 const createRules = {
   conversationType: [{ required: true, message: '请选择会话类型', trigger: 'change' }],
   title: [{ required: true, message: '请输入会话标题', trigger: 'blur' }]
 }
 const addMemberRules = {
-  userId: [{ required: true, message: '请输入成员用户 ID', trigger: 'blur' }]
+  userId: [
+    { required: true, message: '请输入成员用户 ID', trigger: 'blur' },
+    { pattern: /^[1-9]\d*$/, message: '请输入合法的十进制用户 ID', trigger: 'blur' }
+  ]
 }
 
 // 关键字 + 类型过滤（前端过滤，/my 返回全量会话）
@@ -227,7 +231,7 @@ function goMessage(row) {
 
 function openAddMember(row) {
   addMemberForm.conversationId = row.id
-  addMemberForm.userId = 1
+  addMemberForm.userId = ''
   addMemberVisible.value = true
 }
 
@@ -235,7 +239,7 @@ async function onAddMemberSubmit() {
   if (!(await validateOrWarn(addMemberFormRef.value))) return
   submitting.value = true
   try {
-    await addMember(addMemberForm.conversationId, addMemberForm.userId)
+    await addMember(addMemberForm.conversationId, String(addMemberForm.userId).trim())
     ElMessage.success('成员已添加')
     addMemberVisible.value = false
     await load()

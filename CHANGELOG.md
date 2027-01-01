@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 前端雪花 ID 精度与列表请求代次：`ConversationView` 加成员改用字符串输入与十进制正则校验，
+  避免 `el-input-number` 将 18 位雪花 ID 舍入为错误用户；`UserView.load` 与
+  `ApiResourceView.load` 补齐请求代次屏障、卸载守卫与加载异常收口，`ApiResourceView`
+  将页码重置移到请求发起前，避免过期响应覆盖新列表或强行弹回第 1 页
 - 站内信回执唯一约束与重复容错：`ddl.sql` 为 `sys_message_receipt` 补齐
   `uk_msg_receipt(tenant_id, message_id, user_id)`；`MessageService.pageMine` 与
   `pageMineKeyset` 的 `Collectors.toMap` 增加已读优先合并函数并按消息 ID 去重保序，
