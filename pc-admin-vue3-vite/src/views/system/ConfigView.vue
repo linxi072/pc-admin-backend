@@ -111,7 +111,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Delete, Search, Edit, Refresh } from '@element-plus/icons-vue'
 import { listConfigGroups, getConfigByKey, createConfig, updateConfig, deleteConfig, refreshConfigs } from '@/api/sysConfig'
@@ -151,11 +151,15 @@ const readKey = ref('')
 const readResult = ref(null)
 const readMiss = ref(false)
 let readSeq = 0
+let loadSeq = 0
+let deleting = false
+let unmounted = false
+
 async function onRead() {
   const key = readKey.value.trim()
-  if (!key) return
+  if (!key || unmounted) return
   const seq = ++readSeq
-  const stale = () => seq !== readSeq || key !== readKey.value.trim()
+  const stale = () => seq !== readSeq || key !== readKey.value.trim() || unmounted
   readResult.value = null
   readMiss.value = false
   try {
@@ -169,20 +173,26 @@ async function onRead() {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
-    groups.value = await listConfigGroups()
+    const data = await listConfigGroups()
+    if (stale()) return
+    groups.value = data || []
   } catch (e) {
     // 拦截器已统一提示
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function onRefresh() {
+  if (refreshing.value || deleting || saving.value || unmounted) return
   refreshing.value = true
   try {
     await refreshConfigs()
+    if (unmounted) return
     ElMessage.success('配置缓存已刷新')
     await load()
   } finally {
@@ -221,15 +231,20 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || deleting || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || deleting || unmounted) return
   saving.value = true
+  const editId = editingId.value
+  const payload = { ...form }
   try {
-    if (editingId.value != null) {
-      await updateConfig(editingId.value, { ...form })
+    if (editId != null) {
+      await updateConfig(editId, payload)
+      if (unmounted) return
       ElMessage.success('更新成功')
     } else {
-      await createConfig({ ...form })
+      await createConfig(payload)
+      if (unmounted) return
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false
@@ -241,14 +256,24 @@ async function onSubmit() {
 }
 
 async function onDelete(row) {
+  if (deleting || saving.value || refreshing.value || unmounted) return
+  deleting = true
   try {
     await deleteConfig(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  readSeq++
+  loadSeq++
+})
 </script>
