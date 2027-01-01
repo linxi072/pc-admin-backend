@@ -95,7 +95,7 @@
 
 <script setup>
 
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getMyNotificationPreference, updateMyNotificationPreference } from '@/api/notificationPreference'
 
@@ -127,6 +127,8 @@ const error = ref('')
 /** 行模型：{ channel, channelEnabled, states: { NOTICE: 'DEFAULT' | 'ON' | 'OFF' } } */
 const rows = ref([])
 const snapshot = ref('')
+let loadSeq = 0
+let unmounted = false
 
 const dirty = computed(() => loaded.value && snapshot.value !== JSON.stringify(rows.value))
 
@@ -175,18 +177,23 @@ function applyMatrix(matrix) {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   error.value = ''
   try {
-    applyMatrix(await getMyNotificationPreference())
+    const matrix = await getMyNotificationPreference()
+    if (stale()) return
+    applyMatrix(matrix)
     loaded.value = true
   } catch (e) {
+    if (stale()) return
     // 401 已由 http 拦截器统一跳转登录页，此处仅处理非登录态错误
     if (e?.code !== 'COMMON_401' && e?.response?.status !== 401) {
       error.value = e?.message || '订阅设置加载失败'
     }
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -204,7 +211,7 @@ function reset() {
 }
 
 async function onSave() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   const before = readSnapshot()
   const beforeMap = new Map(before.map((r) => [r.channel, r.states]))
   // 局部更新：仅提交发生变化的格子，未提交的保持原值
@@ -225,16 +232,22 @@ async function onSave() {
   saving.value = true
   try {
     // 后端返回更新后的完整矩阵，直接刷新快照，无需再次回查
-    applyMatrix(await updateMyNotificationPreference(items))
+    const matrix = await updateMyNotificationPreference(items)
+    if (unmounted) return
+    applyMatrix(matrix)
     ElMessage.success('订阅设置已保存')
   } catch (e) {
     // 错误提示已统一处理
   } finally {
-    saving.value = false
+    if (!unmounted) saving.value = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>

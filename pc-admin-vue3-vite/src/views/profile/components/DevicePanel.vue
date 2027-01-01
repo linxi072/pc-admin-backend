@@ -85,7 +85,7 @@
 
 <script setup>
 
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Monitor, Refresh, SwitchButton } from '@element-plus/icons-vue'
 import { listDevices, logoutOtherDevices, revokeDevice } from '@/api/profile'
@@ -101,6 +101,8 @@ const loading = ref(false)
 const error = ref('')
 const revoking = ref('')
 const loggingOut = ref(false)
+let loadSeq = 0
+let unmounted = false
 
 const otherCount = computed(() => devices.value.filter((d) => !d.current).length)
 
@@ -110,22 +112,27 @@ function formatTime(t) {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   error.value = ''
   try {
     const list = await listDevices()
+    if (stale()) return
     devices.value = Array.isArray(list) ? list : []
   } catch (e) {
+    if (stale()) return
     if (e?.code !== 'COMMON_401' && e?.response?.status !== 401) {
       error.value = e?.message || '设备列表加载失败'
     }
     devices.value = []
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
 async function onRevoke(row) {
+  if (revoking.value || loggingOut.value || unmounted) return
   try {
     await ElMessageBox.confirm(
       `确认下线「${row.deviceName || '该设备'}」吗？该设备上的登录状态将立即失效，需重新登录。`,
@@ -135,10 +142,13 @@ async function onRevoke(row) {
   } catch (e) {
     return // 用户取消
   }
+  if (revoking.value || loggingOut.value || unmounted) return
 
-  revoking.value = row.sessionId
+  const sessionId = row.sessionId
+  revoking.value = sessionId
   try {
-    await revokeDevice(row.sessionId)
+    await revokeDevice(sessionId)
+    if (unmounted) return
     ElMessage.success('设备已下线')
     await load()
   } catch (e) {
@@ -149,19 +159,23 @@ async function onRevoke(row) {
 }
 
 async function onLogoutOthers() {
+  if (loggingOut.value || revoking.value || unmounted) return
+  const count = otherCount.value
   try {
     await ElMessageBox.confirm(
-      `将强制退出除当前设备外的 ${otherCount.value} 台设备，当前设备不受影响。确认继续吗？`,
+      `将强制退出除当前设备外的 ${count} 台设备，当前设备不受影响。确认继续吗？`,
       '退出其他设备',
       { confirmButtonText: '确认退出', cancelButtonText: '取消', type: 'warning' }
     )
   } catch (e) {
     return
   }
+  if (loggingOut.value || revoking.value || unmounted) return
 
   loggingOut.value = true
   try {
     await logoutOtherDevices()
+    if (unmounted) return
     ElMessage.success('其他设备已退出')
     await load()
   } catch (e) {
@@ -172,6 +186,10 @@ async function onLogoutOthers() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>

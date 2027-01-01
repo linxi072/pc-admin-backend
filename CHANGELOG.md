@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 个人中心安全与偏好面板卸载守卫与在途防重：`DevicePanel` 为设备列表加载补请求代次，为下线/退出其他设备补确认后在途复核与目标快照；
+  `PasswordPanel` / `ProfileCard` / `ContactPanel` 为改密、头像上传、绑定/解绑补入口防重、载荷快照与卸载后回写拦截；
+  `PreferencePanel` / `NotificationPreferencePanel` / `NotificationQuietHoursPanel` 为偏好加载补请求代次，为保存补载荷快照与卸载后提示拦截
 - 字段权限与租户隔离视图卸载守卫：`PermissionPolicyView` 为角色/行级/列级/部门树加载补请求代次，
   固定保存目标与字段权限快照；`TenantIsolationView` 为态势与自检加载补请求代次和卸载拦截
 - 审计与数据权限视图卸载守卫：`OperationLogView` 为导出补入口防重与参数快照，为留存策略/链路加载补卸载守卫；

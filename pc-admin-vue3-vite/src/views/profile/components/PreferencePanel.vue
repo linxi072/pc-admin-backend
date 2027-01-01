@@ -76,7 +76,7 @@
 
 <script setup>
 
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getPreference, updatePreference } from '@/api/profile'
 
@@ -99,6 +99,8 @@ const form = reactive({
 })
 // 保存快照用于「是否有改动」判断，避免每次输入都变脏
 const snapshot = ref(JSON.stringify(form))
+let loadSeq = 0
+let unmounted = false
 
 const dirty = computed(() => loaded.value && JSON.stringify(form) !== snapshot.value)
 
@@ -117,10 +119,13 @@ watch(
 )
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   error.value = ''
   try {
     const pref = await getPreference()
+    if (stale()) return
     if (pref) {
       Object.keys(form).forEach((k) => {
         if (typeof pref[k] === 'boolean') form[k] = pref[k]
@@ -129,11 +134,12 @@ async function load() {
       loaded.value = true
     }
   } catch (e) {
+    if (stale()) return
     if (e?.code !== 'COMMON_401' && e?.response?.status !== 401) {
       error.value = e?.message || '偏好加载失败'
     }
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -151,28 +157,36 @@ function reset() {
 }
 
 async function onSave() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
+  // 固定提交载荷，避免保存期间继续切换开关导致提交参数漂移
+  const payload = {
+    notifySiteMessage: form.notifySiteMessage ? 1 : 0,
+    notifyEmail: form.notifyEmail ? 1 : 0,
+    notifyMobile: form.notifyMobile ? 1 : 0,
+    showLoginLog: form.showLoginLog ? 1 : 0,
+    maskMobile: form.maskMobile ? 1 : 0,
+    discoverable: form.discoverable ? 1 : 0
+  }
+  const submittedSnapshot = JSON.stringify(form)
   saving.value = true
   try {
     // 全量提交：开关语义简单，全量可避免部分更新带来的状态歧义
-    await updatePreference({
-      notifySiteMessage: form.notifySiteMessage ? 1 : 0,
-      notifyEmail: form.notifyEmail ? 1 : 0,
-      notifyMobile: form.notifyMobile ? 1 : 0,
-      showLoginLog: form.showLoginLog ? 1 : 0,
-      maskMobile: form.maskMobile ? 1 : 0,
-      discoverable: form.discoverable ? 1 : 0
-    })
-    snapshot.value = JSON.stringify(form)
+    await updatePreference(payload)
+    if (unmounted) return
+    snapshot.value = submittedSnapshot
     ElMessage.success('偏好设置已保存')
   } catch (e) {
     // 错误提示已统一处理
   } finally {
-    saving.value = false
+    if (!unmounted) saving.value = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>

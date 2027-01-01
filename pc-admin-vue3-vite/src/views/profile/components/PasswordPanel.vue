@@ -53,7 +53,7 @@
 
 <script setup>
 
-import { reactive, ref } from 'vue'
+import { onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Lock } from '@element-plus/icons-vue'
 import { changePassword } from '@/api/profile'
@@ -64,6 +64,7 @@ const emit = defineEmits(['success'])
 const formRef = ref()
 const submitting = ref(false)
 const form = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
+let unmounted = false
 
 const rules = {
   oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
@@ -94,21 +95,28 @@ function reset() {
 }
 
 async function onSubmit() {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (submitting.value || unmounted) return
 
+  const payload = { oldPassword: form.oldPassword, newPassword: form.newPassword }
   submitting.value = true
   try {
-    await changePassword({ oldPassword: form.oldPassword, newPassword: form.newPassword })
+    await changePassword(payload)
+    if (unmounted) return
     reset()
     ElMessage.success('密码修改成功')
     emit('success')
   } catch (e) {
     // 错误提示已由 http 层统一弹出，此处仅结束 loading
   } finally {
-    submitting.value = false
+    if (!unmounted) submitting.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  unmounted = true
+})
 </script>
 
 <style scoped>

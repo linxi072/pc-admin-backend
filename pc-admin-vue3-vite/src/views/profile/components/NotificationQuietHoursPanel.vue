@@ -77,7 +77,7 @@
 
 <script setup>
 
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getMyQuietHours, updateMyQuietHours } from '@/api/notificationQuietHours'
 
@@ -95,6 +95,8 @@ const form = ref({
   quietNow: false
 })
 const snapshot = ref('')
+let loadSeq = 0
+let unmounted = false
 
 const dirty = computed(() => loaded.value && snapshot.value !== JSON.stringify(form.value))
 
@@ -115,18 +117,23 @@ function applyView(view) {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   error.value = ''
   try {
-    applyView(await getMyQuietHours())
+    const view = await getMyQuietHours()
+    if (stale()) return
+    applyView(view)
     loaded.value = true
   } catch (e) {
+    if (stale()) return
     // 401 已由 http 拦截器统一跳转登录页，此处仅处理非登录态错误
     if (e?.code !== 'COMMON_401' && e?.response?.status !== 401) {
       error.value = e?.message || '免打扰设置加载失败'
     }
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -140,30 +147,38 @@ function reset() {
 }
 
 async function onSave() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   // 与服务端同口径的前置校验：起止相同即退化窗口（半开区间下语义歧义）
   if (form.value.startTime === form.value.endTime) {
     ElMessage.warning('免打扰开始时间与结束时间不能相同')
     return
   }
+  // 固定提交载荷，避免保存期间继续编辑导致提交参数漂移
+  const payload = {
+    enabled: form.value.enabled,
+    startTime: form.value.startTime,
+    endTime: form.value.endTime,
+    alertBreakthrough: form.value.alertBreakthrough
+  }
   saving.value = true
   try {
     // 全量快照提交；后端返回更新后的配置视图，直接刷新快照，无需再次回查
-    applyView(await updateMyQuietHours({
-      enabled: form.value.enabled,
-      startTime: form.value.startTime,
-      endTime: form.value.endTime,
-      alertBreakthrough: form.value.alertBreakthrough
-    }))
+    const view = await updateMyQuietHours(payload)
+    if (unmounted) return
+    applyView(view)
     ElMessage.success('免打扰设置已保存')
   } catch (e) {
     // 错误提示已统一处理
   } finally {
-    saving.value = false
+    if (!unmounted) saving.value = false
   }
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>

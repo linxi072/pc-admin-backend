@@ -98,7 +98,7 @@
 
 <script setup>
 
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { bindContact } from '@/api/profile'
 import { validateOrWarn } from '@/utils/validate'
@@ -113,6 +113,7 @@ const bindFormRef = ref()
 const submitting = ref('')
 const channel = ref('MOBILE')
 const bindForm = reactive({ contact: '', code: '' })
+let unmounted = false
 
 const channelLabel = computed(() => (channel.value === 'MOBILE' ? '手机号' : '邮箱'))
 
@@ -140,22 +141,28 @@ function openBind(ch) {
 }
 
 async function onBind() {
+  if (submitting.value || unmounted) return
   if (!(await validateOrWarn(bindFormRef.value))) return
+  if (submitting.value || unmounted) return
 
+  const snapshotChannel = channel.value
+  const contact = bindForm.contact.trim()
   submitting.value = 'BIND'
   try {
-    const next = await bindContact({ channel: channel.value, contact: bindForm.contact.trim() })
+    const next = await bindContact({ channel: snapshotChannel, contact })
+    if (unmounted) return
     bindVisible.value = false
     emit('updated', next)
     ElMessage.success(`${channelLabel.value}绑定成功`)
   } catch (e) {
     // 冲突/格式错误提示已由 http 层弹出
   } finally {
-    submitting.value = ''
+    if (!unmounted) submitting.value = ''
   }
 }
 
 async function onUnbind(ch) {
+  if (submitting.value || unmounted) return
   const label = ch === 'MOBILE' ? '手机号' : '邮箱'
   try {
     await ElMessageBox.confirm(
@@ -166,18 +173,24 @@ async function onUnbind(ch) {
   } catch (e) {
     return // 用户取消
   }
+  if (submitting.value || unmounted) return
 
   submitting.value = ch
   try {
     const next = await bindContact({ channel: ch, contact: '' })
+    if (unmounted) return
     emit('updated', next)
     ElMessage.success(`${label}已解绑`)
   } catch (e) {
     // 错误提示已统一处理
   } finally {
-    submitting.value = ''
+    if (!unmounted) submitting.value = ''
   }
 }
+
+onBeforeUnmount(() => {
+  unmounted = true
+})
 </script>
 
 <style scoped>

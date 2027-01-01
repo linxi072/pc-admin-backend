@@ -70,7 +70,7 @@
 
 <script setup>
 
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Camera } from '@element-plus/icons-vue'
 import { uploadAvatar } from '@/api/profile'
@@ -83,6 +83,7 @@ const props = defineProps({
 const emit = defineEmits(['retry', 'avatar-change'])
 
 const uploading = ref(false)
+let unmounted = false
 
 // 头像为相对路径时拼接后端地址；绝对路径（http/https、data:）直接使用
 const avatarUrl = computed(() => {
@@ -100,6 +101,7 @@ const statusType = (s) =>
 
 /** 前端先做一次大小与类型校验，减少无效请求（后端仍有魔数二次校验） */
 function beforeUpload(file) {
+  if (unmounted || uploading.value) return false
   const isImage = /^image\/(png|jpeg|gif|webp)$/.test(file.type)
   if (!isImage) {
     ElMessage.error('头像仅支持 png/jpg/gif/webp 格式')
@@ -113,18 +115,23 @@ function beforeUpload(file) {
 }
 
 async function doUpload({ file }) {
-  if (uploading.value) return
+  if (uploading.value || unmounted) return
   uploading.value = true
   try {
     const next = await uploadAvatar(file)
+    if (unmounted) return
     emit('avatar-change', next)
     ElMessage.success('头像更新成功')
   } catch (e) {
-    ElMessage.error(e?.message || '头像上传失败')
+    if (!unmounted) ElMessage.error(e?.message || '头像上传失败')
   } finally {
-    uploading.value = false
+    if (!unmounted) uploading.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  unmounted = true
+})
 </script>
 
 <style scoped>
