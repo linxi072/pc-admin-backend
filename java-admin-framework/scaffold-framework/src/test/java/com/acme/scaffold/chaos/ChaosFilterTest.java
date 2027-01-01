@@ -68,4 +68,27 @@ class ChaosFilterTest {
         assertTrue(chainCalled[0], "控制面请求不应被 /** 故障规则拦截");
         assertEquals(200, response.getStatus());
     }
+
+    @Test
+    void contextPathDoesNotBypassControlPlaneGuardOrFaultPatterns() throws Exception {
+        ChaosRegistry registry = new ChaosRegistry();
+        registry.arm(new ChaosFault("f1", ChaosFaultType.ERROR, "/api/**", 0, 503, 1.0, "all"));
+        ChaosProperties props = new ChaosProperties();
+        props.setEnabled(true);
+        ChaosFilter filter = new ChaosFilter(registry, props);
+
+        MockHttpServletRequest control = new MockHttpServletRequest("DELETE", "/ctx/api/system/chaos/faults/f1");
+        control.setContextPath("/ctx");
+        boolean[] controlChainCalled = {false};
+        filter.doFilter(control, new MockHttpServletResponse(), (req, res) -> controlChainCalled[0] = true);
+        assertTrue(controlChainCalled[0], "带上下文路径的控制面请求仍应绕过故障注入");
+
+        MockHttpServletRequest business = new MockHttpServletRequest("GET", "/ctx/api/order/1");
+        business.setContextPath("/ctx");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        boolean[] businessChainCalled = {false};
+        filter.doFilter(business, response, (req, res) -> businessChainCalled[0] = true);
+        assertFalse(businessChainCalled[0], "带上下文路径的业务请求仍应命中 Ant 故障模式");
+        assertEquals(503, response.getStatus());
+    }
 }

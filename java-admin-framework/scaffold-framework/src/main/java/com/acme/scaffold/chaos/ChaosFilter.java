@@ -1,6 +1,7 @@
 package com.acme.scaffold.chaos;
 
 import com.acme.scaffold.chaos.model.ChaosFault;
+import com.acme.scaffold.common.web.ServletPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,12 +45,14 @@ public class ChaosFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
+        // 统一剥离可配置 context-path，保证控制面护栏与 Ant 故障模式都按应用内部路径判定
+        String path = ServletPaths.withinApplication(request);
         // 混沌控制面永远不受故障注入影响，避免 /** 等宽泛规则锁死解除接口
-        if (request.getRequestURI().startsWith("/api/system/chaos")) {
+        if (path.startsWith("/api/system/chaos")) {
             filterChain.doFilter(request, response);
             return;
         }
-        Optional<ChaosFault> matched = registry.match(request.getRequestURI());
+        Optional<ChaosFault> matched = registry.match(path);
         if (matched.isEmpty() || !matched.get().shouldTrigger()) {
             filterChain.doFilter(request, response);
             return;

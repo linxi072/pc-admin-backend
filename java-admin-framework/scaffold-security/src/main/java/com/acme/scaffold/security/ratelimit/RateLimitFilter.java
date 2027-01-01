@@ -1,6 +1,7 @@
 package com.acme.scaffold.security.ratelimit;
 
 import com.acme.scaffold.common.web.ClientIpResolver;
+import com.acme.scaffold.common.web.ServletPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,7 +44,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        String uri = request.getRequestURI();
+        // 剥离可配置 context-path，避免部署前缀导致认证端点限流被绕过
+        String uri = ServletPaths.withinApplication(request);
         String method = request.getMethod();
         boolean post = "POST".equals(method);
         boolean captchaEndpoint = "/api/auth/captcha".equals(uri) && "GET".equals(method);

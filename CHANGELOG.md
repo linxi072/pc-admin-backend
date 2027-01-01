@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 上下文路径下的路径判定归一化：新增 `ServletPaths.withinApplication` 剥离可配置
+  `APP_API_CONTEXT_PATH`，`RateLimitFilter` 与 `ChaosFilter` 统一按应用内部路径匹配，
+  修复带部署前缀时登录/验证码/令牌端点认证限流被绕过及混沌控制面护栏失效；
+  补充 `ServletPathsTest`（3 例）、`RateLimitFilterContextPathTest`（1 例）与 `ChaosFilterTest` 上下文路径回归
 - 机构树缓存租户隔离：`OrgService.orgScopeKey` 在数据权限签名前追加 `T<tenantId>:` / `BYPASS:`
   作用域前缀，封堵强制租户隔离下同权限签名的跨租户机构树串缓存；补充 `OrgScopeKeyTest`（2 例）
 - 嵌套数据权限上下文：`DataScopeAspect` 在进入前保存外层 `DataScopeContext`，`finally` 中按栈恢复
