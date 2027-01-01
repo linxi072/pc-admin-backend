@@ -235,7 +235,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Delete, Edit, Search, RefreshLeft, View, Promotion } from '@element-plus/icons-vue'
 import {
@@ -301,14 +301,21 @@ function buildParams() {
   }
 }
 
+let loadSeq = 0
+let deleting = false
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const page = await pageNotificationTemplates(buildParams())
+    if (stale()) return
     rows.value = (page.records || []).map((r) => ({ ...r, __toggling: false }))
     total.value = page.total || 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -342,11 +349,14 @@ function onSortChange({ prop, order }) {
 }
 
 async function onToggle(row, val) {
+  if (unmounted || row.__toggling) return
   row.__toggling = true
   try {
     await toggleNotificationTemplate(row.id, val)
+    if (unmounted) return
     ElMessage.success(val ? '已启用' : '已停用')
   } catch (e) {
+    if (unmounted) return
     row.enabled = !val // 失败时回滚开关
   } finally {
     row.__toggling = false
@@ -354,12 +364,17 @@ async function onToggle(row, val) {
 }
 
 async function onDelete(row) {
+  if (deleting || saving.value || unmounted) return
+  deleting = true
   try {
     await deleteNotificationTemplate(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting = false
   }
 }
 
@@ -424,16 +439,20 @@ function onChannelChange() {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || deleting || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || deleting || unmounted) return
   saving.value = true
+  const editId = editingId.value
   try {
     const payload = { ...form }
-    if (editingId.value != null) {
-      await updateNotificationTemplate(editingId.value, payload)
+    if (editId != null) {
+      await updateNotificationTemplate(editId, payload)
+      if (unmounted) return
       ElMessage.success('更新成功')
     } else {
       await createNotificationTemplate(payload)
+      if (unmounted) return
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false
@@ -459,6 +478,7 @@ let renderSeq = 0
 let sendSeq = 0
 
 async function openPreview(row) {
+  if (unmounted) return
   const seq = ++previewSeq
   renderSeq++
   previewRow.value = row
@@ -467,13 +487,13 @@ async function openPreview(row) {
   renderedText.value = null
   try {
     const vars = await getTemplateVariables(row.id)
-    if (seq !== previewSeq || row !== previewRow.value) return
+    if (seq !== previewSeq || row !== previewRow.value || unmounted) return
     previewVariables.value = vars || []
     previewVariables.value.forEach((v) => {
       if (!(v in previewVarValues)) previewVarValues[v] = ''
     })
   } catch (e) {
-    if (seq === previewSeq) previewVariables.value = []
+    if (seq === previewSeq && !unmounted) previewVariables.value = []
   }
 }
 
@@ -489,16 +509,16 @@ function closePreview() {
 
 async function renderPreview() {
   const row = previewRow.value
-  if (!row) return
+  if (!row || previewing.value || unmounted) return
   const seq = ++renderSeq
   previewing.value = true
   try {
     const res = await previewNotificationTemplate(row.id, { ...previewVarValues })
-    if (seq !== renderSeq || row !== previewRow.value) return
+    if (seq !== renderSeq || row !== previewRow.value || unmounted) return
     renderedText.value = res.rendered
     previewMissing.value = res.missingVariables || []
   } catch (e) { /* 已提示 */ } finally {
-    if (seq === renderSeq) previewing.value = false
+    if (seq === renderSeq && !unmounted) previewing.value = false
   }
 }
 
@@ -537,6 +557,7 @@ const splitCsv = (s) => (s || '').split(/[,，]/).map((t) => t.trim()).filter(Bo
 const splitCsvIds = (s) => splitCsv(s).filter((t) => /^[1-9]\d*$/.test(t))
 
 async function openSend(row) {
+  if (unmounted) return
   const seq = ++sendSeq
   sendRow.value = row
   sendVisible.value = true
@@ -544,13 +565,13 @@ async function openSend(row) {
   sendVariables.value = []
   try {
     const vars = await getTemplateVariables(row.id)
-    if (seq !== sendSeq || row !== sendRow.value) return
+    if (seq !== sendSeq || row !== sendRow.value || unmounted) return
     sendVariables.value = vars || []
     sendVariables.value.forEach((v) => {
       if (!(v in sendVarValues)) sendVarValues[v] = ''
     })
   } catch (e) {
-    if (seq === sendSeq) sendVariables.value = []
+    if (seq === sendSeq && !unmounted) sendVariables.value = []
   }
 }
 
@@ -562,12 +583,13 @@ function closeSend() {
 }
 
 async function onSend() {
-  if (!sendRow.value) return
+  const target = sendRow.value
+  if (!target || sending.value || unmounted) return
   // :required 仅控制样式；按渠道真实校验接收人，避免发出 delivered=0 的空投递
   let recipients
   if (sendNeedField('receiverIds')) {
     recipients = splitCsvIds(sendForm.receiverIds)
-    if (!recipients.length && sendRow.value.channel !== 'WEBSOCKET') {
+    if (!recipients.length && target.channel !== 'WEBSOCKET') {
       ElMessage.warning('请填写至少一个合法的十进制接收人 ID')
       return
     }
@@ -596,12 +618,13 @@ async function onSend() {
       const val = sendVarValues[v]
       if (val != null && String(val).trim() !== '') variables[v] = val
     })
-    const body = { templateCode: sendRow.value.templateCode, variables }
+    const body = { templateCode: target.templateCode, variables }
     if (sendNeedField('receiverIds') && recipients?.length) body.receiverIds = recipients
     if (sendNeedField('emails')) body.emails = recipients
     if (sendNeedField('mobiles')) body.mobiles = recipients
-    if (channelUsesWebhookUrl(sendRow.value.channel) && sendForm.webhookUrl) body.webhookUrl = sendForm.webhookUrl
+    if (channelUsesWebhookUrl(target.channel) && sendForm.webhookUrl) body.webhookUrl = sendForm.webhookUrl
     const res = await sendWithTemplateNotification(body)
+    if (unmounted || target !== sendRow.value) return
     ElMessage.success(`已发送，投递 ${res?.delivered ?? 0} 个单元`)
     sendVisible.value = false
   } catch {
@@ -612,6 +635,13 @@ async function onSend() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  previewSeq++
+  renderSeq++
+  sendSeq++
+})
 </script>
 
 <style scoped>
