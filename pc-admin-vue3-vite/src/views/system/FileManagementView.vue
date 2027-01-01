@@ -180,7 +180,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { Search, RefreshLeft, Upload, UploadFilled, Download, Delete } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { pageFiles, uploadFile, downloadFile, deleteFile, checkDedup, fileStats, batchDeleteFiles } from '@/api/file'
@@ -214,17 +214,26 @@ const selectedRows = ref([])
 const statsLoading = ref(false)
 const stats = reactive({ totalCount: 0, totalSize: 0, modules: [] })
 
+let loadSeq = 0
+let statsSeq = 0
+let deleting = false
+let downloading = false
+let unmounted = false
+
 async function loadStats() {
+  const seq = ++statsSeq
+  const stale = () => seq !== statsSeq || unmounted
   statsLoading.value = true
   try {
     const s = await fileStats()
+    if (stale()) return
     stats.totalCount = s.totalCount || 0
     stats.totalSize = s.totalSize || 0
     stats.modules = s.modules || []
   } catch (e) {
     // 响应拦截器已弹错误提示
   } finally {
-    statsLoading.value = false
+    if (!stale()) statsLoading.value = false
   }
 }
 
@@ -253,15 +262,18 @@ function buildParams() {
 }
 
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const page = await pageFiles(buildParams())
+    if (stale()) return
     rows.value = page.records || []
     total.value = page.total || 0
   } catch (e) {
     // 响应拦截器已弹错误提示
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -302,7 +314,7 @@ function onExceed() {
 /** 上传：先做客户端预校验（模块必填 / 大小 / 扩展名），再秒传预检，最后调用后端公共上传接口。 */
 async function onSubmit() {
   // 预检含大文件哈希计算与网络请求，必须在入口即置 loading 并阻止重复点击
-  if (uploading.value) return
+  if (uploading.value || deleting || unmounted) return
   if (!uploadForm.sourceModule) {
     ElMessage.warning('请选择或输入来源功能模块')
     return
@@ -322,10 +334,15 @@ async function onSubmit() {
     ElMessage.error(`不支持的文件类型：.${ext}`)
     return
   }
+  // 哈希与秒传预检期间用户可能改动表单，先固定提交参数
+  const sourceModule = uploadForm.sourceModule
+  const bizId = uploadForm.bizId || undefined
   uploading.value = true
   try {
     await precheckDedup(picked)
-    const view = await uploadFile(picked, uploadForm.sourceModule, uploadForm.bizId || undefined)
+    if (unmounted) return
+    const view = await uploadFile(picked, sourceModule, bizId)
+    if (unmounted) return
     ElMessage.success(view?.deduplicated ? '上传成功（秒传复用，未占用额外空间）' : '上传成功')
     uploadRef.value?.clearFiles()
     uploadForm.bizId = ''
@@ -348,9 +365,12 @@ async function precheckDedup(picked) {
   if (!window.crypto?.subtle) return
   try {
     const buf = await picked.arrayBuffer()
+    if (unmounted) return
     const digest = await window.crypto.subtle.digest('SHA-256', buf)
+    if (unmounted) return
     const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('')
     const res = await checkDedup(hex)
+    if (unmounted) return
     if (res?.exists) {
       ElMessage.info(`检测到相同内容文件「${res.originalName || ''}」，将秒传复用，不占用额外空间`)
     }
@@ -361,26 +381,36 @@ async function precheckDedup(picked) {
 
 /** 下载：Blob 处理统一走 utils/download（业务错误 JSON 已在其中提示）。 */
 async function onDownload(row) {
+  if (downloading || unmounted) return
+  downloading = true
   try {
     const resp = await downloadFile(row.id)
+    if (unmounted) return
     const ok = await saveBlobFromResponse(resp, row.originalName || `file-${row.id}`, '', '下载失败')
-    if (!ok) return
+    if (!ok || unmounted) return
     // 下载计数由后端自增，刷新列表以展示最新下载次数
     load()
   } catch (e) {
     // 响应拦截器已弹错误提示
+  } finally {
+    downloading = false
   }
 }
 
 async function onDelete(row) {
+  if (deleting || uploading.value || unmounted) return
+  deleting = true
   try {
     await deleteFile(row.id)
+    if (unmounted) return
     // 文案统一为「已删除」，与其余列表页一致
     ElMessage.success('已删除')
     load()
     loadStats()
   } catch (e) {
     // 响应拦截器已弹错误提示
+  } finally {
+    deleting = false
   }
 }
 
@@ -394,14 +424,17 @@ function onSelectionChange(rows) {
  * 单次上限 100（后端 FILE_007 拦截）。
  */
 async function onBatchDelete() {
-  if (!selectedRows.value.length) return
+  if (deleting || uploading.value || unmounted || !selectedRows.value.length) return
   try {
     await ElMessageBox.confirm(`确认删除选中的 ${selectedRows.value.length} 个文件？`, '批量删除', { type: 'warning' })
   } catch (e) {
     return // 用户取消
   }
+  if (deleting || uploading.value || unmounted || !selectedRows.value.length) return
+  deleting = true
   try {
     const res = await batchDeleteFiles(selectedRows.value.map((r) => r.id))
+    if (unmounted) return
     const failed = res?.failures || []
     if (failed.length) {
       const details = failed.map((f) => `#${f.id} ${f.reason || '删除失败'}`).join('、')
@@ -413,6 +446,8 @@ async function onBatchDelete() {
     loadStats()
   } catch (e) {
     // 响应拦截器已弹错误提示（含 FILE_006/007）
+  } finally {
+    deleting = false
   }
 }
 
@@ -427,6 +462,11 @@ const fmtSize = (bytes) => {
 onMounted(() => {
   load()
   loadStats()
+})
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  statsSeq++
 })
 </script>
 
