@@ -4,6 +4,7 @@ import com.acme.scaffold.monitor.entity.AlertRuleDO;
 import java.math.BigDecimal;
 import java.net.InetAddress;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -66,6 +67,19 @@ class AlertRuleRulesTest {
         assertFalse(AlertRuleRules.isPublicAddress(InetAddress.getByName("::ffff:127.0.0.1")));
         assertTrue(AlertRuleRules.isPublicAddress(InetAddress.getByName("8.8.8.8")));
         assertTrue(AlertRuleRules.isPublicAddress(InetAddress.getByName("2001:4860:4860::8888")));
+    }
+
+    @Test
+    void enumParsingShouldBeLocaleIndependent() {
+        Locale original = Locale.getDefault();
+        try {
+            Locale.setDefault(new Locale("tr", "TR"));
+            assertEquals(AlertRuleRules.Severity.INFO, AlertRuleRules.parseSeverity("info"));
+            assertEquals(AlertRuleRules.ChannelType.INBOX, AlertRuleRules.parseChannelType("inbox"));
+            assertEquals(AlertRuleRules.MetricKey.CPU_USAGE, AlertRuleRules.parseMetricKey("cpu_usage"));
+        } finally {
+            Locale.setDefault(original);
+        }
     }
 
     private AlertRuleDO validRule() {

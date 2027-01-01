@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Locale;
 import org.flowable.bpmn.converter.BpmnXMLConverter;
 import org.flowable.bpmn.model.BpmnModel;
 import org.flowable.bpmn.model.EndEvent;
@@ -215,7 +216,7 @@ public class BpmnWorkflowBuilder {
     }
 
     private static String resolveRejectTarget(WorkflowNodeDTO node, List<WorkflowNodeDTO> nodes, String startNodeId) {
-        String policy = orDefault(node.rejectPolicy(), "NONE").toUpperCase();
+        String policy = orDefault(node.rejectPolicy(), "NONE").toUpperCase(Locale.ROOT);
         return switch (policy) {
             case "END" -> "rejectedEnd";
             case "SPECIFIC" -> {

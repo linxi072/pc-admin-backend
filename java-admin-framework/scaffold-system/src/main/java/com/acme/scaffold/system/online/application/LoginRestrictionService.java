@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 
 import java.util.stream.Collectors;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,7 +60,7 @@ public class LoginRestrictionService {
             conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("username", String.class).like("%" + kw + "%"));
         }
         if (StringUtils.hasText(status)) {
-            conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("status", String.class).eq(status.trim().toUpperCase()));
+            conds.add(SqlTables.SYS_LOGIN_RESTRICTION.field("status", String.class).eq(status.trim().toUpperCase(Locale.ROOT)));
         }
         var pageQuery = PageQuery.of(page, size);
         PageResult<SysLoginRestrictionDO> result = SqlWriters.page(dsl, LR,

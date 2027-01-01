@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.Locale;
 
 /**
  * 告警规则纯函数规则：指标键 / 比较符 / 严重度 / 渠道枚举，阈值比较、配置校验、合成告警构造。
@@ -81,7 +82,7 @@ public final class AlertRuleRules {
             return null;
         }
         try {
-            return MetricKey.valueOf(s.trim().toUpperCase());
+            return MetricKey.valueOf(s.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -92,7 +93,7 @@ public final class AlertRuleRules {
             return null;
         }
         try {
-            return Comparator.valueOf(s.trim().toUpperCase());
+            return Comparator.valueOf(s.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -103,7 +104,7 @@ public final class AlertRuleRules {
             return null;
         }
         try {
-            return Severity.valueOf(s.trim().toUpperCase());
+            return Severity.valueOf(s.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -114,7 +115,7 @@ public final class AlertRuleRules {
             return null;
         }
         try {
-            return ChannelType.valueOf(s.trim().toUpperCase());
+            return ChannelType.valueOf(s.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return null;
         }

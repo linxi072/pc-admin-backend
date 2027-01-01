@@ -11,6 +11,7 @@ import java.util.Map;
 
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.Locale;
 
 /**
  * 通知发送记录纯函数规则：接收方按渠道掩码、标题/正文摘要、筛选值归一。
@@ -91,7 +92,7 @@ public final class NotificationRecordRules {
         if (status == null || status.isBlank()) {
             return null;
         }
-        String s = status.trim().toUpperCase();
+        String s = status.trim().toUpperCase(Locale.ROOT);
         return STATUS_SUCCESS.equals(s) || STATUS_FAILED.equals(s) || STATUS_SKIPPED.equals(s)
                 || STATUS_DIGEST_PENDING.equals(s)
                 ? s : null;

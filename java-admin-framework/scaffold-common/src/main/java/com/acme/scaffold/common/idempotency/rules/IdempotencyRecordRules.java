@@ -1,5 +1,6 @@
 package com.acme.scaffold.common.idempotency.rules;
 
+import java.util.Locale;
 import com.acme.scaffold.common.idempotency.IdempotencyStatus;
 import com.acme.scaffold.common.text.TextUtils;
 
@@ -41,7 +42,7 @@ public final class IdempotencyRecordRules {
         if (status == null || status.isBlank()) {
             return null;
         }
-        String s = status.trim().toUpperCase();
+        String s = status.trim().toUpperCase(Locale.ROOT);
         for (IdempotencyStatus value : IdempotencyStatus.values()) {
             if (value.name().equals(s)) {
                 return s;

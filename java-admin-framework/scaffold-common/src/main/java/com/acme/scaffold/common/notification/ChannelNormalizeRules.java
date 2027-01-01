@@ -1,5 +1,6 @@
 package com.acme.scaffold.common.notification;
 
+import java.util.Locale;
 import com.acme.scaffold.common.notification.Channel;
 
 /**
@@ -19,7 +20,7 @@ public final class ChannelNormalizeRules {
         if (channel == null || channel.isBlank()) {
             return null;
         }
-        String c = channel.trim().toUpperCase();
+        String c = channel.trim().toUpperCase(Locale.ROOT);
         for (Channel value : Channel.values()) {
             if (value.name().equals(c)) {
                 return c;

@@ -8,6 +8,7 @@ import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import com.acme.scaffold.workflow.definition.dto.design.WorkflowNodeDTO;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -34,7 +35,7 @@ public class AssigneeResolver {
     private final DSLContext dsl;
 
     public List<Long> resolve(WorkflowNodeDTO node, Long starterUserId, Long starterOrgId) {
-        String type = node.assigneeType() == null ? "USER" : node.assigneeType().toUpperCase();
+        String type = node.assigneeType() == null ? "USER" : node.assigneeType().toUpperCase(Locale.ROOT);
         return switch (type) {
             case "ROLE" -> resolveByRole(orDefault(node.assigneeExpression(), ""));
             case "ORG" -> resolveByOrg(orDefault(node.assigneeExpression(), ""));
@@ -50,7 +51,7 @@ public class AssigneeResolver {
      * USER / INITIATOR / INITIATOR_MANAGER 依赖运行时发起人，其最终非空由 {@code buildStartVariables} 在发起时拦截。
      */
     public void validateConfig(WorkflowNodeDTO node) {
-        String type = node.assigneeType() == null ? "USER" : node.assigneeType().toUpperCase();
+        String type = node.assigneeType() == null ? "USER" : node.assigneeType().toUpperCase(Locale.ROOT);
         switch (type) {
             case "ROLE" -> {
                 String code = orDefault(node.assigneeExpression(), "");

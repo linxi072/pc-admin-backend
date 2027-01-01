@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 大小写归一化区域无关：全部协议/枚举值的 `toLowerCase()` / `toUpperCase()` 统一改为
+  `Locale.ROOT`（覆盖任务、告警、工作流、报表、幂等、通知、API 资源等 25 处文件），
+  避免土耳其语等默认 Locale 将 `info` 转为 `İNFO` 导致枚举解析失败；补充区域切换单测
 - 令牌版本缓存回填：`TokenVersionCache.putIfGeneration` 在 `putIfAbsent` 成功后复核代次，
   若并发 `invalidate/clear` 已推进代次则主动撤销回填，封堵「代次检查 → 写入」TOCTOU 窗口；
   补充并发失效与旧代次回填回归单测

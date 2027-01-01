@@ -15,6 +15,7 @@ import com.acme.scaffold.workbench.report.dto.ReportType;
 import com.acme.scaffold.workbench.report.dto.ReportVO;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -129,7 +130,7 @@ public class ReportExportTask implements ExportTask {
             return fallback;
         }
         try {
-            return Enum.valueOf(enumType, raw.trim().toUpperCase());
+            return Enum.valueOf(enumType, raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return fallback;
         }

@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.Locale;
 
 /**
  * 代码生成模板纯函数：按表结构拼装后端六层（DO / VO / Query / Controller / Service /
@@ -194,8 +195,8 @@ public final class CodeTemplates {
         StringBuilder params = new StringBuilder();
         Set<String> types = new LinkedHashSet<>();
         for (ColumnMetaVO col : c.fields) {
-            String f = col.javaField().toLowerCase();
-            String cn = col.columnName().toLowerCase();
+            String f = col.javaField().toLowerCase(Locale.ROOT);
+            String cn = col.columnName().toLowerCase(Locale.ROOT);
             if (QUERY_EXCLUDE.contains(f) || QUERY_EXCLUDE.contains(cn)) {
                 continue;
             }
@@ -738,8 +739,8 @@ public final class CodeTemplates {
     private static String buildConditionBody(Ctx c) {
         StringBuilder sb = new StringBuilder();
         for (ColumnMetaVO col : c.fields) {
-            String f = col.javaField().toLowerCase();
-            String cn = col.columnName().toLowerCase();
+            String f = col.javaField().toLowerCase(Locale.ROOT);
+            String cn = col.columnName().toLowerCase(Locale.ROOT);
             if (QUERY_EXCLUDE.contains(f) || QUERY_EXCLUDE.contains(cn)) {
                 continue;
             }

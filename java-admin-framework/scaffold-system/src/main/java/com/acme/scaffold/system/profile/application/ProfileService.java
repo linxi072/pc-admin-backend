@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 
 import java.util.regex.Pattern;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,7 +89,7 @@ public class ProfileService {
             }
         }
         if (request.email() != null) {
-            String email = normalize(request.email()).toLowerCase();
+            String email = normalize(request.email()).toLowerCase(Locale.ROOT);
             if (!email.isEmpty()) {
                 assertEmailFormat(email);
                 assertContactAvailable("email", email, current.getId());
