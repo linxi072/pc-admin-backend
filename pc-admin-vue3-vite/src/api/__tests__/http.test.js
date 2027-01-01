@@ -62,7 +62,8 @@ describe('http 拦截器与原始请求通道', () => {
 
   it('并发 401 只清理一次会话且捕获首次深链作为 redirect', async () => {
     const err = { response: { status: 401 }, config: { url: '/api/system/users' } }
-    await Promise.allSettled([h.error(err), h.error(err)])
+    const results = await Promise.allSettled([h.error(err), h.error(err)])
+    expect(results.every((r) => r.status === 'rejected' && r.reason[HTTP_ERROR_REPORTED])).toBe(true)
     await vi.waitFor(() => expect(m.replace).toHaveBeenCalledTimes(1))
     expect(m.clearAuth).toHaveBeenCalledTimes(1)
     expect(m.closeRealtime).toHaveBeenCalledTimes(1)

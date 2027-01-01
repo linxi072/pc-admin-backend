@@ -138,7 +138,13 @@ async function load() {
 }
 
 function reset() {
-  const s = JSON.parse(snapshot.value)
+  let s = {}
+  try {
+    const parsed = JSON.parse(snapshot.value)
+    if (parsed && typeof parsed === 'object') s = parsed
+  } catch {
+    /* 快照损坏或无快照时不做还原，避免页面异常 */
+  }
   Object.keys(form).forEach((k) => {
     form[k] = s[k]
   })

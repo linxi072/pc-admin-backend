@@ -131,7 +131,12 @@ async function load() {
 }
 
 function reset() {
-  applyView(JSON.parse(snapshot.value))
+  try {
+    const snap = JSON.parse(snapshot.value)
+    if (snap && typeof snap === 'object') applyView(snap)
+  } catch {
+    /* 快照损坏或无快照时保持当前视图，不触发页面异常 */
+  }
 }
 
 async function onSave() {

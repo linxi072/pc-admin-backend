@@ -66,7 +66,8 @@ async function handleHttpError(err) {
         authExpiredHandled = false
       })
     }
-    return Promise.reject(err)
+    // 401 已由本层清理会话并跳转登录，标记为已处理避免全局错误边界叠加「页面渲染出错」
+    return markHttpErrorReported(err)
   }
   const msg = await resolveErrorMessage(err)
   ElMessage.error(msg)

@@ -190,13 +190,22 @@ async function load() {
   }
 }
 
+function readSnapshot() {
+  try {
+    const parsed = JSON.parse(snapshot.value)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 function reset() {
-  applyMatrix(JSON.parse(snapshot.value))
+  applyMatrix(readSnapshot())
 }
 
 async function onSave() {
   if (saving.value) return
-  const before = JSON.parse(snapshot.value)
+  const before = readSnapshot()
   const beforeMap = new Map(before.map((r) => [r.channel, r.states]))
   // 局部更新：仅提交发生变化的格子，未提交的保持原值
   const items = []

@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 前端错误边界与快照容错：401 会话过期路径标记为「HTTP 层已处理」，避免全局错误边界叠加
+  「页面渲染出错」；个人偏好三处面板的本地快照 `JSON.parse` 增加异常兜底，快照损坏时不触发页面异常
 - 表单缓存租户隔离：`FormDefinitionService.codeCache` 键由 `form_code` 改为 `tenantId:form_code`，
   并在跨租户旁路作用域禁用缓存，避免回源 SQL 已按 tenant_id 过滤但缓存跨租户串扰导致
   表单 Schema 泄漏；补充 `FormDefinitionServiceTest`（1 例）
