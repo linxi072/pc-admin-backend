@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 异步审计租户上下文：`AuditLogService.submit` 在请求线程捕获 `TenantContext` 并通过
+  `TenantContext.runWith` 传递至审计线程池与降级同步写入，避免强制租户隔离下异步线程丢失
+  作用域、将全部租户操作日志写入平台租户 0 导致本租户不可见
 - 审批操作唯一键冲突收敛：`WorkflowService.saveApprovalRecord` 捕获
   `uk_wf_approval_tenant_operation` 的 `DataIntegrityViolationException` 并转抛业务冲突，
   使并发同 `operationId`（不同幂等键）回滚本事务内的引擎写操作并返回 409，避免 500

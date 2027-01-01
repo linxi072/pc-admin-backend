@@ -7,6 +7,7 @@ import com.acme.scaffold.common.audit.domain.SysOperationLogDO;
 import com.acme.scaffold.common.audit.dto.AuditLogQuery;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
+import com.acme.scaffold.common.tenant.TenantContext;
 import com.acme.scaffold.mybatis.dsl.Condition;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
@@ -167,11 +168,21 @@ public class AuditLogService {
      * 投递批量插入任务到审计线程池；线程池拒绝时退化为同步写入。
      */
     private void submit(List<AuditRecord> records) {
+        // 在调用方线程捕获租户作用域并传入异步线程：否则线程池中 TenantContext 为空，
+        // 强制隔离下 SqlWriters 会把审计日志写入平台租户 0，本租户查询不到自己的审计记录
+        TenantContext.TenantScope scope = TenantContext.current();
+        Runnable task = () -> {
+            if (scope != null) {
+                TenantContext.runWith(scope, () -> doInsertBatch(records));
+            } else {
+                doInsertBatch(records);
+            }
+        };
         try {
-            auditExecutor.execute(() -> doInsertBatch(records));
+            auditExecutor.execute(task);
         } catch (Exception e) {
             log.warn("审计线程池提交失败，退化为同步写入: size={}", records.size(), e);
-            doInsertBatch(records);
+            task.run();
         }
     }
 
