@@ -33,14 +33,21 @@ public final class LocalBus implements MessageBus {
     private final List<Envelope> records = new CopyOnWriteArrayList<>();
     private final AtomicLong produced = new AtomicLong();
     private final AtomicLong rejected = new AtomicLong();
+    /** 追加与环形裁剪须原子化，避免并发 remove(0) 时 size() 乐观判空导致 IndexOutOfBoundsException。 */
+    private final Object recordsLock = new Object();
 
     @Override
     public ProduceResult produce(Envelope envelope, Tier tier) {
-        records.add(envelope);
-        while (records.size() > MAX_RETAINED) {
-            records.remove(0);
+        synchronized (recordsLock) {
+            records.add(envelope);
+            while (records.size() > MAX_RETAINED) {
+                if (records.isEmpty()) {
+                    break;
+                }
+                records.remove(0);
+            }
+            produced.incrementAndGet();
         }
-        produced.incrementAndGet();
         return ProduceResult.accepted(tier.name(), -1);
     }
 
@@ -56,18 +63,22 @@ public final class LocalBus implements MessageBus {
 
     @Override
     public void close() {
-        records.clear();
+        reset();
     }
 
     /** 快照当前留存信封（测试/观测用）。 */
     public List<Envelope> snapshot() {
-        return List.copyOf(records);
+        synchronized (recordsLock) {
+            return List.copyOf(records);
+        }
     }
 
     /** 清空留存（测试隔离用）。 */
     public void reset() {
-        records.clear();
-        produced.set(0);
-        rejected.set(0);
+        synchronized (recordsLock) {
+            records.clear();
+            produced.set(0);
+            rejected.set(0);
+        }
     }
 }

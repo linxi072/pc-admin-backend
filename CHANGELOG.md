@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 本地总线并发裁剪：`LocalBus.produce` 将追加、环形裁剪与生产计数纳入同一临界区，并对
+  `snapshot/reset/close` 同步，避免并发 `remove(0)` 因 `size()` 乐观判空抛
+  `IndexOutOfBoundsException`；补充高并发有界性单测
 - 告警收件箱并发安全：`AlertReceiverService` 对入箱、环形裁剪与合成告警同 ID 去重统一加临界区，
   消除 `size() > capacity` 与 `pollLast()` 非原子以及「先查重后入箱」竞态导致的容量越界、
   重复告警与最新告警被误裁；补充并发单测
