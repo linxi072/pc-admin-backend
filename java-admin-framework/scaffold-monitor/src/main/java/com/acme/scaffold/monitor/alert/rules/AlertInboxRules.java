@@ -100,7 +100,7 @@ public final class AlertInboxRules {
             if (st != null && !st.equalsIgnoreCase(e.getStatus())) {
                 continue;
             }
-            if (sv != null && !sv.equalsIgnoreCase(e.getSeverity())) {
+            if (sv != null && !sv.equals(entrySeverity(e))) {
                 continue;
             }
             out.add(e);
@@ -131,9 +131,7 @@ public final class AlertInboxRules {
             } else if (STATUS_RESOLVED.equalsIgnoreCase(e.getStatus())) {
                 resolved++;
             }
-            String key = e.getSeverity() == null || e.getSeverity().isBlank()
-                    ? UNKNOWN_SEVERITY : e.getSeverity().trim().toLowerCase(Locale.ROOT);
-            bySeverity.merge(key, 1, Integer::sum);
+            bySeverity.merge(entrySeverity(e), 1, Integer::sum);
             long millis = toEpochMilli(e.getReceivedAt());
             if (millis > 0) {
                 mostRecent = Math.max(mostRecent, millis);
@@ -141,6 +139,12 @@ public final class AlertInboxRules {
             }
         }
         return new Summary(capacity, total, firing, resolved, sortByCountDesc(bySeverity), mostRecent, oldest);
+    }
+
+    /** 条目 severity 归一：与筛选键、汇总键共用同一上限，避免超长自由标签撑爆汇总或造成筛选/统计口径分裂。 */
+    private static String entrySeverity(AlertInboxEntry e) {
+        String normalized = normalizeSeverity(e.getSeverity());
+        return normalized == null ? UNKNOWN_SEVERITY : normalized;
     }
 
     /** 通用截断：委托 {@link com.acme.scaffold.common.text.TextUtils#truncate(String, int)}（单一事实来源）。 */

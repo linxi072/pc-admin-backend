@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 告警收件箱 severity 筛选与汇总口径一致：`AlertInboxRules` 的 `filter` 与 `summarize`
+  统一使用 32 字符截断后的归一键，消除超长自由标签导致的筛选漏命中与汇总键无界膨胀；
+  补充 `AlertInboxRulesTest`（1 例）
 - 告警规则配置变更封闭在途评估窗口：`AlertRuleService` 在 `update`/`delete`/`setEnabled`
   的持久化前后各递增一次配置代次并清除边沿状态，消除「DB 已变更但代次未递增」期间
   旧规则快照仍可触发告警的并发竞态（不将持久化 I/O 纳入锁内）；
