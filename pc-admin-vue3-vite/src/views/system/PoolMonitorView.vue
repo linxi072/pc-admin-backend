@@ -137,14 +137,19 @@ const fmtPct = (v) => (v === null || v === undefined ? '--' : `${Number(v).toFix
 const fmtCount = (v) => (v === null || v === undefined || v < 0 ? '--' : String(v))
 const fmtMs = (v) => (v === null || v === undefined || v < 0 ? '--' : `${(v / 1000).toFixed(1)} s`)
 
+// 请求代次屏障：手动刷新与 10s 轮询可能并发，旧快照不得覆盖新结果
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
-    pool.value = (await getPoolStats()) || {}
+    const data = await getPoolStats()
+    if (seq !== loadSeq) return
+    pool.value = data || {}
   } catch (e) {
-    pool.value = {}
+    if (seq === loadSeq) pool.value = {}
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -164,6 +169,7 @@ watch(autoRefresh, setupAutoRefresh)
 
 onMounted(load)
 onBeforeUnmount(() => {
+  loadSeq++
   if (timer) {
     clearInterval(timer)
     timer = null

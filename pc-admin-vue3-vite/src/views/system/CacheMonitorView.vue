@@ -118,14 +118,19 @@ const summary = computed(() => {
 const pctNum = (v) => (v === null || v === undefined ? 0 : Math.min(100, Number(v)))
 const fmtPct = (v) => (v === null || v === undefined ? '--' : `${Number(v).toFixed(2)}%`)
 
+// 请求代次屏障：手动刷新与 10s 轮询可能并发，旧快照不得覆盖新结果
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
-    caches.value = (await getCacheStats()) || []
+    const data = await getCacheStats()
+    if (seq !== loadSeq) return
+    caches.value = data || []
   } catch (e) {
-    caches.value = []
+    if (seq === loadSeq) caches.value = []
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -164,6 +169,7 @@ watch(autoRefresh, setupAutoRefresh)
 
 onMounted(load)
 onBeforeUnmount(() => {
+  loadSeq++
   if (timer) {
     clearInterval(timer)
     timer = null

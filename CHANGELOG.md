@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 待办与监控视图请求代次：`TaskView` 为待办/办理人候选两段异步加载补齐代次屏障与卸载守卫，
+  并将 `loading` 释放移至整轮加载结束；`CacheMonitorView` 与 `PoolMonitorView` 为手动刷新与
+  10s 轮询补齐代次与卸载失效守卫，避免旧快照覆盖新状态
 - 模板导入提交防重：`TemplateCenterView` 在预检/确认导入在途时同时禁用两个按钮，
   `onSubmit` 入口加在途检查且仅按本轮模式复位状态，避免并发重复写库与预检结果覆盖导入结果
 - 菜单状态枚举契约：`MenuView` 状态下拉由 `ENABLED` 修正为后端 `RecordStatus` 白名单要求的

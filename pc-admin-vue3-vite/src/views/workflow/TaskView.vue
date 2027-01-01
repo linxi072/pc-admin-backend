@@ -122,7 +122,7 @@
 
 <script setup>
 
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Select, Close, Share, Refresh, Switch, Promotion } from '@element-plus/icons-vue'
 import { myTasks, completeTask, transferTask, delegateTask, resolveDelegateTask } from '@/api/workflow'
@@ -147,19 +147,27 @@ const opinion = ref('')
 const transferTo = ref(null)
 const delegateTo = ref(null)
 
+// 请求代次屏障：审批后刷新与手动刷新可能交叠，旧响应不得覆盖新待办与办理人候选
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
-    rows.value = await myTasks()
-  } finally {
-    loading.value = false
+    const tasks = await myTasks()
+    if (seq !== loadSeq) return
+    rows.value = tasks
+  } catch (e) {
+    if (seq === loadSeq) logWarn('[TaskView] 加载待办失败', e)
   }
   // 用户候选仅用于转办/委派弹窗，加载失败不得让主待办列表空白
   try {
     const users = await pageUsers({ page: 1, size: 50 })
+    if (seq !== loadSeq) return
     userOptions.value = users.records
   } catch (e) {
-    logWarn('[TaskView] 加载办理人候选失败', e)
+    if (seq === loadSeq) logWarn('[TaskView] 加载办理人候选失败', e)
+  } finally {
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -269,4 +277,7 @@ async function submitResolve() {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  loadSeq++
+})
 </script>
