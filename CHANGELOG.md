@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 网关排空超时护栏：`KafkaRecordSender.flush` 改为守护线程执行 `KafkaProducer.flush()`
+  并按 `timeoutMs` 限时 join，避免 Kafka broker 不可达时无界阻塞使
+  `GatewayNode` 的「超时强制退出」排空步骤失效
 - IM 成员唯一约束：`ddl.sql` 为 `im_conversation_member` 补齐主键与
   `uk_im_member_conv_user(tenant_id, conversation_id, user_id)`（与 `addMember` 注释契约对齐）；
   `ImConversationService.addMember` 捕获唯一键冲突并回读胜者行按「已成员/复活」处理，
