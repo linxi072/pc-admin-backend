@@ -155,7 +155,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Delete, Edit } from '@element-plus/icons-vue'
 import { listDictTypes, createDictType, updateDictType, deleteDictType } from '@/api/dictType'
@@ -189,10 +189,19 @@ const dataRules = {
   dictValue: [{ required: true, message: '请输入字典值', trigger: 'blur' }]
 }
 
+let typeSeq = 0
+let dataSeq = 0
+let deleting = false
+let unmounted = false
+
 async function loadTypes() {
+  const seq = ++typeSeq
+  const stale = () => seq !== typeSeq || unmounted
   typeLoading.value = true
   try {
-    types.value = await listDictTypes()
+    const list = await listDictTypes()
+    if (stale()) return
+    types.value = list || []
     if (selectedType.value) {
       const still = types.value.find((t) => t.dictCode === selectedType.value.dictCode)
       selectedType.value = still || null
@@ -200,11 +209,9 @@ async function loadTypes() {
       else dataList.value = []
     }
   } finally {
-    typeLoading.value = false
+    if (!stale()) typeLoading.value = false
   }
 }
-
-let dataSeq = 0
 
 async function loadData(dictTypeCode) {
   if (!dictTypeCode) {
@@ -213,7 +220,7 @@ async function loadData(dictTypeCode) {
     return
   }
   const seq = ++dataSeq
-  const stale = () => seq !== dataSeq || dictTypeCode !== selectedType.value?.dictCode
+  const stale = () => seq !== dataSeq || dictTypeCode !== selectedType.value?.dictCode || unmounted
   dataLoading.value = true
   try {
     const list = await listDictData(dictTypeCode)
@@ -254,8 +261,9 @@ function openEditType(row) {
 }
 
 async function onSubmitType() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   if (!(await validateOrWarn(typeFormRef.value))) return
+  if (unmounted) return
   saving.value = true
   try {
     if (typeEditingId.value != null) {
@@ -265,25 +273,31 @@ async function onSubmitType() {
       await createDictType({ ...typeForm })
       ElMessage.success('创建成功')
     }
+    if (unmounted) return
     typeDialogVisible.value = false
     typeEditingId.value = null
-    loadTypes()
+    await loadTypes()
   } finally {
     saving.value = false
   }
 }
 
 async function onDeleteType(row) {
+  if (deleting || unmounted) return
+  deleting = true
   try {
     await deleteDictType(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
     if (selectedType.value && selectedType.value.dictCode === row.dictCode) {
       selectedType.value = null
       dataList.value = []
     }
-    loadTypes()
+    await loadTypes()
   } catch (e) {
     /* 拦截器已统一提示（如存在字典数据时拒绝） */
+  } finally {
+    deleting = false
   }
 }
 
@@ -308,11 +322,14 @@ function openEditData(row) {
 }
 
 async function onSubmitData() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
+  const dictTypeCode = selectedType.value?.dictCode
+  if (!dictTypeCode) return
   if (!(await validateOrWarn(dataFormRef.value))) return
+  if (unmounted) return
   saving.value = true
   try {
-    const payload = { ...dataForm, dictTypeCode: selectedType.value.dictCode }
+    const payload = { ...dataForm, dictTypeCode }
     if (dataEditingId.value != null) {
       await updateDictData(dataEditingId.value, payload)
       ElMessage.success('更新成功')
@@ -320,23 +337,37 @@ async function onSubmitData() {
       await createDictData(payload)
       ElMessage.success('创建成功')
     }
+    if (unmounted) return
     dataDialogVisible.value = false
     dataEditingId.value = null
-    loadData(selectedType.value.dictCode)
+    await loadData(dictTypeCode)
   } finally {
     saving.value = false
   }
 }
 
 async function onDeleteData(row) {
+  if (deleting || unmounted) return
+  const dictTypeCode = selectedType.value?.dictCode
+  if (!dictTypeCode) return
+  deleting = true
   try {
     await deleteDictData(row.id)
+    if (unmounted) return
     ElMessage.success('已删除')
-    loadData(selectedType.value.dictCode)
+    await loadData(dictTypeCode)
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting = false
   }
 }
 
 onMounted(loadTypes)
+
+onBeforeUnmount(() => {
+  unmounted = true
+  typeSeq++
+  dataSeq++
+})
 </script>

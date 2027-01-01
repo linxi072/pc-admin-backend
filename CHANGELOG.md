@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 字典管理删除防重与异步代次守卫：`DictView` 为字典类型/数据删除补入口级在途检查，
+  类型列表加载补请求代次与卸载标记，提交/删除过程固定字典类型编码并卸载后不再重载或提示
 - 配置中心热刷新防重与卸载守卫：`ConfigCenterView.onRefresh` 入口检查 `refreshing` 与卸载标记，
   `load` 复用 `loadSeq` 并在卸载时作废在途状态，避免重复触发热刷新和旧快照回写
 - 工作流设计器发布防重与加载代次守卫：`WorkflowDesigner` 的保存/发布/取消发布入口统一检查 `saving`/`publishing`
