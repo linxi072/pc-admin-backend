@@ -1,6 +1,8 @@
 package com.acme.scaffold.monitor.alert;
 
 import com.acme.scaffold.common.api.Result;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.MDC;
@@ -48,7 +50,10 @@ public class AlertWebhookController {
             return ResponseEntity.status(503)
                     .body(Result.error("ALERT_WEBHOOK_TOKEN_MISSING", "告警接收端未配置令牌，拒绝启用"));
         }
-        if (!expected.equals(token)) {
+        // 定长比较避免按字节提前返回造成令牌前缀时序侧信道
+        byte[] expectedBytes = expected.getBytes(StandardCharsets.UTF_8);
+        byte[] providedBytes = token == null ? new byte[0] : token.getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expectedBytes, providedBytes)) {
             return ResponseEntity.status(401)
                     .body(Result.error("ALERT_TOKEN_INVALID", "告警令牌不匹配"));
         }

@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 告警接收端点令牌定长比较：`AlertWebhookController` 改用 `MessageDigest.isEqual` 校验
+  `X-Alert-Token`，消除字符串前缀逐字节比较的时序侧信道；补充 `AlertWebhookControllerTest`（2 例）
 - 表单提交管理视图在途防重与卸载守卫：`FormSubmissionManageView` 为列表与详情加载补请求代次和卸载标记，
   为删除与导出补入口级在途检查与卸载后提示拦截
 - 通知模板视图在途防重与卸载守卫：`NotificationTemplateView` 为列表加载与预览/发送补请求代次和卸载标记，
