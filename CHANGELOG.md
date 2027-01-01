@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 低代码表单数值有限性校验：`formSchema` 的 `makeNumberRangeValidator` 与 `validateForm`
+  统一拒绝 `Infinity`/`-Infinity` 与非数字输入，无边界 `NUMBER` 字段也生成校验规则，
+  `DynamicForm` 使用 `numericBound` 归一化 `:min`/`:max` 与校验口径一致；补充 `formSchema.test.js`（3 例）
 - 数据权限关联子查询租户隔离：`DataScopeConditions` 的 `orgOfUser` 与 `userIdsInOrgs`
   对原生 `sys_user_org` 子查询补齐 `SqlWriters.withTenant`，封堵强制租户隔离下关联表跨租户串数据；
   补充 `DataScopeConditionsTenantTest`（2 例）

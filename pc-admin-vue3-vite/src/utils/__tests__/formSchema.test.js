@@ -84,6 +84,14 @@ describe('buildRules', () => {
     const bad = [{ key: 'x', label: 'X', type: 'INPUT', pattern: '([a-z' }]
     expect(buildRules(bad).x).toBeUndefined()
   })
+
+  it('无边界 NUMBER 字段仍生成有限数字校验规则并拒绝 Infinity', async () => {
+    const unbounded = buildRules([{ key: 'score', label: '分数', type: 'NUMBER' }]).score
+    expect(unbounded).toHaveLength(1)
+    expect(await runRules(unbounded, Infinity)).toContain('应为有限数字')
+    expect(await runRules(unbounded, -Infinity)).toContain('应为有限数字')
+    expect(await runRules(unbounded, 42)).toBeNull()
+  })
 })
 
 describe('validateForm', () => {
@@ -126,8 +134,16 @@ describe('validateForm', () => {
     expect(validateForm({ qty: 5 }, strSchema).errors.qty).toBe('数量不能小于 10')
     expect(buildRules(strSchema.fields).qty.length).toBe(1)
     const emptyMin = { fields: [{ key: 'qty', label: '数量', type: 'NUMBER', min: '' }] }
-    expect(buildRules(emptyMin.fields).qty).toBeUndefined()
+    expect(buildRules(emptyMin.fields).qty).toHaveLength(1)
     expect(numericBound('abc')).toBeUndefined()
+  })
+
+  it('非有限数字与非数字输入在离线校验与规则校验中均被拒绝', () => {
+    const unbounded = { fields: [{ key: 'qty', label: '数量', type: 'NUMBER' }] }
+    expect(validateForm({ qty: Infinity }, unbounded).errors.qty).toBe('数量应为有限数字')
+    expect(validateForm({ qty: -Infinity }, unbounded).errors.qty).toBe('数量应为有限数字')
+    expect(validateForm({ qty: 'abc' }, unbounded).errors.qty).toBe('数量不能为空')
+    expect(validateForm({ qty: 12 }, unbounded).valid).toBe(true)
   })
 })
 

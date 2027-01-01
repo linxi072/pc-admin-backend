@@ -38,8 +38,8 @@
         v-else-if="f.type === 'NUMBER'"
         v-model="model[f.key]"
         :placeholder="f.placeholder"
-        :min="f.min"
-        :max="f.max"
+        :min="numericBound(f.min)"
+        :max="numericBound(f.max)"
         controls-position="right"
         style="width: 100%"
       />
@@ -98,7 +98,7 @@
 <script setup>
 import { ref, computed, reactive, watch } from 'vue'
 
-import { buildRules, visibleFields, defaultValueFor } from '@/utils/formSchema'
+import { buildRules, visibleFields, defaultValueFor, numericBound } from '@/utils/formSchema'
 
 const props = defineProps({
   /** 表单 Schema（已解析对象：{ version, title, fields[] }），字段契约见后端 FormSchemaRules。 */

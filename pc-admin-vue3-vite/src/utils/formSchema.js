@@ -148,7 +148,7 @@ export function buildRules(fields) {
     }
     const nmin = numericBound(f.min)
     const nmax = numericBound(f.max)
-    if ((nmin !== undefined || nmax !== undefined) && f.type === 'NUMBER') {
+    if (f.type === 'NUMBER') {
       list.push({ validator: makeNumberRangeValidator(f, nmin, nmax), trigger: 'blur' })
     }
     if (f.pattern && (f.type === 'INPUT' || f.type === 'TEXTAREA')) {
@@ -184,6 +184,8 @@ function makeNumberRangeValidator(f, nmin, nmax) {
     if (value == null || value === '') return cb()
     const n = Number(value)
     if (Number.isNaN(n)) return cb(new Error(`${f.label}不能为空`))
+    // Infinity / -Infinity 不是合法 JSON 数值，提交后会被后端判为非法，前端先拦住
+    if (!Number.isFinite(n)) return cb(new Error(`${f.label}应为有限数字`))
     if (nmin !== undefined && n < nmin) return cb(new Error(`${f.label}不能小于 ${nmin}`))
     if (nmax !== undefined && n > nmax) return cb(new Error(`${f.label}不能大于 ${nmax}`))
     cb()
@@ -224,17 +226,23 @@ export function validateForm(model, schema) {
     }
     if (f.type === 'NUMBER') {
       const n = Number(value)
-      if (!Number.isNaN(n)) {
-        const nmin = numericBound(f.min)
-        const nmax = numericBound(f.max)
-        if (nmin !== undefined && n < nmin) {
-          errors[f.key] = `${label}不能小于 ${nmin}`
-          continue
-        }
-        if (nmax !== undefined && n > nmax) {
-          errors[f.key] = `${label}不能大于 ${nmax}`
-          continue
-        }
+      if (Number.isNaN(n)) {
+        errors[f.key] = `${label}不能为空`
+        continue
+      }
+      if (!Number.isFinite(n)) {
+        errors[f.key] = `${label}应为有限数字`
+        continue
+      }
+      const nmin = numericBound(f.min)
+      const nmax = numericBound(f.max)
+      if (nmin !== undefined && n < nmin) {
+        errors[f.key] = `${label}不能小于 ${nmin}`
+        continue
+      }
+      if (nmax !== undefined && n > nmax) {
+        errors[f.key] = `${label}不能大于 ${nmax}`
+        continue
       }
     }
     if ((f.type === 'INPUT' || f.type === 'TEXTAREA') && f.pattern) {
