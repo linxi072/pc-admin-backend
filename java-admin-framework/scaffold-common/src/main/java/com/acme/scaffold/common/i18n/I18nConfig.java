@@ -12,11 +12,9 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.i18n.LocaleChangeInterceptor;
 
-import org.springframework.web.servlet.i18n.SessionLocaleResolver;
-
 /**
  * 国际化装配：声明 {@link MessageSource}（资源束 {@code i18n/messages}）、
- * {@link SessionLocaleResolver}（按会话记忆语言）与 {@link LocaleChangeInterceptor}
+ * {@link RequestParamLocaleResolver}（按请求参数解析语言，无状态）与 {@link LocaleChangeInterceptor}
  * （通过 {@code ?lang=xx} 切换），并把拦截器注册到 Web 拦截器链。
  *
  * <p>设计要点：
@@ -58,9 +56,9 @@ public class I18nConfig implements WebMvcConfigurer {
     @Bean
     @ConditionalOnMissingBean(LocaleResolver.class)
     public LocaleResolver localeResolver(I18nProperties properties) {
-        SessionLocaleResolver resolver = new SessionLocaleResolver();
-        resolver.setDefaultLocale(parseLocale(properties.getDefaultLocale()));
-        return resolver;
+        // 无状态 JWT 服务不创建 HttpSession：每次请求按 ?lang= 即时解析语言
+        return new RequestParamLocaleResolver(properties.getParamName(),
+                parseLocale(properties.getDefaultLocale()));
     }
 
     /**

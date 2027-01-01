@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 无状态语言解析：`I18nConfig` 改用 `RequestParamLocaleResolver` 按 `?lang=` 即时解析语言，
+  `setLocale` 不再触发 `SessionLocaleResolver.getSession(true)`，消除 JWT 无状态接口每请求创建
+  `HttpSession`/JSESSIONID 的会话堆积；补充 `RequestParamLocaleResolverTest`（1 例）
 - JWT 发行方与受众校验：新增 `JwtClaimValidators` 统一装配时间戳/`iss`/`aud` 校验，
   HS256 活跃及上一版本密钥解码器、OAuth2 RS256 资源服务器解码器与 WebSocket 握手解析均核对
   签发方与受众，封堵共享密钥下跨服务令牌误信；补充 `JwtClaimValidatorsTest`（3 例）
