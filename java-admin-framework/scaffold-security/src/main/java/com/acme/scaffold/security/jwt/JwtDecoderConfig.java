@@ -16,11 +16,14 @@ public class JwtDecoderConfig {
 
     @Bean
     @DependsOn("secretBootstrap")
-    public JwtDecoder jwtDecoder(JwtKeyRotationService rotation) {
-        JwtDecoder active = NimbusJwtDecoder.withSecretKey(rotation.activeKey()).build();
-        JwtDecoder previous = rotation.previousKey()
-                .map(prevKey -> (JwtDecoder) NimbusJwtDecoder.withSecretKey(prevKey).build())
-                .orElse(null);
+    public JwtDecoder jwtDecoder(JwtKeyRotationService rotation, JwtProperties properties) {
+        NimbusJwtDecoder active = NimbusJwtDecoder.withSecretKey(rotation.activeKey()).build();
+        JwtClaimValidators.apply(active, properties.getIssuer(), properties.getAudience());
+        NimbusJwtDecoder previous = rotation.previousKey().map(prevKey -> {
+            NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(prevKey).build();
+            JwtClaimValidators.apply(decoder, properties.getIssuer(), properties.getAudience());
+            return decoder;
+        }).orElse(null);
         return previous == null ? new RotatingJwtDecoder(active) : new RotatingJwtDecoder(active, previous);
     }
 }

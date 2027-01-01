@@ -1,5 +1,7 @@
 package com.acme.scaffold.security.oauth2;
 
+import com.acme.scaffold.security.jwt.JwtClaimValidators;
+import com.acme.scaffold.security.jwt.JwtProperties;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,8 +27,9 @@ public class OAuth2ServerConfig {
      * 同源密钥签发的授权码与 consent_token 因此无法作为 Bearer 访问令牌进入资源服务器。
      */
     @Bean
-    public JwtDecoder oauth2JwtDecoder(RsaKeyProvider keys) {
-        JwtDecoder delegate = NimbusJwtDecoder.withPublicKey(keys.getPublicKey()).build();
+    public JwtDecoder oauth2JwtDecoder(RsaKeyProvider keys, JwtProperties properties) {
+        NimbusJwtDecoder delegate = NimbusJwtDecoder.withPublicKey(keys.getPublicKey()).build();
+        JwtClaimValidators.apply(delegate, properties.getOauth2Issuer(), properties.getOauth2Audience());
         return token -> {
             Jwt jwt = delegate.decode(token);
             if (!OAuth2TokenTypes.isAccessToken(jwt)) {

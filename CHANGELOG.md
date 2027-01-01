@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- JWT 发行方与受众校验：新增 `JwtClaimValidators` 统一装配时间戳/`iss`/`aud` 校验，
+  HS256 活跃及上一版本密钥解码器、OAuth2 RS256 资源服务器解码器与 WebSocket 握手解析均核对
+  签发方与受众，封堵共享密钥下跨服务令牌误信；补充 `JwtClaimValidatorsTest`（3 例）
 - 计数溢出与越界分页：`SqlWriters.count` 改按 `long` 读取，`SqlStatement.fetchCount` 与
   `DSLContext.fetchCount` 对超过 `Integer.MAX_VALUE` 的计数做饱和收敛，避免负总数；
   `SqlWriters.page` 在 `offset >= total` 时提前返回空页，跳过无效 SELECT；

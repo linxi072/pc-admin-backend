@@ -59,6 +59,8 @@ public class JwtProvider {
 
     public Claims parse(String token) {
         return Jwts.parser()
+                .requireIssuer(properties.getIssuer())
+                .requireAudience(properties.getAudience())
                 .keyLocator(header -> {
                     Object kid = header.get("kid");
                     return rotation.keyFor(kid == null ? null : kid.toString()).orElse(null);
