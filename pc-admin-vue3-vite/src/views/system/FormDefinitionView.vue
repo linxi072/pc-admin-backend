@@ -149,7 +149,7 @@
 
 <script setup>
 
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, RefreshLeft, Edit, Delete, MagicStick, WarningFilled, CircleCheckFilled } from '@element-plus/icons-vue'
 import {
@@ -216,14 +216,22 @@ function targetTagType(t) {
   return { NONE: 'info', BUSINESS_TABLE: 'warning', FORM_SUBMISSION: 'success' }[t] || 'info'
 }
 
+let loadSeq = 0
+let deleting = false
+let unmounted = false
+
 async function loadDefinitions() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
-    definitions.value = await listFormDefinitions()
+    const data = await listFormDefinitions()
+    if (stale()) return
+    definitions.value = data
   } catch (e) {
     /* 拦截器已统一提示 */
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -256,7 +264,7 @@ async function openEdit(row) {
   editingId.value = row.id
   try {
     const def = await getFormDefinition(row.id)
-    if (seq !== editSeq || editingId.value !== row.id) return
+    if (unmounted || seq !== editSeq || editingId.value !== row.id) return
     Object.assign(form, {
       formCode: def.formCode,
       formName: def.formName,
@@ -268,7 +276,7 @@ async function openEdit(row) {
     previewModel.value = {}
     dialogVisible.value = true
   } catch (e) {
-    if (seq === editSeq) {
+    if (!unmounted && seq === editSeq) {
       isEdit.value = false
       editingId.value = null
     }
@@ -292,7 +300,7 @@ function formatSchema() {
 }
 
 async function onSave() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   const code = form.formCode.trim()
   if (!code) {
     ElMessage.warning('请填写表单编码')
@@ -327,6 +335,7 @@ async function onSave() {
       await createFormDefinition(payload)
       ElMessage.success('创建成功')
     }
+    if (unmounted) return
     dialogVisible.value = false
     await loadDefinitions()
   } catch (e) {
@@ -337,6 +346,7 @@ async function onSave() {
 }
 
 async function onRemove(row) {
+  if (deleting || unmounted) return
   try {
     await ElMessageBox.confirm(`确认删除表单「${row.formName}（${row.formCode}）」？`, '删除确认', {
       type: 'warning',
@@ -346,12 +356,17 @@ async function onRemove(row) {
   } catch {
     return
   }
+  if (deleting || unmounted) return
+  deleting = true
   try {
     await deleteFormDefinition(row.id)
+    if (unmounted) return
     ElMessage.success('删除成功')
     await loadDefinitions()
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting = false
   }
 }
 
@@ -362,6 +377,12 @@ function onDialogClosed() {
 }
 
 onMounted(loadDefinitions)
+
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  editSeq++
+})
 </script>
 
 <style scoped>

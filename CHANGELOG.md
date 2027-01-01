@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 表单定义视图卸载守卫与删除防重：`FormDefinitionView` 为定义列表加载补请求代次与卸载标记，
+  为删除补在途防重与确认后复核，编辑加载、保存与删除在卸载后不再回写或提示
 - 运行与安全/通知时间格式化统一区域无关：`RuntimeMetricsCollector`、`AuthService`、
   `OAuth2UserAuthenticator`、`ProfileDeviceService`、`NotificationDigestService` 的
   `DateTimeFormatter.ofPattern` 全部绑定 `Locale.ROOT`，全库日期时间格式不再随默认区域产生本地化数字
