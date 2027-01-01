@@ -94,7 +94,9 @@ public class AiScaffoldService {
             return new Parsed(cloud.parse(prompt), cloud.name());
         } catch (LlmNotImplementedException e) {
             throw e;
-        } catch (AiScaffoldException e) {
+        } catch (RuntimeException e) {
+            // 覆盖 AiScaffoldException 与未包装的云提供者运行期异常（如空响应 NPE），
+            // 防止降级门禁被非受检异常穿透为 500
             if (!props.getLlm().isFallbackOnFailure()) {
                 throw e;
             }

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 云大模型降级边界：`CloudLlmProvider` 对非法请求配置与空/非法 2xx 响应统一包装为
+  `LlmInvocationException`，`AiScaffoldService.resolveSpec` 的降级捕获扩展至运行期异常
+  （保留 501 `LlmNotImplementedException` 上抛），避免空响应 NPE 穿透 `fallback-on-failure` 门禁
 - CMS 栏目移至根级：`CmsCategoryService.update` 在目标 `parent_id` 为空时改用
   `SqlWriters.updateByIdWithNulls` 显式置空，避免 `updateById` 跳过 null 导致栏目仍挂在原父级下
 - 告警指标租户隔离：`MetricSampler.countErrorLogs` 原生计数查询补齐

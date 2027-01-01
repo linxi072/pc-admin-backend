@@ -116,13 +116,18 @@ public class CloudLlmProvider implements LlmProvider {
             throw new LlmInvocationException("构造大模型请求失败：" + e.getMessage(), e);
         }
 
-        HttpRequest.Builder rb = HttpRequest.newBuilder()
-                .uri(URI.create(cfg.getEndpoint()))
-                .timeout(Duration.ofMillis(cfg.getTimeoutMs()))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body));
-        if (cfg.getApiKey() != null && !cfg.getApiKey().isBlank()) {
-            rb.header("Authorization", "Bearer " + cfg.getApiKey());
+        HttpRequest.Builder rb;
+        try {
+            rb = HttpRequest.newBuilder()
+                    .uri(URI.create(cfg.getEndpoint()))
+                    .timeout(Duration.ofMillis(cfg.getTimeoutMs()))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
+            if (cfg.getApiKey() != null && !cfg.getApiKey().isBlank()) {
+                rb.header("Authorization", "Bearer " + cfg.getApiKey());
+            }
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new LlmInvocationException("云大模型请求配置非法（endpoint/timeout/apiKey）：" + e.getMessage(), e);
         }
 
         HttpResponse<String> resp;
@@ -144,14 +149,23 @@ public class CloudLlmProvider implements LlmProvider {
                     "云大模型返回非 2xx（HTTP " + resp.statusCode() + "）：" + excerpt);
         }
 
+        String responseBody = resp.body();
+        if (responseBody == null || responseBody.isBlank()) {
+            throw new LlmInvocationException("云大模型响应为空（HTTP " + resp.statusCode() + "）");
+        }
         try {
-            JsonNode content = mapper.readTree(resp.body())
-                    .path("choices").path(0).path("message").path("content");
+            JsonNode root = mapper.readTree(responseBody);
+            if (root == null || root.isNull()) {
+                throw new LlmInvocationException("云大模型响应不是合法 JSON");
+            }
+            JsonNode content = root.path("choices").path(0).path("message").path("content");
             if (content.isMissingNode() || content.asText().isBlank()) {
                 throw new LlmInvocationException("云大模型响应缺少 choices[0].message.content");
             }
             return content.asText();
-        } catch (IOException e) {
+        } catch (LlmInvocationException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
             throw new LlmInvocationException("解析云大模型响应失败：" + e.getMessage(), e);
         }
     }
