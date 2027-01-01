@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 站内信一键已读并发计数：`MessageService.markAllRead` 改为按消息分组 CAS 条件更新，
+  仅依据实际 0→1 的回执行数用单条 CASE 累加 `read_count`，与 `markRead` 共用幂等不变量，
+  避免 `markRead` / 并发 `markAllRead` 抢占时按旧快照重复累加发件侧已读数
 - 前端异步操作异常收口与模板发送校验：`CategoryView.onDelete`、
   `DashboardTemplateView` 发布/撤销/删除、`DesignListView.doDelete` 与
   `NotificationTemplateView.onSend` 补齐 `catch` 避免后端业务拒绝触发未处理 Promise 拒绝；

@@ -361,47 +361,60 @@ public class MessageService {
     /**
      * 一键全部已读。
      *
-     * <p>聚合更新：回执表单条语句批量置已读；各消息的 read_count 用单条 CASE 语句按本次
-     * 回执数累加。早期实现为逐回执 2N 条 UPDATE（N=未读数），千条未读即两千次写往返，
-     * 已在本次测试中定位并修复。</p>
+     * <p>按消息分组做 CAS 状态跃迁，仅按实际 0→1 的回执行数用单条 CASE 语句累加
+     * read_count：与 {@link #markRead} 共用同一幂等不变量，避免并发「先读快照、后批量更新」
+     * 把同一回执重复累加。语句数为 2×消息数（而非早期逐回执 2×回执数）。</p>
      */
     @Transactional
     public int markAllRead() {
         Long userId = requireCurrentUserId();
-        Map<Long, Long> perMessage = SqlWriters.fetchList(dsl, RC,
-                        SysMessageReceiptDO.class,
-                        DSL.and(RC.field("user_id", Long.class).eq(userId),
-                                RC.field("is_read", Integer.class).eq(0)))
-                .stream()
-                .filter(r -> r.getMessageId() != null)
-                .collect(Collectors.groupingBy(SysMessageReceiptDO::getMessageId, Collectors.counting()));
-        if (perMessage.isEmpty()) {
+        List<Record2<Long, Integer>> unread = dsl.select(
+                        RC.field("message_id", Long.class),
+                        RC.field("is_read", Integer.class))
+                .from(RC.table())
+                .where(SqlWriters.withTenant(RC, DSL.and(
+                        RC.field("user_id", Long.class).eq(userId),
+                        DSL.coalesce(RC.field("is_read", Integer.class), 0).ne(1))))
+                .fetch();
+        Set<Long> messageIds = unread.stream()
+                .map(Record2::value1)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (messageIds.isEmpty()) {
             return 0;
         }
         LocalDateTime now = LocalDateTime.now();
-        // 1) 回执批量置已读（单条语句）
-        dsl.update(RC.table())
-                .set(RC.field("is_read", Integer.class), 1)
-                .set(RC.field("read_at", LocalDateTime.class), now)
-                .where(SqlWriters.withTenant(RC, DSL.and(
-                        RC.field("user_id", Long.class).eq(userId),
-                        RC.field("is_read", Integer.class).eq(0))))
-                .execute();
-        // 2) 各消息已读数按本次回执数累加（单条 CASE 语句，替代逐消息 UPDATE）
+        Map<Long, Integer> changedPerMessage = new HashMap<>();
+        for (Long messageId : messageIds) {
+            int changed = dsl.update(RC.table())
+                    .set(RC.field("is_read", Integer.class), 1)
+                    .set(RC.field("read_at", LocalDateTime.class), now)
+                    .where(SqlWriters.withTenant(RC, DSL.and(
+                            RC.field("user_id", Long.class).eq(userId),
+                            RC.field("message_id", Long.class).eq(messageId),
+                            DSL.coalesce(RC.field("is_read", Integer.class), 0).ne(1))))
+                    .execute();
+            if (changed > 0) {
+                changedPerMessage.put(messageId, changed);
+            }
+        }
+        int totalChanged = changedPerMessage.values().stream().mapToInt(Integer::intValue).sum();
+        if (totalChanged == 0) {
+            return 0; // 并发请求已抢先完成全部跃迁，不再累加
+        }
+        // 必须是「历史累计值 + 本次实际跃迁增量」，不能用快照数覆盖或重复累加
         var msgId = MSG.field("id", Long.class);
         var readCount = MSG.field("read_count", Integer.class);
         CaseStep<Integer> step = null;
-        for (Map.Entry<Long, Long> e : perMessage.entrySet()) {
-            step = (step == null ? DSL.when(msgId.eq(e.getKey()), e.getValue().intValue())
-                    : step.when(msgId.eq(e.getKey()), e.getValue().intValue()));
+        for (Map.Entry<Long, Integer> e : changedPerMessage.entrySet()) {
+            step = (step == null ? DSL.when(msgId.eq(e.getKey()), e.getValue())
+                    : step.when(msgId.eq(e.getKey()), e.getValue()));
         }
-        // 必须是「历史累计值 + 本次回执增量」。早期实现直接把 CASE 结果 SET 给 read_count，
-        // 等于用本次批量已读数覆盖掉此前由 markRead 逐条累计的值，导致发件侧已读统计回退。
         dsl.update(MSG.table())
                 .set(readCount, readCount.coalesce(0).plus(step.otherwise(0)))
-                .where(SqlWriters.withTenant(MSG, msgId.in(perMessage.keySet())))
+                .where(SqlWriters.withTenant(MSG, msgId.in(changedPerMessage.keySet())))
                 .execute();
-        return perMessage.values().stream().mapToInt(Long::intValue).sum();
+        return totalChanged;
     }
 
     // ------------------------------------------------------------------
