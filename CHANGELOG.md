@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- CMS 栏目移至根级：`CmsCategoryService.update` 在目标 `parent_id` 为空时改用
+  `SqlWriters.updateByIdWithNulls` 显式置空，避免 `updateById` 跳过 null 导致栏目仍挂在原父级下
 - 告警指标租户隔离：`MetricSampler.countErrorLogs` 原生计数查询补齐
   `SqlWriters.withTenant`，与异步审计写入的租户作用域保持一致，避免强制隔离下其他租户的
   错误日志触发本租户 `ERROR_LOG_COUNT` 告警

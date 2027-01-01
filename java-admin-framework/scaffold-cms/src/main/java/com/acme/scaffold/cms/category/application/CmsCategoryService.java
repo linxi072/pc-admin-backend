@@ -96,11 +96,16 @@ public class CmsCategoryService {
         existing.setCategoryCode(req.getCategoryCode());
         existing.setCategoryName(req.getCategoryName());
         existing.setDescription(req.getDescription());
-        existing.setParentId(normalizeParentId(req.getParentId()));
+        existing.setParentId(parentId);
         existing.setSortNo(req.getSortNo() == null ? 0 : req.getSortNo());
         existing.setStatus(CmsStatus.requireCategoryStatus(req.getStatus()));
         existing.setUpdatedBy(currentOperator());
-        SqlWriters.updateById(dsl, CATEGORY, existing.getId(), existing);
+        if (parentId == null) {
+            // 移至根栏目需显式清空 parent_id：updateById 跳过 null 字段会使原父级引用残留
+            SqlWriters.updateByIdWithNulls(dsl, CATEGORY, existing.getId(), existing, Set.of("parent_id"));
+        } else {
+            SqlWriters.updateById(dsl, CATEGORY, existing.getId(), existing);
+        }
     }
 
     /**
