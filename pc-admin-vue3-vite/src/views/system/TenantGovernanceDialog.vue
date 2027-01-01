@@ -31,8 +31,8 @@
         <el-form :model="backfillForm" label-width="160px">
           <el-form-item :label="'归位目标租户 ID'" required>
             <el-input
-              v-model.number="backfillForm.targetTenantId"
-              type="number"
+              v-model="backfillForm.targetTenantId"
+              inputmode="numeric"
               :placeholder="'请输入目标租户 ID'"
             />
           </el-form-item>
@@ -52,15 +52,15 @@
         <el-form :model="reassignForm" label-width="160px">
           <el-form-item :label="'迁移源租户 ID'">
             <el-input
-              v-model.number="reassignForm.fromTenantId"
-              type="number"
+              v-model="reassignForm.fromTenantId"
+              inputmode="numeric"
               :placeholder="'选填'"
             />
           </el-form-item>
           <el-form-item :label="'迁移目标租户 ID'" required>
             <el-input
-              v-model.number="reassignForm.toTenantId"
-              type="number"
+              v-model="reassignForm.toTenantId"
+              inputmode="numeric"
               :placeholder="'请输入目标租户 ID'"
             />
           </el-form-item>
@@ -111,10 +111,17 @@ const active = ref('overview')
 const loading = ref(false)
 const overview = ref([])
 
-const backfillForm = reactive({ targetTenantId: null })
+// 租户 ID 为 18 位雪花 BIGINT：统一以十进制字符串透传，避免 v-model.number / parseFloat
+// 舍入后命中错误租户并不可回滚地改写全量数据的 tenant_id
+const backfillForm = reactive({ targetTenantId: '' })
 const backfillLoading = ref(false)
-const reassignForm = reactive({ fromTenantId: null, toTenantId: null, tables: [] })
+const reassignForm = reactive({ fromTenantId: '', toTenantId: '', tables: [] })
 const reassignLoading = ref(false)
+
+function validTenantId(value, allowZero = false) {
+  const s = String(value ?? '').trim()
+  return (allowZero ? /^(0|[1-9]\d{0,18})$/ : /^[1-9]\d{0,18}$/).test(s)
+}
 
 // 业务表名候选：从总览中各租户 tableCounts 的 key 并集推导，驱动迁移表的下拉多选。
 const tableOptions = computed(() => {
@@ -145,13 +152,14 @@ async function loadOverview() {
 }
 
 async function onBackfill() {
-  if (!backfillForm.targetTenantId) {
-    ElMessage.warning('请输入目标租户 ID')
+  const targetTenantId = String(backfillForm.targetTenantId ?? '').trim()
+  if (!validTenantId(targetTenantId)) {
+    ElMessage.warning('请输入合法的十进制目标租户 ID')
     return
   }
   backfillLoading.value = true
   try {
-    const res = await backfillTenantData({ targetTenantId: backfillForm.targetTenantId })
+    const res = await backfillTenantData({ targetTenantId })
     ElMessage.success(`存量归位完成，影响 ${res.affectedRows} 行`)
     await loadOverview()
   } catch (e) {
@@ -162,15 +170,21 @@ async function onBackfill() {
 }
 
 async function onReassign() {
-  if (!reassignForm.toTenantId) {
-    ElMessage.warning('请输入目标租户 ID')
+  const fromRaw = String(reassignForm.fromTenantId ?? '').trim()
+  const toTenantId = String(reassignForm.toTenantId ?? '').trim()
+  if (fromRaw && !validTenantId(fromRaw, true)) {
+    ElMessage.warning('迁移源租户 ID 格式不正确')
+    return
+  }
+  if (!validTenantId(toTenantId)) {
+    ElMessage.warning('请输入合法的十进制目标租户 ID')
     return
   }
   reassignLoading.value = true
   try {
     const res = await reassignTenantData({
-      fromTenantId: reassignForm.fromTenantId || null,
-      toTenantId: reassignForm.toTenantId,
+      fromTenantId: fromRaw || null,
+      toTenantId,
       tables: reassignForm.tables && reassignForm.tables.length ? reassignForm.tables : null
     })
     ElMessage.success(`跨租户迁移完成，影响 ${res.affectedRows} 行`)

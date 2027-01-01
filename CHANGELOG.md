@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 租户治理 ID 精度：`TenantGovernanceDialog` 移除 `v-model.number` 与 `type="number"`，
+  归位/迁移的租户 ID 以十进制字符串透传并校验格式，避免 18 位雪花 ID 经 `parseFloat`
+  舍入后命中错误租户执行不可回滚的数据改写
 - 网关排空超时护栏：`KafkaRecordSender.flush` 改为守护线程执行 `KafkaProducer.flush()`
   并按 `timeoutMs` 限时 join，避免 Kafka broker 不可达时无界阻塞使
   `GatewayNode` 的「超时强制退出」排空步骤失效
