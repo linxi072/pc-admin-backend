@@ -421,22 +421,28 @@ function onExportCsv() {
 }
 
 // ---------------- 数据加载 ----------------
+let unmounted = false
+
 async function loadMeta() {
   try {
     const res = await jobMeta()
+    if (unmounted) return
     meta.schedulerAvailable = !!res?.schedulerAvailable
     meta.smallestIntervalSeconds = res?.smallestIntervalSeconds || 5
   } catch (e) {
     // 元信息为可选增强，失败不阻塞列表
   } finally {
-    metaLoaded.value = true
+    if (!unmounted) metaLoaded.value = true
   }
 }
 
 async function loadHandlers() {
   try {
-    handlers.value = (await jobHandlers()) || []
+    const list = (await jobHandlers()) || []
+    if (unmounted) return
+    handlers.value = list
   } catch (e) {
+    if (unmounted) return
     handlers.value = []
   }
 }
@@ -445,12 +451,14 @@ async function loadHandlers() {
 async function loadAllJobs() {
   try {
     const res = await jobPage({ page: 1, size: 1000 })
+    if (unmounted) return
     const list = res?.records || []
     allJobs.value = list
     const map = {}
     for (const j of list) map[String(j.id)] = j.jobName
     jobNameMap.value = map
   } catch (e) {
+    if (unmounted) return
     allJobs.value = []
     jobNameMap.value = {}
   }
@@ -460,6 +468,7 @@ let loadSeq = 0
 
 async function load() {
   const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const res = await jobPage({
@@ -470,15 +479,15 @@ async function load() {
       page: query.page,
       size: query.size
     })
-    if (seq !== loadSeq) return
+    if (stale()) return
     rows.value = res?.records || []
     total.value = res?.total || 0
   } catch (e) {
-    if (seq !== loadSeq) return
+    if (stale()) return
     rows.value = []
     total.value = 0
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -694,18 +703,20 @@ let logSeq = 0
 
 async function openLogs(row) {
   const seq = ++logSeq
+  const stale = () => seq !== logSeq || !logDialog.visible || unmounted
   logDialog.visible = true
   logDialog.loading = true
   logDialog.jobName = row.jobName
   logDialog.rows = []
   try {
     const res = await jobLogs(row.id, { page: 1, size: 30 })
-    if (seq !== logSeq || !logDialog.visible) return
+    if (stale()) return
     logDialog.rows = res?.records || []
   } catch (e) {
-    if (seq === logSeq) logDialog.rows = []
+    if (stale()) return
+    logDialog.rows = []
   } finally {
-    if (seq === logSeq) logDialog.loading = false
+    if (!stale()) logDialog.loading = false
   }
 }
 
@@ -734,9 +745,15 @@ const logChartOption = computed(() => {
 
 onMounted(async () => {
   await Promise.all([loadMeta(), loadHandlers(), loadAllJobs()])
+  if (unmounted) return
   load()
 })
-onBeforeUnmount(stopTimer)
+onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
+  logSeq++
+  stopTimer()
+})
 </script>
 
 <style scoped>

@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 定时任务视图卸载守卫：`JobListView` 在卸载时作废列表/日志代次并停止轮询，
+  异步挂载初始化完成后检查卸载标记，避免慢初始化后仍启动轮询定时器与旧响应回写
 - 代码生成与混沌控制面异步守卫：`ScaffoldView.onGenerate` 与 `CodegenView.onDownload`
   补在途防重，三视图卸载时作废旧在途代次；`ChaosView.load` 补请求代次与卸载守卫，
   避免快速刷新/操作后旧故障列表回写
