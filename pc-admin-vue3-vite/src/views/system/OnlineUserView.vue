@@ -393,7 +393,11 @@ function resetQuery() {
 // 强制下线（单个 / 批量，二次确认）
 // ------------------------------------------------------------------
 
+let acting = false
+let unmounted = false
+
 async function onForceLogout(targets) {
+  if (acting || unmounted) return
   const list = Array.isArray(targets) ? targets : [targets]
   const selfIncluded = list.some(isCurrentDevice)
   let msg = `确认强制下线所选 ${list.length} 个会话吗？相关设备上的登录状态将立即失效，需重新登录。`
@@ -410,13 +414,18 @@ async function onForceLogout(targets) {
   } catch (e) {
     return // 用户取消
   }
+  if (acting || unmounted) return
+  acting = true
   try {
     const n = await forceLogout(list.map((r) => r.id))
+    if (unmounted) return
     ElMessage.success(`已强制下线 ${n} 个会话`)
     selection.value = []
     await load()
   } catch (e) {
     /* 拦截器已提示 */
+  } finally {
+    acting = false
   }
 }
 
@@ -438,8 +447,9 @@ function openRestrict(row) {
 }
 
 async function onSubmitRestrict() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   if (!(await validateOrWarn(restrictFormRef.value))) return
+  if (unmounted) return
   const duration = durationLabel(restrictForm.durationMinutes)
   try {
     await ElMessageBox.confirm(
@@ -452,12 +462,14 @@ async function onSubmitRestrict() {
   } catch (e) {
     return // 用户取消
   }
+  if (saving.value || unmounted) return
   saving.value = true
   try {
     await restrictLogin(restrictTarget.userId, {
       durationMinutes: restrictForm.durationMinutes,
       reason: restrictForm.reason
     })
+    if (unmounted) return
     ElMessage.success('已设置限制登录，相关会话已强制下线')
     restrictVisible.value = false
     await load()
@@ -508,6 +520,7 @@ function resetRestrictionQuery() {
 }
 
 async function onRelease(row) {
+  if (acting || unmounted) return
   try {
     await ElMessageBox.confirm(
       `确认解除账号「${row.username}」的登录限制吗？解除后该账号可立即重新登录。`,
@@ -517,12 +530,17 @@ async function onRelease(row) {
   } catch (e) {
     return // 用户取消
   }
+  if (acting || unmounted) return
+  acting = true
   try {
     const n = await releaseRestriction(row.userId)
+    if (unmounted) return
     ElMessage.success(`已解除 ${n} 条限制`)
     await loadRestrictions()
   } catch (e) {
     /* 拦截器已提示 */
+  } finally {
+    acting = false
   }
 }
 
@@ -600,6 +618,7 @@ function onRefreshIntervalChange() {
 
 onMounted(load)
 onUnmounted(() => {
+  unmounted = true
   stopRefresh()
   // 作废旧在途请求，避免组件卸载后继续写响应式状态
   loadSeq++
