@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 运维大盘与流程监控异步守卫：`OpsDashboardView` 为总览/趋势加载加请求代次与卸载守卫，
+  `WorkflowMonitorView` 为统计/实例/超时任务/版本链加载补齐代次、查询快照与卸载守卫，
+  避免快速切换条件或离开路由后旧响应覆盖新状态与残留 loading 态
 - 追踪路由属性上下文路径归一：`OtlpTracingFilter.safePath` 改用 `ServletPaths.withinApplication`，
   使 span 名称与 `http.route` 与控制器应用内部路径口径一致；补充 `OtlpTracingFilterRouteTest`（2 例）
 - 低代码表单数值有限性校验：`formSchema` 的 `makeNumberRangeValidator` 与 `validateForm`

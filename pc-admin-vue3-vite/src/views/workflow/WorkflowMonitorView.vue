@@ -204,7 +204,7 @@
 
 <script setup>
 
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Refresh, Bell } from '@element-plus/icons-vue'
 import {
@@ -217,6 +217,7 @@ import {
 } from '@/api/workflow'
 
 const activeTab = ref('instances')
+let unmounted = false
 
 // ---- 统计 ----
 const stats = reactive({
@@ -227,9 +228,13 @@ const stats = reactive({
   todayFinished: 0
 })
 
+let statsSeq = 0
+
 async function loadStats() {
+  const seq = ++statsSeq
   try {
     const s = await monitorStats()
+    if (seq !== statsSeq || unmounted) return
     Object.assign(stats, s)
   } catch (e) {
     /* 拦截器已统一提示 */
@@ -251,19 +256,25 @@ function instanceStatusTag(s) {
   return map[s] || { type: 'info', label: s || '--' }
 }
 
+let instanceSeq = 0
+
 async function loadInstances() {
+  const seq = ++instanceSeq
+  const query = {
+    page: instanceQuery.page,
+    size: instanceQuery.size,
+    status: instanceQuery.status || undefined,
+    keyword: instanceQuery.keyword || undefined
+  }
+  const stale = () => seq !== instanceSeq || unmounted
   instanceLoading.value = true
   try {
-    const page = await runningInstances({
-      page: instanceQuery.page,
-      size: instanceQuery.size,
-      status: instanceQuery.status || undefined,
-      keyword: instanceQuery.keyword || undefined
-    })
+    const page = await runningInstances(query)
+    if (stale()) return
     instanceRows.value = page.records || []
     instanceTotal.value = page.total || 0
   } finally {
-    instanceLoading.value = false
+    if (!stale()) instanceLoading.value = false
   }
 }
 
@@ -291,14 +302,20 @@ const overdueRows = ref([])
 const overdueTotal = ref(0)
 const overdueQuery = reactive({ page: 1, size: 10 })
 
+let overdueSeq = 0
+
 async function loadOverdue() {
+  const seq = ++overdueSeq
+  const query = { page: overdueQuery.page, size: overdueQuery.size }
+  const stale = () => seq !== overdueSeq || unmounted
   overdueLoading.value = true
   try {
-    const page = await overdueTasks({ page: overdueQuery.page, size: overdueQuery.size })
+    const page = await overdueTasks(query)
+    if (stale()) return
     overdueRows.value = page.records || []
     overdueTotal.value = page.total || 0
   } finally {
-    overdueLoading.value = false
+    if (!stale()) overdueLoading.value = false
   }
 }
 
@@ -333,7 +350,7 @@ async function loadVersions() {
     return
   }
   const seq = ++versionSeq
-  const stale = () => seq !== versionSeq || key !== versionKey.value
+  const stale = () => seq !== versionSeq || key !== versionKey.value || unmounted
   versionLoading.value = true
   try {
     const list = await definitionVersions(key)
@@ -366,15 +383,22 @@ function onTabChange(name) {
 
 onMounted(async () => {
   await Promise.all([loadStats(), loadInstances(), loadOverdue()])
+  if (unmounted) return
   try {
     definitions.value = (await listDefinitions()) || []
+    if (unmounted) return
     if (definitions.value.length > 0) {
       versionKey.value = definitions.value[0].processKey
       await loadVersions()
     }
   } catch (e) {
+    if (unmounted) return
     definitions.value = []
   }
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
 })
 </script>
 

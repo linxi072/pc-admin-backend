@@ -107,7 +107,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import BaseChart from '@/components/BaseChart.vue'
 import DrillDrawer from '@/components/DrillDrawer.vue'
 import { dashboardOverview, dashboardTrend } from '@/api/dashboard'
@@ -259,25 +259,32 @@ function formatDateTime(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+let overviewSeq = 0
+let trendSeq = 0
+let unmounted = false
+const staleOverview = (seq) => seq !== overviewSeq || unmounted
+
 async function loadOverview() {
+  const seq = ++overviewSeq
   overviewLoading.value = true
   overviewError.value = ''
   try {
-    overview.value = await dashboardOverview()
+    const data = await dashboardOverview()
+    if (staleOverview(seq)) return
+    overview.value = data
   } catch (e) {
+    if (staleOverview(seq)) return
     overview.value = null
     overviewError.value = e.message || '运营总览加载失败'
   } finally {
-    overviewLoading.value = false
+    if (!staleOverview(seq)) overviewLoading.value = false
   }
 }
-
-let trendSeq = 0
 
 async function loadTrend() {
   const d = days.value
   const seq = ++trendSeq
-  const stale = () => seq !== trendSeq || d !== days.value
+  const stale = () => seq !== trendSeq || d !== days.value || unmounted
   trendLoading.value = true
   trendError.value = ''
   try {
@@ -296,6 +303,10 @@ async function loadTrend() {
 onMounted(() => {
   loadOverview()
   loadTrend()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
 })
 </script>
 
