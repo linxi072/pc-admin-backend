@@ -322,8 +322,9 @@ function connectReal() {
     reconnectTimer = null
   }
   const url = `${wsBase()}?token=${encodeURIComponent(authState.token)}`
+  let socket
   try {
-    ws = new WebSocket(url)
+    socket = new WebSocket(url)
   } catch (e) {
     // 构造失败（非法 URL / 环境无 WebSocket）：同样必须安排重试，不得静默放弃。
     ws = null
@@ -331,19 +332,24 @@ function connectReal() {
     scheduleReconnect()
     return
   }
+  ws = socket
   setState(nextState('start'))
-  ws.binaryType = 'arraybuffer'
-  ws.onopen = () => {
+  socket.binaryType = 'arraybuffer'
+  // 所有回调绑定到本次连接实例并校验 ws === socket：
+  // 会话切换/重连后，旧连接的迟到 open/message/close 不得清空或操作新 socket
+  socket.onopen = () => {
+    if (ws !== socket) return
     retryAttempt = RESET_ATTEMPT // 连接成功，退避计数复位
     setState(nextState('open'))
     if (heartbeatTimer) clearInterval(heartbeatTimer)
     heartbeatTimer = setInterval(() => {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(encodePing())
+      if (ws === socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(encodePing())
       }
     }, 30000)
   }
-  ws.onmessage = (ev) => {
+  socket.onmessage = (ev) => {
+    if (ws !== socket) return
     const raw = ev.data
     if (typeof raw === 'string') {
       // 兼容旧服务端文本语义：'pong' 为心跳回应，其余按 JSON 业务消息处理
@@ -362,7 +368,8 @@ function connectReal() {
     }
     // Blob（binaryType 未生效的极端情况）忽略
   }
-  ws.onclose = () => {
+  socket.onclose = () => {
+    if (ws !== socket) return
     ws = null
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer)
@@ -370,9 +377,10 @@ function connectReal() {
     }
     scheduleReconnect() // 断线按退避重连（内部判断 started）
   }
-  ws.onerror = () => {
+  socket.onerror = () => {
+    if (ws !== socket) return
     try {
-      if (ws) ws.close() // 交给 onclose 统一走重连
+      socket.close() // 交给 onclose 统一走重连
     } catch (e) {
       // ignore
     }

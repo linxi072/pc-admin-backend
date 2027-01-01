@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 实时 WebSocket 实例隔离：`realtime.js` 的 open/message/close/error 回调绑定到当次
+  `WebSocket` 实例并校验 `ws === socket`，防止会话切换或重连后旧连接的迟到事件清空/操作新连接；
+  补充 `realtimeSocket.test.js` 回归
 - 菜单加载并发去重：`store/auth.js` 对同会话在途 `loadMenus()` 复用同一 Promise，
   避免路由守卫并发导航互相作废旧代次并读到空菜单误跳工作台；`loadMenus` 改为返回本代次
   实际解析的菜单树，补充 `auth.test.js` 并发回归
