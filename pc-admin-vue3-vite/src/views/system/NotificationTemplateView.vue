@@ -500,6 +500,8 @@ async function openPreview(row) {
 function closePreview() {
   previewSeq++
   renderSeq++
+  // 关闭弹窗会使在途渲染请求的代次失效，需在此无条件复位按钮加载态
+  previewing.value = false
   previewRow.value = null
   previewVariables.value = []
   previewMissing.value = []

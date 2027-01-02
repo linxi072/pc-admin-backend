@@ -362,7 +362,9 @@ async function load(silent = false) {
     // 401 由 http 拦截器统一跳登录；其余错误已提示
     if (e?.response?.status !== 401) rows.value = []
   } finally {
-    if (seq === loadSeq && !isSilent) loading.value = false
+    // 静默刷新与手动查询共用 loadSeq：仅由最后一次请求复位 loading，
+    // 否则手动查询在途时被静默刷新顶掉代次会导致表格永久遮罩
+    if (seq === loadSeq) loading.value = false
   }
 }
 

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 前端加载态卡死修复：`NotificationTemplateView.closePreview` 在关闭预览弹窗时无条件复位
+  `previewing`，避免渲染请求代次失效后按钮永久 loading；`OnlineUserView.load` 由最后一次请求
+  统一复位 `loading`，避免手动查询在途时被自动刷新的静默请求顶掉代次导致表格永久遮罩
 - 改密 / 重置凭证版本单调保护：`UserAccountPatch.tokenVersion` 改为「最低目标版本」语义，
   `UserAccountDataAdapter.updateById` 以条件更新 `token_version < ? OR token_version IS NULL` 单调抬高，
   避免基于读取快照计算的绝对版本覆盖并发登出 / 禁用已抬高的版本而复活旧令牌
