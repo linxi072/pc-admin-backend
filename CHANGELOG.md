@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 验证码算术题参数钳制：`ArithmeticRules.draw` 将操作数上界钳制到 `[1, MAX_ADD_OPERAND]` / `[1, MAX_MULTIPLY_OPERAND]`，
+  避免零/负配置导致匿名验证码端点 500 或超上界配置引发 `int` 乘积溢出、题目答案失真；补边界与溢出单测
 - 改密与忘记密码令牌版本缓存失效：`AuthService` 直写 `token_version` 后同步调用 `TokenVersionService.invalidateUser`
   并挂 `afterCommit` 二次失效，封闭旧 access token 在 30s 缓存窗口内仍有效的风险；补缓存代次单测
 - XLSX 导入列号溢出防护：`XlsxDataReader.columnIndex` 改用 `long` 累加并按 Excel 列上限 XFD 拒绝超限引用，

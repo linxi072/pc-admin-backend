@@ -18,6 +18,11 @@ import java.util.Random;
  */
 public final class ArithmeticRules {
 
+    /** 乘法 / 除法操作数上界：46340² = 2147395600 ≤ Integer.MAX_VALUE，避免 int 乘积溢出。 */
+    public static final int MAX_MULTIPLY_OPERAND = 46340;
+    /** 加法 / 减法操作数上界：保证 a + b 不突破 int 上界。 */
+    public static final int MAX_ADD_OPERAND = Integer.MAX_VALUE / 2;
+
     private ArithmeticRules() {
     }
 
@@ -61,11 +66,14 @@ public final class ArithmeticRules {
      * 随机抽取一道题。
      *
      * @param random  随机源（生产传 SecureRandom，测试可传种子化 Random）
-     * @param addMax  加法 / 减法操作数上界（∈ [1, addMax]）
-     * @param mulMax  乘法 / 除法操作数上界（∈ [1, mulMax]；除法除数 ∈ [2, mulMax]）
+     * @param addMax  加法 / 减法操作数上界（钳制到 [1, {@link #MAX_ADD_OPERAND}]）
+     * @param mulMax  乘法 / 除法操作数上界（钳制到 [1, {@link #MAX_MULTIPLY_OPERAND}]；除法除数 ∈ [2, mulMax]）
      * @param allowed 允许的运算符集合；null 或空表示四则全集
      */
     public static Problem draw(Random random, int addMax, int mulMax, List<Operator> allowed) {
+        // 配置非法（0 / 负数）或超上界时钳制到安全区间：匿名验证码端点不得因配置错误 500 或算出溢出答案
+        int safeAddMax = Math.min(Math.max(addMax, 1), MAX_ADD_OPERAND);
+        int safeMulMax = Math.min(Math.max(mulMax, 1), MAX_MULTIPLY_OPERAND);
         List<Operator> ops = (allowed == null || allowed.isEmpty())
                 ? List.of(Operator.values())
                 : List.copyOf(allowed);
@@ -75,13 +83,13 @@ public final class ArithmeticRules {
         int answer;
         switch (op) {
             case ADD -> {
-                a = rand(random, addMax);
-                b = rand(random, addMax);
+                a = rand(random, safeAddMax);
+                b = rand(random, safeAddMax);
                 answer = a + b;
             }
             case SUB -> {
-                a = rand(random, addMax);
-                b = rand(random, addMax);
+                a = rand(random, safeAddMax);
+                b = rand(random, safeAddMax);
                 if (a < b) {
                     int t = a;
                     a = b;
@@ -90,14 +98,14 @@ public final class ArithmeticRules {
                 answer = a - b;
             }
             case MUL -> {
-                a = rand(random, mulMax);
-                b = rand(random, mulMax);
+                a = rand(random, safeMulMax);
+                b = rand(random, safeMulMax);
                 answer = a * b;
             }
             case DIV -> {
-                // 除数 ∈ [2, mulMax]；mulMax < 2 时退化为固定除数 2，避免 nextInt 非正参
-                b = mulMax > 2 ? random.nextInt(mulMax - 1) + 2 : 2;
-                int quotient = rand(random, mulMax); // 商 ∈ [1, mulMax]
+                // 除数 ∈ [2, safeMulMax]；safeMulMax < 2 时退化为固定除数 2，避免 nextInt 非正参
+                b = safeMulMax > 2 ? random.nextInt(safeMulMax - 1) + 2 : 2;
+                int quotient = rand(random, safeMulMax); // 商 ∈ [1, safeMulMax]
                 a = b * quotient;
                 answer = quotient;
             }
