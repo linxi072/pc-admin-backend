@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>设计要点：
  * <ul>
- *   <li>token 为一次性：校验成功后即销毁，重放同一 token 无效；</li>
+ *   <li>token 为一次性：任意一次校验后即销毁（含错误答案），重放或暴力猜测均无效；</li>
  *   <li>带过期时间（{@link CaptchaProperties#getExpireSeconds()}）；</li>
  *   <li>纯内存存储，适用于单实例；多实例部署可替换为 Redis（按 token 维度共享）；</li>
  *   <li>出题与计分委托 {@link ArithmeticRules} 纯函数：减法保证非负、除法保证整除，与 Spring 解耦便于离线单测。</li>
@@ -88,7 +88,7 @@ public class CaptchaService {
 
     /**
      * 校验验证码：token 缺失 / 答案缺失 / 不存在 / 已过期 / 不匹配 均返回 false。
-     * 校验成功会立即销毁 token（单次有效，防止重放）。
+     * 无论答案是否正确，校验都会立即销毁 token（单次有效，防止重放与暴力猜测）。
      */
     public boolean verify(String token, String answer) {
         if (token == null || answer == null || answer.isBlank()) {

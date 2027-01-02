@@ -12,7 +12,8 @@ class SqlLikeAndNotInTest {
 
     @Test
     void sqlLikeShouldEscapeWildcardsAndBackslash() {
-        assertEquals("%a\\\\%\\_b%", SqlLike.contains("a\\%_b"));
+        // 输入中的反斜杠自身也须转义：a\%_b → %a\\\%\_b%（ESCAPE '\' 下逐字匹配）
+        assertEquals("%a\\\\\\%\\_b%", SqlLike.contains("a\\%_b"));
         assertEquals("%user\\_1%", SqlLike.contains("user_1"));
         assertEquals("%%", SqlLike.contains(null));
     }

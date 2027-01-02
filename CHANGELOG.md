@@ -24,6 +24,13 @@
 
 ### Fixed
 
+- 单测契约与桩实现对齐：修正 `SqlWritersPageTest`（count 经 `select` 取单行）、
+  `SqlLikeAndNotInTest`（反斜杠转义预期）、`DataScopeConditionsTenantTest`（MyBatis `#{binds[n]}` 占位
+  与主查询租户作用域）、`CsvExporterTest`（同行单元格前缀）、`AlertInboxRulesTest`（severity 小写归一）、
+  `ReplayNonceServiceTest`（LRU 淘汰方向与断言极性）、`CaptchaServiceTest`（错误答案亦消费 token）、
+  `WorkflowDesignThresholdTest`（`0.56 × 50 = 28`）、`WorkflowServiceTenantCheckTest`（`List.of` 禁 null）、
+  `DataSourceRegistryTest`（仅校验已注册连接池关闭）；同步对齐 `CaptchaService` 文档描述。
+  离线反射运行器全量回归从 178/23 提升至 194/7（剩余 7 例均为运行器不支持 `@TempDir` / MDC 绑定）
 - 混沌故障 Ant 路径模式校验：`ChaosRegistry.validatePattern` 增加花括号配对检查，
   拒绝 `/api/{id` 这类 `AntPathMatcher` 静默按字面量处理、永不命中预期请求的畸形模式
 - 告警评估陈旧快照防护：`AlertRuleService.evaluateRule` 在触发前回查 `store.findById` 复核规则

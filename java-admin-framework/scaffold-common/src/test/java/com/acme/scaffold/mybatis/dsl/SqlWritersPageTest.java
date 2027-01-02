@@ -22,6 +22,11 @@ class SqlWritersPageTest {
 
         @Override
         public List<Map<String, Object>> select(DynamicStatement statement) {
+            String sql = statement.getSql();
+            // count 查询经 select(...) 取单行结果；selectCalls 只统计分页数据查询次数
+            if (sql != null && sql.toLowerCase(java.util.Locale.ROOT).startsWith("select count(*)")) {
+                return List.of(Map.of("__mb0", count));
+            }
             selectCalls++;
             return List.of();
         }

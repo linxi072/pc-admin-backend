@@ -20,7 +20,7 @@ class WorkflowDesignThresholdTest {
         // 旧实现 Math.ceil 会错误抬高一格，导致整除比例多要求一人审批
         assertEquals(7, WorkflowDesignService.computeThreshold(ratioNode("0.28"), 25));
         assertEquals(7, WorkflowDesignService.computeThreshold(ratioNode("0.07"), 100));
-        assertEquals(14, WorkflowDesignService.computeThreshold(ratioNode("0.56"), 50));
+        assertEquals(28, WorkflowDesignService.computeThreshold(ratioNode("0.56"), 50));
     }
 
     @Test

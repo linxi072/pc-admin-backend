@@ -15,8 +15,11 @@ class CaptchaServiceTest {
         CaptchaService.Captcha c = service.generate();
 
         assertFalse(service.verify(c.token(), String.valueOf(c.answer() + 1)));
-        assertTrue(service.verify(c.token(), String.valueOf(c.answer())));
-        assertFalse(service.verify(c.token(), String.valueOf(c.answer())));
+        assertFalse(service.verify(c.token(), String.valueOf(c.answer())),
+                "错误答案同样消费 token，防止对同一验证码反复猜测");
+        CaptchaService.Captcha next = service.generate();
+        assertTrue(service.verify(next.token(), String.valueOf(next.answer())));
+        assertFalse(service.verify(next.token(), String.valueOf(next.answer())));
         assertEquals(0, service.pendingCount());
     }
 

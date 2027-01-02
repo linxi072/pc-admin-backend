@@ -14,7 +14,8 @@ class AlertInboxRulesTest {
     @Test
     void filterAndSummarizeShareBoundedNormalizedSeverityKey() {
         String longSeverity = "P1-VERY-HIGH-PRIORITY-ALERT-SEVERITY-LABEL-EXCEEDING-THIRTY-TWO-CHARS";
-        String prefix = longSeverity.substring(0, AlertInboxRules.MAX_SEVERITY_LEN);
+        String prefix = longSeverity.substring(0, AlertInboxRules.MAX_SEVERITY_LEN)
+                .toLowerCase(java.util.Locale.ROOT);
         AlertInboxEntry longEntry = entry("1", "  " + longSeverity + "  ", "firing");
         AlertInboxEntry unknownEntry = entry("2", null, "resolved");
         List<AlertInboxEntry> entries = List.of(longEntry, unknownEntry);

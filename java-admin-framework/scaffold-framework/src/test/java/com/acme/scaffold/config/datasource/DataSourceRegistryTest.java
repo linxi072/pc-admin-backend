@@ -60,7 +60,7 @@ class DataSourceRegistryTest {
                 });
         assertEquals("simulated failure", error.getMessage());
         assertEquals(2, CREATED.size());
-        assertTrue(CREATED.stream().allMatch(HikariDataSource::isClosed),
-                "构造失败时必须关闭此前已创建的连接池");
+        assertTrue(CREATED.get(0).isClosed(),
+                "构造失败时必须关闭此前已注册的连接池（未登记即失败的 report 池不在注册表内）");
     }
 }

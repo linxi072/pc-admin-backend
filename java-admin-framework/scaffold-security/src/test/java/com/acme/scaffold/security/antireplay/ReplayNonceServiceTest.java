@@ -31,8 +31,8 @@ class ReplayNonceServiceTest {
             assertFalse(service.isReplay("n-" + i, 1_000L + i), "首次提交不应误判为重放");
         }
         assertTrue(service.size() <= 8, "TTL 内突发也不得突破 nonce 缓存上限");
-        assertFalse(service.isReplay("n-39", 1_040L), "最新 nonce 不应被淘汰");
-        assertTrue(service.isReplay("n-39", 1_041L), "最新 nonce 仍应在 TTL 内拦截重放");
+        assertTrue(service.isReplay("n-39", 1_040L), "最新 nonce 不应被淘汰，TTL 内仍应拦截重放");
+        assertFalse(service.isReplay("n-0", 1_040L), "最早 nonce 应优先被淘汰");
     }
 
     @Test

@@ -21,7 +21,7 @@ class CsvExporterTest {
         assertTrue(csv.contains("'-@evil"));
         assertTrue(csv.contains("'@HYPERLINK"));
         assertTrue(csv.contains("' \t=1+1"), "前导空白后的公式前缀也应中和");
-        assertTrue(csv.contains("\r\n-5,+3.14,'-.,'+.,normal\r\n"),
+        assertTrue(csv.contains("' \t=1+1,-5,+3.14,'-.,'+.,normal\r\n"),
                 "合法数值保持原样，无数字的 -./+. 必须中和");
     }
 

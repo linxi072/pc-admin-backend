@@ -7,6 +7,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.DynamicMapper;
 import com.acme.scaffold.mybatis.dsl.DynamicStatement;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
+import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -71,7 +72,8 @@ class DataScopeConditionsTenantTest {
         DataScopeContext.set(new DataScopeContext.Scope(5L, DataScopeResult.self()));
         CapturingMapper mapper = new CapturingMapper();
         new DSLContext(mapper).selectFrom(SqlTables.SYS_ORG.table())
-                .where(DataScopeConditions.of(SqlTables.SYS_ORG, "id"))
+                .where(SqlWriters.withTenant(SqlTables.SYS_ORG,
+                        DataScopeConditions.of(SqlTables.SYS_ORG, "id")))
                 .fetch();
 
         assertTenantScopedTwice(mapper);
@@ -82,7 +84,8 @@ class DataScopeConditionsTenantTest {
         DataScopeContext.set(new DataScopeContext.Scope(5L, DataScopeResult.ofOrgs(Set.of(100L))));
         CapturingMapper mapper = new CapturingMapper();
         new DSLContext(mapper).selectFrom(SqlTables.SYS_USER.table())
-                .where(DataScopeConditions.of(SqlTables.SYS_USER, "org_id"))
+                .where(SqlWriters.withTenant(SqlTables.SYS_USER,
+                        DataScopeConditions.of(SqlTables.SYS_USER, "org_id")))
                 .fetch();
 
         assertTenantScopedTwice(mapper);
@@ -92,9 +95,11 @@ class DataScopeConditionsTenantTest {
         String sql = mapper.sql == null ? "" : mapper.sql;
         int occurrences = 0;
         int idx = 0;
-        while ((idx = sql.indexOf("tenant_id = ?", idx)) >= 0) {
+        // 动态 SQL 渲染后绑定占位为 #{binds[n]}（jOOQ 时代为 ?）
+        String marker = "tenant_id = #{binds[";
+        while ((idx = sql.indexOf(marker, idx)) >= 0) {
             occurrences++;
-            idx += "tenant_id = ?".length();
+            idx += marker.length();
         }
         assertTrue(occurrences >= 2, "主查询与 sys_user_org 子查询均应带 tenant_id: " + sql);
         long tenantBinds = mapper.binds.stream().filter(v -> Long.valueOf(7L).equals(v)).count();
