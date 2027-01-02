@@ -70,8 +70,14 @@ public class JobDagService {
     public void onJobSuccess(Long jobId) {
         List<SysJobDO> dependents = dagPort.findDependents(jobId);
         for (SysJobDO dep : dependents) {
-            if (JobStatus.WAITING.name().equals(dep.getStatus()) && isReady(dep)) {
+            if (!JobStatus.WAITING.name().equals(dep.getStatus()) || !isReady(dep)) {
+                continue;
+            }
+            try {
                 triggerReady(dep);
+            } catch (RuntimeException ex) {
+                // 单个下游调度失败不得中断其余就绪下游；失败行已由 triggerReady 条件回滚为 WAITING
+                log.error("驱动就绪下游任务失败 upstreamId={} downstreamId={}", jobId, dep.getId(), ex);
             }
         }
     }

@@ -47,6 +47,8 @@ public class JobExecutor implements JobInvoker {
 
     private static final int MAX_ERROR_LEN = 900;
     private static final int MAX_LOG_ERROR_LEN = 900;
+    /** 下游 DAG 驱动的有限重试次数（应对瞬时 DB/调度注册故障，避免一次性上游成功后下游永久 WAITING）。 */
+    private static final int DAG_TRIGGER_ATTEMPTS = 3;
 
     private final DSLContext dsl;
     private final JobHandlerRegistry handlerRegistry;
@@ -182,15 +184,33 @@ public class JobExecutor implements JobInvoker {
             // 下游依赖须在本次结果提交后驱动，保证 DAG 与落库/日志口径一致
             if (success) {
                 Long jobId = job.getId();
-                EventPublishers.runAfterCommit(() -> {
-                    try {
-                        jobDagService.onJobSuccess(jobId);
-                    } catch (Exception e) {
-                        log.error("任务成功后驱动下游依赖失败（不影响本次执行结果）jobId={}", jobId, e);
-                    }
-                });
+                EventPublishers.runAfterCommit(() -> triggerDependentsWithRetry(jobId));
             }
         });
+    }
+
+    /** 下游 DAG 驱动有限重试：瞬时故障下尽量自愈，连续失败则留可操作日志供人工触发下游。 */
+    private void triggerDependentsWithRetry(Long jobId) {
+        for (int attempt = 1; attempt <= DAG_TRIGGER_ATTEMPTS; attempt++) {
+            try {
+                jobDagService.onJobSuccess(jobId);
+                return;
+            } catch (Exception e) {
+                if (attempt == DAG_TRIGGER_ATTEMPTS) {
+                    log.error("任务成功后驱动下游依赖连续 {} 次失败 jobId={}，请手动触发下游",
+                            attempt, jobId, e);
+                    return;
+                }
+                log.warn("任务成功后驱动下游依赖第 {} 次失败 jobId={}", attempt, jobId, e);
+                try {
+                    Thread.sleep(50L * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    log.error("下游依赖驱动重试被中断 jobId={}", jobId, ie);
+                    return;
+                }
+            }
+        }
     }
 
     /**

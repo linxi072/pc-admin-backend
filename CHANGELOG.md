@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- DAG 下游驱动异常隔离与重试：`JobDagService.onJobSuccess` 逐下游捕获调度异常，
+  避免单个下游失败中断其余就绪依赖；`JobExecutor` 对提交后驱动增加 3 次有限重试，
+  降低一次性上游成功后下游永久停在 WAITING 的风险，连续失败时输出可操作日志
 - 在线会话登记条件更新：`OnlineUserService.registerSession` 更新已有会话时以读取时的
   `offline_reason` 作 CAS 条件并提交 `updated_at`，避免登录短事务与强制下线并发时把
   `OFFLINE` 行复活为 `ONLINE`（不抛异常，保持下线态由 `OnlineSessionFilter` 拦截）
