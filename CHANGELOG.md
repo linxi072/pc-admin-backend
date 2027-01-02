@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 审批目标用户租户归属校验：`WorkflowService` 在发起兜底审批人/主管、转办与委派路径校验目标用户
+  是否在当前租户可见（强制隔离开启时生效），阻断把待办派给其他租户用户的越权审批；补纯函数单测
 - 表单提交统计下推 SQL 聚合：`FormSubmissionService.stats` 改用两列 `groupBy` 查询并显式追加租户作用域，
   不再把含 `data_json` 的全表记录物化到堆内存；补分组归并与名称映射纯函数单测
 - 动态配置读取区分失败与未找到：`ConfigView.onRead` 单独展示 `readError` 错误态，

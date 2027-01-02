@@ -5,6 +5,7 @@ import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
 import com.acme.scaffold.common.idempotency.Idempotent;
+import com.acme.scaffold.common.tenant.TenantEnforcement;
 import com.acme.scaffold.monitor.domain.BusinessMetrics;
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
@@ -31,10 +32,13 @@ import com.acme.scaffold.workflow.instance.dto.TransferTaskRequest;
 import com.acme.scaffold.workflow.support.ApprovalAction;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -89,6 +93,10 @@ public class WorkflowService {
         if (design != null) {
             variables = designService.buildStartVariables(design, principal.userId(), 0L, request.formFields());
         } else {
+            requireSameTenantUsers(request.assigneeUserIds(), "审批人");
+            if (request.managerUserId() != null) {
+                requireSameTenantUsers(List.of(request.managerUserId()), "主管");
+            }
             variables = new HashMap<>(4);
             List<String> assignees = request.assigneeUserIds() == null ? List.of()
                     : request.assigneeUserIds().stream().map(String::valueOf).toList();
@@ -222,6 +230,7 @@ public class WorkflowService {
             throw new BusinessException(CommonErrorCode.CONFLICT,
                     "委派任务需先办结委派并交还原审批人，再由原审批人转办");
         }
+        requireSameTenantUsers(List.of(request.toUserId()), "转办目标用户");
         engine.setAssignee(task.taskId(), request.toUserId());
 
         dsl.update(WF_TASK_EXT.table())
@@ -261,6 +270,7 @@ public class WorkflowService {
         if ("PENDING".equals(task.delegationState())) {
             throw new BusinessException(CommonErrorCode.CONFLICT, "任务已处于委派待办状态，不能重复委派");
         }
+        requireSameTenantUsers(List.of(request.toUserId()), "委派目标用户");
         engine.delegate(task.taskId(), request.toUserId());
 
         dsl.update(WF_TASK_EXT.table())
@@ -588,5 +598,37 @@ public class WorkflowService {
     private InstanceView toInstanceView(WfInstanceExtDO e) {
         return new InstanceView(e.getProcessInstanceId(), e.getBusinessType(), e.getBusinessId(), e.getTitle(),
                 e.getStatus(), e.getStartedAt(), e.getFinishedAt());
+    }
+
+    /**
+     * 校验请求指定的审批目标用户均属于当前租户作用域。
+     * 仅在强制隔离对 {@code sys_user} 生效时执行（含单租户/跨租户旁路自动放行），
+     * 防止发起兜底审批人、转办与委派把待办派给其他租户用户造成越权审批。
+     */
+    private void requireSameTenantUsers(Collection<Long> userIds, String label) {
+        if (!TenantEnforcement.shouldEnforce(USER.name())) {
+            return;
+        }
+        Set<Long> requested = userIds == null ? Set.of()
+                : userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        if (requested.isEmpty()) {
+            return;
+        }
+        List<Long> visible = SqlWriters.fetchList(dsl, USER, SysUserDO.class,
+                SqlWriters.withTenant(USER, USER.field("id", Long.class).in(requested)))
+                .stream().map(SysUserDO::getId).toList();
+        if (hasForeignUsers(requested, visible)) {
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    label + "包含不属于当前租户的用户");
+        }
+    }
+
+    /** 判定目标用户集合中是否存在未被当前租户可见集合覆盖的用户（纯函数）。 */
+    static boolean hasForeignUsers(Collection<Long> requested, Collection<Long> visible) {
+        if (requested == null || requested.isEmpty()) {
+            return false;
+        }
+        Set<Long> visibleSet = visible == null ? Set.of() : new HashSet<>(visible);
+        return requested.stream().filter(Objects::nonNull).anyMatch(id -> !visibleSet.contains(id));
     }
 }
