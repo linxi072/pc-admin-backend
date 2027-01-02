@@ -14,6 +14,8 @@ import com.acme.scaffold.system.profile.dto.ChangePasswordRequest;
 import com.acme.scaffold.system.support.CurrentUserSupport;
 import com.acme.scaffold.system.user.domain.model.SysUserDO;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -59,13 +61,15 @@ public class ProfilePasswordService {
         }
 
         String encoded = passwordEncoder.encode(request.newPassword());
-        SysUserDO patch = new SysUserDO();
-        patch.setPasswordHash(encoded);
-        patch.setPasswordChangedAt(LocalDateTime.now());
-        patch.setPasswordExpired(0);
-        patch.setFailedLoginCount(0);
-        patch.setLockedUntil(null);
-        SqlWriters.updateById(dsl, USER, current.getId(), patch);
+        // 窄列更新：不覆盖 token_version / tenant_id / version / 通知偏好；
+        // 随后由 TokenVersionService 单调递增抬升版本，避免把既有高版本重置为 1 后复活旧令牌
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("password_hash", encoded);
+        patch.put("password_changed_at", LocalDateTime.now());
+        patch.put("password_expired", 0);
+        patch.put("failed_login_count", 0);
+        patch.put("locked_until", null);
+        SqlWriters.updateColumns(dsl, USER, current.getId(), patch);
 
         // 统一走 TokenVersionService 自增：同步失效进程内 30s 缓存，避免改密后旧 token 短暂有效
         tokenVersionService.bumpUser(current.getId());

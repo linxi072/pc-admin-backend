@@ -9,6 +9,8 @@ import com.acme.scaffold.security.user.UserAccount;
 import com.acme.scaffold.security.user.UserAccountDataPort;
 import com.acme.scaffold.security.user.UserAccountPatch;
 import com.acme.scaffold.system.user.domain.model.SysUserDO;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -59,20 +61,34 @@ public class UserAccountDataAdapter implements UserAccountDataPort {
         if (id == null || patch == null) {
             return;
         }
-        // 仅非空字段参与更新（SqlWriters.updateById 跳过 null），与 AuthService 的部分补丁语义一致
-        SysUserDO p = new SysUserDO();
-        p.setPasswordHash(patch.passwordHash());
-        p.setPasswordChangedAt(patch.passwordChangedAt());
-        p.setPasswordExpired(patch.passwordExpired());
-        p.setFailedLoginCount(patch.failedLoginCount());
-        p.setLockedUntil(patch.lockedUntil());
-        p.setLastLoginAt(patch.lastLoginAt());
+        // 窄列更新：仅写非空补丁字段，不把 new SysUserDO() 的默认值
+        // （token_version=1 / failed_login_count=0 / version=0 / tenant_id=0L / 通知偏好）
+        // 写回数据库覆盖并发登出、禁用与登录失败计数抬高的值
+        Map<String, Object> values = new HashMap<>();
+        if (patch.passwordHash() != null) {
+            values.put("password_hash", patch.passwordHash());
+        }
+        if (patch.passwordChangedAt() != null) {
+            values.put("password_changed_at", patch.passwordChangedAt());
+        }
+        if (patch.passwordExpired() != null) {
+            values.put("password_expired", patch.passwordExpired());
+        }
+        if (patch.failedLoginCount() != null) {
+            values.put("failed_login_count", patch.failedLoginCount());
+        }
+        if (patch.lockedUntil() != null) {
+            values.put("locked_until", patch.lockedUntil());
+        }
+        if (patch.lastLoginAt() != null) {
+            values.put("last_login_at", patch.lastLoginAt());
+        }
         // 状态经 F1 通用归一器白名单校验（仅非空时；null 表示本次补丁不改状态，保持既有语义）。
         // 安全层仅产出 ACTIVE/DISABLED/LOCKED，归一为 no-op；异常值在此即被拦截（纵深防御）
         if (patch.status() != null) {
-            p.setStatus(RecordStatus.normalize(patch.status()));
+            values.put("status", RecordStatus.normalize(patch.status()));
         }
-        SqlWriters.updateById(dsl, USER, id, p);
+        SqlWriters.updateColumns(dsl, USER, id, values);
         if (patch.tokenVersion() != null) {
             // 单调递增：改密 / 重置传入的是基于读取快照计算的目标版本，若期间并发登出 / 禁用
             // 已抬高 token_version，绝不能用旧值回写导致旧令牌复活

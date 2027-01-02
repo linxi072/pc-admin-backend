@@ -9,6 +9,7 @@ import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import com.acme.scaffold.security.oauth2.domain.OAuth2TokenDO;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,9 +56,8 @@ public class SqlOAuth2TokenRegistry implements OAuth2TokenRegistry {
         if (existing == null) {
             return;
         }
-        OAuth2TokenDO update = new OAuth2TokenDO();
-        update.setStatus("REVOKED");
-        SqlWriters.updateById(dsl, OT, existing.getId(), update);
+        // 窄列更新：避免 new OAuth2TokenDO() 默认值覆盖 version / tenant_id / deleted
+        SqlWriters.updateColumns(dsl, OT, existing.getId(), Map.of("status", "REVOKED"));
         log.info("OAuth2 令牌已吊销 jti={}", jti);
     }
 
