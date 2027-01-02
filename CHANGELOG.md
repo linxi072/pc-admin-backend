@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 监控与诊断确认操作守卫：`CacheMonitorView`、`ChaosView`、`IdempotencyTab`、
+  `NPlusOneTab`、`TraceTab` 的清理/解除/全部清除操作统一补 `unmounted` 卸载复核、
+  确认后在途复核与加载锁，避免切走页面后残留成功提示、多余请求及重复提交
 - 消息与公告催办按钮加载态修复：`StationMessageView.onRemindUnread` 改用独立 `remindSeq`，
   避免打开回执弹窗推进 `receiptStatsSeq` 后导致 `reminding` 永久卡在 loading；
   `AnnouncementView.onRemindUnread` 的 `finally` 无条件复位 `reminding`（提示仍按目标对象比对）

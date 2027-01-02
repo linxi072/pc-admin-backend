@@ -76,7 +76,7 @@
         <el-table-column prop="description" :label="'用途'" min-width="220" show-overflow-tooltip />
         <el-table-column :label="'操作'" width="110" fixed="right">
           <template #default="{ row }">
-            <el-button type="danger" size="small" :icon="Delete" @click="onClear(row)">{{ '清理' }}</el-button>
+            <el-button type="danger" size="small" :icon="Delete" :loading="clearing" @click="onClear(row)">{{ '清理' }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -97,8 +97,10 @@ import { getCacheStats, clearCache } from '@/api/monitor'
 
 const caches = ref([])
 const loading = ref(false)
+const clearing = ref(false)
 const autoRefresh = ref(false)
 let timer = null
+let unmounted = false
 
 const summary = computed(() => {
   let entries = 0
@@ -121,6 +123,7 @@ const fmtPct = (v) => (v === null || v === undefined ? '--' : `${Number(v).toFix
 // 请求代次屏障：手动刷新与 10s 轮询可能并发，旧快照不得覆盖新结果
 let loadSeq = 0
 async function load() {
+  if (unmounted) return
   const seq = ++loadSeq
   loading.value = true
   try {
@@ -135,6 +138,7 @@ async function load() {
 }
 
 async function onClear(row) {
+  if (clearing.value || unmounted) return
   try {
     await ElMessageBox.confirm(
       `确认清理缓存「${row.name}」？清理后下一次读取将回源数据库。`,
@@ -144,12 +148,18 @@ async function onClear(row) {
   } catch {
     return // 用户取消
   }
+  if (clearing.value || unmounted) return
+  clearing.value = true
   try {
-    await clearCache(row.name)
-    ElMessage.success(`已清理缓存「${row.name}」`)
+    const name = row.name
+    await clearCache(name)
+    if (unmounted) return
+    ElMessage.success(`已清理缓存「${name}」`)
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    clearing.value = false
   }
 }
 
@@ -169,6 +179,7 @@ watch(autoRefresh, setupAutoRefresh)
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
   if (timer) {
     clearInterval(timer)

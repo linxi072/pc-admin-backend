@@ -89,7 +89,7 @@
             <div class="action-buttons">
               <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
               <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-              <el-button type="danger" :icon="Delete" @click="onPurge">{{ '清理过期' }}</el-button>
+              <el-button type="danger" :icon="Delete" :loading="purging" @click="onPurge">{{ '清理过期' }}</el-button>
               <el-button :icon="Download" @click="onExportCsv">{{ '导出当前页 CSV' }}</el-button>
             </div>
           </div>
@@ -163,6 +163,7 @@ const rows = ref([])
 const summary = ref({})
 const total = ref(0)
 const loading = ref(false)
+const purging = ref(false)
 const denied = ref(false)
 const dateRange = ref([])
 const query = reactive({
@@ -192,6 +193,7 @@ function buildParams() {
 }
 
 let loadSeq = 0
+let unmounted = false
 
 async function load() {
   const seq = ++loadSeq
@@ -241,6 +243,7 @@ function resetQuery() {
 }
 
 async function onPurge() {
+  if (purging.value || unmounted) return
   try {
     await ElMessageBox.confirm(
       '确认清理已过期的幂等记录？仅删除 expires_at 已过的记录，与周期清理任务同口径。',
@@ -250,12 +253,17 @@ async function onPurge() {
   } catch {
     return
   }
+  if (purging.value || unmounted) return
+  purging.value = true
   try {
     const removed = await purgeIdempotencyRecords()
+    if (unmounted) return
     ElMessage.success(`已清理 ${removed ?? 0} 条过期记录`)
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    purging.value = false
   }
 }
 
@@ -283,6 +291,7 @@ function onExportCsv() {
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>

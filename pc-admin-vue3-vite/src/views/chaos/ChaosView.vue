@@ -15,7 +15,7 @@
           <div class="toolbar-actions">
             <div class="action-buttons">
               <el-button type="primary" :icon="Plus" @click="openInject">{{ '注入故障' }}</el-button>
-              <el-button type="danger" :icon="Delete" :disabled="!faults.length" @click="onClearAll">{{ '全部清除' }}</el-button>
+              <el-button type="danger" :icon="Delete" :disabled="!faults.length" :loading="acting" @click="onClearAll">{{ '全部清除' }}</el-button>
               <el-button :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
             </div>
           </div>
@@ -34,7 +34,7 @@
           <el-table-column prop="description" :label="'说明'" min-width="160" show-overflow-tooltip />
           <el-table-column :label="'操作'" width="110" fixed="right">
             <template #default="{ row }">
-              <el-button type="danger" link :icon="CircleClose" @click="onRelease(row)">{{ '解除' }}</el-button>
+              <el-button type="danger" link :icon="CircleClose" :loading="acting" @click="onRelease(row)">{{ '解除' }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -89,6 +89,7 @@ const loading = ref(false)
 const denied = ref(false)
 const dialogVisible = ref(false)
 const submitting = ref(false)
+const acting = ref(false)
 
 const form = reactive({
   type: 'LATENCY',
@@ -176,32 +177,45 @@ async function onSubmit() {
 }
 
 async function onRelease(row) {
+  if (acting.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认解除该故障注入？', '警告', { type: 'warning' })
   } catch {
     return
   }
+  if (acting.value || unmounted) return
+  acting.value = true
   try {
-    await releaseFault(row.id)
+    const id = row.id
+    await releaseFault(id)
+    if (unmounted) return
     ElMessage.success('已解除该故障')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting.value = false
   }
 }
 
 async function onClearAll() {
+  if (acting.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认清除全部故障注入？此操作不可撤销。', '警告', { type: 'warning' })
   } catch {
     return
   }
+  if (acting.value || unmounted) return
+  acting.value = true
   try {
     await clearFaults()
+    if (unmounted) return
     ElMessage.success('已清除全部故障')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting.value = false
   }
 }
 

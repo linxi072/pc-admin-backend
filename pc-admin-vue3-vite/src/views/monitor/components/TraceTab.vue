@@ -73,7 +73,7 @@
             <div class="action-buttons">
               <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
               <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-              <el-button type="danger" :icon="Delete" @click="onClear">{{ '清空留存' }}</el-button>
+              <el-button type="danger" :icon="Delete" :loading="clearing" @click="onClear">{{ '清空留存' }}</el-button>
             </div>
           </div>
         </div>
@@ -152,6 +152,7 @@ const spans = ref([])
 const summary = ref({})
 const metrics = ref([])
 const loading = ref(false)
+const clearing = ref(false)
 const metricLoading = ref(false)
 const denied = ref(false)
 const metricPrefix = ref('')
@@ -159,8 +160,10 @@ const query = reactive({ status: '', traceId: '', limit: 50 })
 
 let loadSeq = 0
 let metricSeq = 0
+let unmounted = false
 
 async function load() {
+  if (unmounted) return
   const seq = ++loadSeq
   loading.value = true
   try {
@@ -213,17 +216,23 @@ function resetQuery() {
 }
 
 async function onClear() {
+  if (clearing.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认清空本地 span 留存？不影响 OTLP 导出链路与已导出数据。', '清空确认', { type: 'warning' })
   } catch {
     return
   }
+  if (clearing.value || unmounted) return
+  clearing.value = true
   try {
     await clearSpans()
+    if (unmounted) return
     ElMessage.success('已清空本地 span 留存')
     load()
   } catch (e) {
     // 拦截器已提示（含 403 无 manage 权限）
+  } finally {
+    clearing.value = false
   }
 }
 
@@ -232,6 +241,7 @@ onMounted(() => {
   loadMetrics()
 })
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
   metricSeq++
 })

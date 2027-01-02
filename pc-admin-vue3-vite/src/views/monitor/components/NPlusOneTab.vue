@@ -59,7 +59,7 @@
           <div class="toolbar-actions">
             <div class="action-buttons">
               <el-button type="primary" :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
-              <el-button type="danger" :icon="Delete" @click="onClear">{{ '清空留存' }}</el-button>
+              <el-button type="danger" :icon="Delete" :loading="clearing" @click="onClear">{{ '清空留存' }}</el-button>
             </div>
           </div>
         </div>
@@ -93,12 +93,15 @@ import { fmtEpoch, isForbidden } from './format'
 const suspects = ref([])
 const status = ref({})
 const loading = ref(false)
+const clearing = ref(false)
 const denied = ref(false)
 const limit = ref(50)
 
 let loadSeq = 0
+let unmounted = false
 
 async function load() {
+  if (unmounted) return
   const seq = ++loadSeq
   loading.value = true
   try {
@@ -123,22 +126,29 @@ async function load() {
 }
 
 async function onClear() {
+  if (clearing.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认清空 N+1 疑似事件留存？累计越限计数不清零。', '清空确认', { type: 'warning' })
   } catch {
     return
   }
+  if (clearing.value || unmounted) return
+  clearing.value = true
   try {
     await clearSuspects()
+    if (unmounted) return
     ElMessage.success('已清空疑似事件留存')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    clearing.value = false
   }
 }
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>
