@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 表单提交统计下推 SQL 聚合：`FormSubmissionService.stats` 改用两列 `groupBy` 查询并显式追加租户作用域，
+  不再把含 `data_json` 的全表记录物化到堆内存；补分组归并与名称映射纯函数单测
 - 动态配置读取区分失败与未找到：`ConfigView.onRead` 单独展示 `readError` 错误态，
   不再把 403/500/网络异常统一置为「未找到该配置键」，避免误导排查方向
 - 浏览计数失败不虚增本地展示：`ArticleView.openDetail` 与 `DashboardTemplateView.openPreview`

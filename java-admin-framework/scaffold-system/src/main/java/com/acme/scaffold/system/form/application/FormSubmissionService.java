@@ -11,6 +11,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.FetchSupport;
 import com.acme.scaffold.mybatis.dsl.Field;
 import com.acme.scaffold.mybatis.dsl.OrderField;
+import com.acme.scaffold.mybatis.dsl.Record2;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import com.acme.scaffold.system.form.domain.model.FormSubmissionDO;
@@ -24,6 +25,7 @@ import com.acme.scaffold.system.form.dto.FormSubmissionView;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 import java.util.Map;
@@ -155,18 +157,30 @@ public class FormSubmissionService {
      * 跨表单提交统计（M47 管理后台统计卡）。
      *
      * <p>返回全部未删除提交总数 + 按表单编码聚合的计数明细（按数量降序）。
-     * 归并在 Java 端完成而非下推 SQL groupBy——提交数据为用户级、规模可控，
-     * 且便于离线单测（沿用 {@code mockStatic(SqlWriters)} 范式，规避 jOOQ 链式聚合的脆弱打桩）；
-     * 若后续表单提交量显著增长，可改为 raw DSL {@code groupBy}（与 {@code FileService#stats} 同范式）。</p>
+     * 以原生 DSL {@code groupBy} 下推 SQL 聚合，仅取「编码 + 计数」两列，
+     * 避免把含 {@code data_json} 大字段的全表记录物化到堆内存；租户作用域显式追加
+     * {@link SqlWriters#withTenant}（与 {@code FileService#stats} 同范式）。</p>
      */
     public FormSubmissionStat stats() {
-        Condition notDeleted = SqlWriters.notDeleted(SqlTables.FORM_SUBMISSION);
-        long total = SqlWriters.count(dsl, SqlTables.FORM_SUBMISSION, notDeleted);
-        List<FormSubmissionDO> rows = SqlWriters.fetchList(dsl, SqlTables.FORM_SUBMISSION,
-                FormSubmissionDO.class, notDeleted);
-        Map<String, Long> counts = rows.stream()
-                .collect(Collectors.groupingBy(FormSubmissionDO::getFormCode, Collectors.counting()));
-        Map<String, String> nameByCode = formNameByCode();
+        var t = SqlTables.FORM_SUBMISSION;
+        var formCode = t.field("form_code", String.class);
+        List<Record2<String, Integer>> rows = dsl
+                .select(formCode, DSL.count())
+                .from(t.table())
+                .where(SqlWriters.withTenant(t, SqlWriters.notDeleted(t)))
+                .groupBy(formCode)
+                .orderBy(DSL.count().desc())
+                .fetch();
+        return buildStat(rows, formNameByCode());
+    }
+
+    /** 由两列分组结果组装统计视图（纯函数，便于离线回归总数与名称映射口径）。 */
+    static FormSubmissionStat buildStat(List<Record2<String, Integer>> rows, Map<String, String> nameByCode) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (Record2<String, Integer> r : rows) {
+            counts.merge(r.value1(), r.value2() == null ? 0L : r.value2().longValue(), Long::sum);
+        }
+        long total = counts.values().stream().mapToLong(Long::longValue).sum();
         List<FormSubmissionFormCount> byForm = counts.entrySet().stream()
                 .map(e -> new FormSubmissionFormCount(e.getKey(),
                         nameByCode.getOrDefault(e.getKey(), e.getKey()), e.getValue()))
