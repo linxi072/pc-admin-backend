@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 工作流历史列表有界化与委派反查分片：`WorkflowService.myDoneTasks`/`myInstances` 改用
+  `fetchListBounded`（上限 500），`loadDelegators` 按 500 分片构造 IN 条件，
+  避免长工龄账号一次请求物化数万行或触发超长 SQL
 - 工作流催办记录查询下推 LIMIT：`WorkflowMonitorService.lastRemindAt` 改用
   `SqlWriters.fetchTop(..., 1, ...)`，避免为取最新一条而全量物化该任务的催办历史
 - IM 未读总数下推 SQL 聚合：`ImMessageService.unreadCount` 有界读取成员行并按 200 分片，

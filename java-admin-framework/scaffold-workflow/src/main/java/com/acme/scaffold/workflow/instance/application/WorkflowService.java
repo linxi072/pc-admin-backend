@@ -64,6 +64,10 @@ public class WorkflowService {
 
     private static final SqlTables.TableRef USER = SqlTables.SYS_USER;
 
+    /** 已办/我发起列表的有界读取上限，以及委派反查 IN 分片大小。 */
+    private static final int MAX_HISTORY_ROWS = 500;
+    private static final int DELEGATOR_IN_CHUNK = 500;
+
     private final WorkflowEnginePort engine;
     private final DSLContext dsl;
     private final SecurityContextFacade securityContextFacade;
@@ -386,10 +390,10 @@ public class WorkflowService {
     public List<TaskView> myDoneTasks() {
         CurrentPrincipal principal = securityContextFacade.requireCurrentPrincipal();
         Long userId = principal.userId();
-        List<WfTaskExtDO> done = SqlWriters.fetchList(dsl, WF_TASK_EXT, WfTaskExtDO.class,
+        List<WfTaskExtDO> done = SqlWriters.fetchListBounded(dsl, WF_TASK_EXT, WfTaskExtDO.class,
                 WF_TASK_EXT.field("status", String.class).eq("COMPLETED")
                         .and(WF_TASK_EXT.field("original_assignee_user_id", Long.class).eq(userId)),
-                WF_TASK_EXT.field("completed_at", LocalDateTime.class).desc());
+                MAX_HISTORY_ROWS, WF_TASK_EXT.field("completed_at", LocalDateTime.class).desc());
         Map<String, Long> delegatorByTask = loadDelegators(
                 done.stream().map(WfTaskExtDO::getTaskId).toList());
         return done.stream()
@@ -401,9 +405,9 @@ public class WorkflowService {
 
     public List<InstanceView> myInstances() {
         CurrentPrincipal principal = securityContextFacade.requireCurrentPrincipal();
-        return SqlWriters.fetchList(dsl, WF_INSTANCE_EXT, WfInstanceExtDO.class,
+        return SqlWriters.fetchListBounded(dsl, WF_INSTANCE_EXT, WfInstanceExtDO.class,
                         WF_INSTANCE_EXT.field("starter_user_id", Long.class).eq(principal.userId()),
-                        WF_INSTANCE_EXT.field("started_at", LocalDateTime.class).desc())
+                        MAX_HISTORY_ROWS, WF_INSTANCE_EXT.field("started_at", LocalDateTime.class).desc())
                 .stream().map(this::toInstanceView).collect(Collectors.toList());
     }
 
@@ -493,11 +497,16 @@ public class WorkflowService {
         if (taskIds.isEmpty()) {
             return Map.of();
         }
-        return SqlWriters.fetchList(dsl, WF_TASK_EXT, WfTaskExtDO.class,
-                        WF_TASK_EXT.field("task_id", String.class).in(taskIds))
-                .stream().filter(e -> e.getDelegatorUserId() != null)
-                .collect(Collectors.toMap(WfTaskExtDO::getTaskId, WfTaskExtDO::getDelegatorUserId,
-                        (a, b) -> a));
+        Map<String, Long> result = new HashMap<>();
+        for (int from = 0; from < taskIds.size(); from += DELEGATOR_IN_CHUNK) {
+            List<String> chunk = taskIds.subList(from,
+                    Math.min(from + DELEGATOR_IN_CHUNK, taskIds.size()));
+            SqlWriters.fetchList(dsl, WF_TASK_EXT, WfTaskExtDO.class,
+                            WF_TASK_EXT.field("task_id", String.class).in(chunk))
+                    .stream().filter(e -> e.getDelegatorUserId() != null)
+                    .forEach(e -> result.putIfAbsent(e.getTaskId(), e.getDelegatorUserId()));
+        }
+        return result;
     }
 
     /** 同步引擎当前活跃任务到扩展表（幂等，仅补建尚未建档的任务）。 */
