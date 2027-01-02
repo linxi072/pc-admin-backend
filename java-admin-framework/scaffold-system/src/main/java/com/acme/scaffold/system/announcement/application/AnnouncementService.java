@@ -20,9 +20,9 @@ import com.acme.scaffold.system.announcement.dto.CreateAnnouncementRequest;
 import com.acme.scaffold.system.announcement.dto.UpdateAnnouncementRequest;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -160,19 +160,20 @@ public class AnnouncementService {
         }
         validatePeriod(request.publishAt(), request.expireAt());
 
-        SysAnnouncementDO a = new SysAnnouncementDO();
+        // 窄列更新：仅写本次可编辑字段，不覆盖 view_count / read_count / audience_count / status 等并发值
+        Map<String, Object> patch = new HashMap<>();
         if (request.title() != null) {
-            a.setTitle(request.title().trim());
+            patch.put("title", request.title().trim());
         }
         if (request.content() != null) {
-            a.setContent(request.content());
+            patch.put("content", request.content());
         }
         if (request.isTop() != null) {
-            a.setIsTop(request.isTop());
+            patch.put("is_top", request.isTop());
         }
-        a.setPublishAt(request.publishAt());
-        a.setExpireAt(request.expireAt());
-        SqlWriters.updateById(dsl, ANNOUNCEMENT, id, a);
+        patch.put("publish_at", request.publishAt());
+        patch.put("expire_at", request.expireAt());
+        SqlWriters.updateColumns(dsl, ANNOUNCEMENT, id, patch);
     }
 
     /**
@@ -189,21 +190,19 @@ public class AnnouncementService {
         LocalDateTime expire = MergeFields.orKeep(() -> expireAt, exist::getExpireAt);
         validatePeriod(effectiveAt, expire);
 
-        SysAnnouncementDO a = new SysAnnouncementDO();
-        a.setStatus(PUBLISHED);
-        a.setPublishAt(effectiveAt);
-        a.setExpireAt(expire);
-        a.setPublishedAt(LocalDateTime.now());
-        a.setOfflineAt(null); // 重新发布时清空下线时间
-        a.setPublisherId(currentUserId());
+        // 窄列更新：保留 is_top / view_count / read_count 等既有列；
+        // offline_at 显式置 null 清空下线时间（updateById 的 NOT_NULL 策略会跳过 null 字段）
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("status", PUBLISHED);
+        patch.put("publish_at", effectiveAt);
+        patch.put("expire_at", expire);
+        patch.put("published_at", LocalDateTime.now());
+        patch.put("offline_at", null);
+        patch.put("publisher_id", currentUserId());
         // V40 已读率分母快照：懒插入回执模型下回执表只含已读行，分母（受众数）
         // 必须在发布时落列；重新发布按当前活跃用户刷新快照
-        a.setAudienceCount(countActiveUsers());
-        // 重新发布允许直接改置顶
-        // offline_at 必须显式置空：updateById 的 NOT_NULL 策略会跳过 null 字段，
-        // 导致重新发布的公告仍带历史 offlineAt（与 isEffective 口径相悖），故走
-        // updateByIdWithNulls 把 offline_at 列入待置空列。
-        SqlWriters.updateByIdWithNulls(dsl, ANNOUNCEMENT, id, a, Set.of("offline_at"));
+        patch.put("audience_count", countActiveUsers());
+        SqlWriters.updateColumns(dsl, ANNOUNCEMENT, id, patch);
     }
 
     /** 下线公告：已发布 → 已下线。 */
@@ -213,19 +212,17 @@ public class AnnouncementService {
         if (!PUBLISHED.equals(exist.getStatus())) {
             throw new BusinessException(CommonErrorCode.CONFLICT, "仅已发布的公告可以下线");
         }
-        SysAnnouncementDO a = new SysAnnouncementDO();
-        a.setStatus(OFFLINE);
-        a.setOfflineAt(LocalDateTime.now());
-        SqlWriters.updateById(dsl, ANNOUNCEMENT, id, a);
+        SqlWriters.updateColumns(dsl, ANNOUNCEMENT, id,
+                Map.of("status", OFFLINE, "offline_at", LocalDateTime.now()));
     }
 
     /** 切换置顶。 */
     @Transactional
     public void toggleTop(Long id) {
         SysAnnouncementDO exist = getDO(id);
-        SysAnnouncementDO a = new SysAnnouncementDO();
-        a.setIsTop(exist.getIsTop() != null && exist.getIsTop() == 1 ? 0 : 1);
-        SqlWriters.updateById(dsl, ANNOUNCEMENT, id, a);
+        // 仅更新置顶列，避免默认 status="DRAFT" 把已发布公告静默改回草稿并清零计数
+        SqlWriters.updateColumns(dsl, ANNOUNCEMENT, id,
+                Map.of("is_top", exist.getIsTop() != null && exist.getIsTop() == 1 ? 0 : 1));
     }
 
     /** 删除公告（逻辑删除）。 */

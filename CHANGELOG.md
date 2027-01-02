@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 公告写操作改窄列更新防状态与计数回退：`AnnouncementService.update/publish/offline/toggleTop`
+  改走 `SqlWriters.updateColumns`，仅写业务列并显式清空 `offline_at`，避免 `new SysAnnouncementDO()`
+  的默认值把 `PUBLISHED` 置回 `DRAFT`、清零 `is_top` / `view_count` / `read_count` / `audience_count`
+  及污染 `tenant_id` / `version`
 - 定时任务窄列更新防执行计数清零：`JobExecutor.recordResult` 与 `JobService.update/start/pause`
   改走 `SqlWriters.updateColumns`，仅写调度/结果列，避免 `new SysJobDO()` 默认值回写把
   `total_runs` / `success_runs` / `failure_runs` 确定性清零及污染 `status` / `tenant_id` / `version`
