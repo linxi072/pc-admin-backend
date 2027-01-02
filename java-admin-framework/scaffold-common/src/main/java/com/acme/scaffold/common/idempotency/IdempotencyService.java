@@ -73,6 +73,23 @@ public class IdempotencyService {
     }
 
     /**
+     * 业务已提交但成功回写彻底失败时的兜底：仅将 PROCESSING 记录置为立即过期，
+     * 保留审计痕迹且允许同键重试按「过期行清理 → 重新登记」路径恢复，避免锁死至 24h 后。
+     */
+    public void expireProcessing(String key, String scope) {
+        requiresNew.execute(status -> {
+            var t = SqlTables.SYS_IDEMPOTENCY_RECORD;
+            dsl.update(t.table())
+                    .set(t.field("expires_at", LocalDateTime.class), LocalDateTime.now().minusSeconds(1))
+                    .set(t.field("updated_at", LocalDateTime.class), LocalDateTime.now())
+                    .where(keyCondition(key, scope)
+                            .and(t.field("status", String.class).eq(IdempotencyStatus.PROCESSING.name())))
+                    .execute();
+            return null;
+        });
+    }
+
+    /**
      * 业务失败（{@link com.acme.scaffold.common.exception.BusinessException}）：
      * 记为 FAILED 并保留错误码，允许客户端修正后用同 key 重试。
      */

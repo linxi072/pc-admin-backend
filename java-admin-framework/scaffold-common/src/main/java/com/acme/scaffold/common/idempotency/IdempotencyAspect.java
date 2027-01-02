@@ -38,6 +38,9 @@ public class IdempotencyAspect implements Ordered {
     /** 幂等键请求头名。 */
     public static final String HEADER = "Idempotency-Key";
 
+    /** 业务已提交后的成功回写最大尝试次数（抵御提交后瞬时连接抖动）。 */
+    static final int SUCCESS_WRITE_ATTEMPTS = 3;
+
     private final IdempotencyService idempotencyService;
     private final ObjectMapper objectMapper;
     private final SecurityContextFacade securityContextFacade;
@@ -95,7 +98,7 @@ public class IdempotencyAspect implements Ordered {
         // ---- 阶段三：执行业务。回写失败只记日志，不影响业务结果 ----
         try {
             Object result = joinPoint.proceed();
-            runQuietly(() -> idempotencyService.markSuccess(key.trim(), scope, result), "标记幂等成功");
+            completeSuccess(key.trim(), scope, result);
             return result;
         } catch (BusinessException e) {
             runQuietly(() -> idempotencyService.markFailed(key.trim(), scope,
@@ -115,6 +118,26 @@ public class IdempotencyAspect implements Ordered {
     // ------------------------------------------------------------------
     // 内部实现
     // ------------------------------------------------------------------
+
+    /**
+     * 幂等成功回写：有限重试抵御瞬时基础设施抖动；仍失败则立即过期 PROCESSING 记录，
+     * 封闭「业务已提交但同键重试 24 小时被 409 挡住」的窗口。业务结果始终不受回写异常影响。
+     */
+    void completeSuccess(String key, String scope, Object result) {
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= SUCCESS_WRITE_ATTEMPTS; attempt++) {
+            try {
+                idempotencyService.markSuccess(key, scope, result);
+                return;
+            } catch (RuntimeException e) {
+                last = e;
+                log.warn("标记幂等成功第 {} 次失败 key={} scope={}", attempt, key, scope, e);
+            }
+        }
+        log.error("幂等成功回写连续 {} 次失败，业务已提交；将 PROCESSING 记录置为立即过期 key={} scope={}",
+                SUCCESS_WRITE_ATTEMPTS, key, scope, last);
+        runQuietly(() -> idempotencyService.expireProcessing(key, scope), "解除卡住的幂等记录");
+    }
 
     /** 幂等回写失败只记日志：业务已经成功了，不能因为记账失败把成功变失败。 */
     private void runQuietly(Runnable task, String desc) {

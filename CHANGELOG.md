@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 幂等成功回写容错：`IdempotencyAspect` 对 `markSuccess` 有限重试 3 次，仍失败时调用
+  `IdempotencyService.expireProcessing` 将卡在 PROCESSING 的记录置为立即过期，避免同键重试被 409 锁死 24h；补重试与兜底单测
 - 表单提交导出 SQL 层限流：`FormSubmissionService.exportList` 改用 `SqlWriters.fetchListBounded`
   下推 `LIMIT maxRows + 1`，超限即在取数阶段拒绝，避免先全表物化再校验导致 OOM；补上限透传单测
 - 用户导出改用游标分页：`UserExportTask` 从 OFFSET 分页切至 `UserService.listKeyset`，
