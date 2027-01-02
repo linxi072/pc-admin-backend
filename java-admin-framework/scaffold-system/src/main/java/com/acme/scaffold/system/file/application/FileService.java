@@ -179,7 +179,35 @@ public class FileService {
             }
             throw e;
         }
+        if (deduplicated) {
+            // 秒传判定与删除事务提交后的物理清理之间存在窗口：若锚点文件在此窗口被删，
+            // 提交后复核并重新落盘、回写 stored_name/storage_path，保证新记录可下载
+            EventPublishers.runAfterCommit(() -> restoreDedupFileIfMissing(file, ext, record));
+        }
         return toView(record, deduplicated);
+    }
+
+    /** 秒传提交后兜底：物理锚点已消失时重新落盘并把新存储名回写到本次上传记录。 */
+    private void restoreDedupFileIfMissing(MultipartFile file, String ext, SysFileDO record) {
+        try {
+            if (fileStorageService.exists(record.getStoredName())) {
+                return;
+            }
+            String restoredName = fileStorageService.store(file, ext);
+            Path restoredPath = fileStorageService.resolve(restoredName);
+            dsl.update(FILE.table())
+                    .set(SqlTables.SYS_FILE.field("stored_name", String.class), restoredName)
+                    .set(SqlTables.SYS_FILE.field("storage_path", String.class), restoredPath.toString())
+                    .where(SqlWriters.withTenant(FILE, SqlWriters.notDeleted(FILE)
+                            .and(FILE.field("id", Long.class).eq(record.getId()))))
+                    .execute();
+            record.setStoredName(restoredName);
+            record.setStoragePath(restoredPath.toString());
+            log.warn("秒传锚点文件已被并发清理，已重新落盘恢复 fileId={} storedName={}",
+                    record.getId(), restoredName);
+        } catch (RuntimeException e) {
+            log.error("秒传锚点恢复失败 fileId={} storedName={}", record.getId(), record.getStoredName(), e);
+        }
     }
 
     /** 下载：返回文件资源与原始文件名（Content-Disposition 由 Controller 设置）。 */
@@ -419,8 +447,9 @@ public class FileService {
         Result<Record2<String, Integer>> rs = dsl
                 .select(SqlTables.SYS_FILE.field("stored_name", String.class), DSL.count())
                 .from(FILE.table())
-                .where(DSL.and(SqlWriters.notDeleted(FILE),
-                        SqlTables.SYS_FILE.field("stored_name", String.class).in(names)))
+                // 共享标记须与 stats/delete 的引用计数同口径：原生分组查询显式追加当前租户作用域
+                .where(SqlWriters.withTenant(FILE, DSL.and(SqlWriters.notDeleted(FILE),
+                        SqlTables.SYS_FILE.field("stored_name", String.class).in(names))))
                 .groupBy(SqlTables.SYS_FILE.field("stored_name", String.class))
                 .fetch();
         Set<String> shared = new java.util.HashSet<>();

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 文件秒传租户隔离与并发一致性：`FileService.toViewsWithSharedFlag` 补齐原生分组查询的租户作用域，
+  使共享标记与统计/删除引用计数同口径；秒传提交后复核物理锚点，若被并发删除则重新落盘并回写存储名，
+  避免新上传记录下载 404
 - 验证码算术题参数钳制：`ArithmeticRules.draw` 将操作数上界钳制到 `[1, MAX_ADD_OPERAND]` / `[1, MAX_MULTIPLY_OPERAND]`，
   避免零/负配置导致匿名验证码端点 500 或超上界配置引发 `int` 乘积溢出、题目答案失真；补边界与溢出单测
 - 改密与忘记密码令牌版本缓存失效：`AuthService` 直写 `token_version` 后同步调用 `TokenVersionService.invalidateUser`
