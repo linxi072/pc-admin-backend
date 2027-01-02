@@ -564,7 +564,8 @@ CREATE TABLE `sys_online_session` (
     `status` VARCHAR(20) NOT NULL DEFAULT 'ONLINE',
     `offline_reason` VARCHAR(64) NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY `uk_online_session_tenant_user_device` (`tenant_id`, `user_id`, `device_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `sys_login_restriction` (

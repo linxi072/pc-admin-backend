@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 在线会话业务唯一键与并发登记兜底：`db/init/ddl.sql` 为 `sys_online_session` 内联
+  `uk_online_session_tenant_user_device (tenant_id, user_id, device_id)`，新增存量库升级脚本
+  `db/upgrade/V1.1.0__online_session_unique_key.sql`（冲突预检 / 可选去重 / 幂等加键）；
+  `OnlineUserService.registerSession` 捕获并发重复键后回读胜者行并按 `offline_reason` CAS 刷新
 - IM 会话列表有界化与批量查询：`ImConversationService.listMyConversations` 成员行上限 500
   并按 200 分片，会话 / 成员 / 未读数（CASE/SUM 分组下推）/ 最新消息（MAX(id) + 批量回读）
   由「每会话 4 次查询」收敛为分片批量查询；`toView` 抽出共用视图映射，会话详情行为不变

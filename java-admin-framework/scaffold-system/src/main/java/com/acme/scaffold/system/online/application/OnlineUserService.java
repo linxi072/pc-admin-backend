@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -95,39 +96,46 @@ public class OnlineUserService implements OnlineSessionReleasePort {
             row.setLoginAt(now);
             row.setLastActiveAt(now);
             row.setStatus(SysOnlineSessionDO.STATUS_ONLINE);
-            SqlWriters.insert(dsl, OS, row);
-        } else {
-            SysOnlineSessionDO patch = new SysOnlineSessionDO();
-            patch.setLoginIp(ip);
-            patch.setUserAgent(TextUtils.truncate(userAgent, 500));
-            patch.setClientId(StringUtils.hasText(clientId) ? clientId : "web");
-            patch.setLoginAt(now);
-            patch.setLastActiveAt(now);
-            patch.setStatus(SysOnlineSessionDO.STATUS_ONLINE);
-            patch.setDisplayName(displayName);
-            // CAS：以读取时的 offline_reason 为期望值；期间若被强制下线/限制登录写入原因，
-            // 则拒绝把 OFFLINE 行复活为 ONLINE（不抛异常，保留下线态由 OnlineSessionFilter 拦截）
-            String expectedReason = exist.getOfflineReason();
-            Condition cas = OS.field("id", Long.class).eq(exist.getId()).and(expectedReason == null
-                    ? DSL.coalesce(OS.field("offline_reason", String.class), "").eq("")
-                    : OS.field("offline_reason", String.class).eq(expectedReason));
-            int updated = dsl.update(OS.table())
-                    .set(OS.field("login_ip", String.class), ip)
-                    .set(OS.field("user_agent", String.class), TextUtils.truncate(userAgent, 500))
-                    .set(OS.field("client_id", String.class),
-                            StringUtils.hasText(clientId) ? clientId : "web")
-                    .set(OS.field("login_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
-                    .set(OS.field("last_active_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
-                    .set(OS.field("updated_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
-                    .set(OS.field("status", String.class), SysOnlineSessionDO.STATUS_ONLINE)
-                    .set(OS.field("display_name", String.class), displayName)
-                    .set(OS.field("offline_reason", String.class), (String) null)
-                    .where(SqlWriters.withTenant(OS, cas))
-                    .execute();
-            if (updated == 0) {
-                log.warn("在线会话登记期间被强制下线，拒绝复活 OFFLINE 行 userId={} deviceId={}",
-                        userId, deviceId);
+            try {
+                SqlWriters.insert(dsl, OS, row);
+            } catch (DataIntegrityViolationException e) {
+                // 并发同设备登录由 uk_online_session_tenant_user_device 最终仲裁：
+                // 回读胜者行并按 CAS 口径刷新，避免其中一次登录直接失败
+                SysOnlineSessionDO winner = SqlWriters.fetchOne(dsl, OS, SysOnlineSessionDO.class,
+                        DSL.and(OS.field("user_id", Long.class).eq(userId), deviceEq(deviceId)));
+                if (winner == null) {
+                    throw e;
+                }
+                refreshOnlineSession(winner, displayName, clientId, ip, userAgent, now);
             }
+        } else {
+            refreshOnlineSession(exist, displayName, clientId, ip, userAgent, now);
+        }
+    }
+
+    /** 刷新已存在的在线会话行，以读取时的 offline_reason 作 CAS 防止复活强制下线态。 */
+    private void refreshOnlineSession(SysOnlineSessionDO exist, String displayName,
+                                      String clientId, String ip, String userAgent, LocalDateTime now) {
+        String expectedReason = exist.getOfflineReason();
+        Condition cas = OS.field("id", Long.class).eq(exist.getId()).and(expectedReason == null
+                ? DSL.coalesce(OS.field("offline_reason", String.class), "").eq("")
+                : OS.field("offline_reason", String.class).eq(expectedReason));
+        int updated = dsl.update(OS.table())
+                .set(OS.field("login_ip", String.class), ip)
+                .set(OS.field("user_agent", String.class), TextUtils.truncate(userAgent, 500))
+                .set(OS.field("client_id", String.class),
+                        StringUtils.hasText(clientId) ? clientId : "web")
+                .set(OS.field("login_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
+                .set(OS.field("last_active_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
+                .set(OS.field("updated_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
+                .set(OS.field("status", String.class), SysOnlineSessionDO.STATUS_ONLINE)
+                .set(OS.field("display_name", String.class), displayName)
+                .set(OS.field("offline_reason", String.class), (String) null)
+                .where(SqlWriters.withTenant(OS, cas))
+                .execute();
+        if (updated == 0) {
+            log.warn("在线会话登记期间被强制下线，拒绝复活 OFFLINE 行 userId={} deviceId={}",
+                    exist.getUserId(), exist.getDeviceId());
         }
     }
 
