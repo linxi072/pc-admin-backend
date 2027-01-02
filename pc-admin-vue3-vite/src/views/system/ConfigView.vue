@@ -17,6 +17,7 @@
               {{ readResult.configName }} = {{ readResult.configValue }}（{{ readResult.configType }}）
             </el-tag>
             <el-tag v-else-if="readMiss" type="info">{{ '未找到该配置键' }}</el-tag>
+            <el-tag v-else-if="readError" type="danger">{{ readError }}</el-tag>
           </div>
           <div class="action-buttons">
             <el-button type="primary" :icon="Search" @click="onRead">{{ '读取' }}</el-button>
@@ -150,6 +151,7 @@ const rules = {
 const readKey = ref('')
 const readResult = ref(null)
 const readMiss = ref(false)
+const readError = ref('')
 let readSeq = 0
 let loadSeq = 0
 let deleting = false
@@ -162,13 +164,15 @@ async function onRead() {
   const stale = () => seq !== readSeq || key !== readKey.value.trim() || unmounted
   readResult.value = null
   readMiss.value = false
+  readError.value = ''
   try {
     const vo = await getConfigByKey(key)
     if (stale()) return
     if (vo) readResult.value = vo
     else readMiss.value = true
   } catch (e) {
-    if (!stale()) readMiss.value = true
+    // 403/500/网络错误不得伪装为「未找到该配置键」
+    if (!stale()) readError.value = `读取失败：${e.message || '请稍后重试'}`
   }
 }
 

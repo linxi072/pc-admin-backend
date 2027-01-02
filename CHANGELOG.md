@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 动态配置读取区分失败与未找到：`ConfigView.onRead` 单独展示 `readError` 错误态，
+  不再把 403/500/网络异常统一置为「未找到该配置键」，避免误导排查方向
 - 浏览计数失败不虚增本地展示：`ArticleView.openDetail` 与 `DashboardTemplateView.openPreview`
   仅在后端计数请求成功且未卸载时自增 `viewCount`，避免失败或预览关闭后本地展示与后端不一致
 - 分页末页删除后页码回退：新增 `clampPage` 纯函数，`FormSubmissionManageView` / `AnnouncementView` /
