@@ -444,9 +444,13 @@ async function openPreview(row) {
     const detail = await getDashboardTemplate(id)
     if (seq !== previewSeq || unmounted || !previewVisible.value) return
     previewTemplate.value = detail
-    // 打开预览即计一次浏览
-    viewDashboardTemplate(id).catch(() => {})
-    row.viewCount = (row.viewCount ?? 0) + 1
+    // 打开预览即计一次浏览，仅在后端成功后更新本地展示，避免失败时虚增
+    viewDashboardTemplate(id)
+      .then(() => {
+        if (seq !== previewSeq || unmounted || !previewVisible.value) return
+        row.viewCount = (row.viewCount ?? 0) + 1
+      })
+      .catch(() => { /* 计数失败不虚增本地展示，http 拦截器已统一提示 */ })
   } catch (e) { /* 已提示 */ } finally {
     if (seq === previewSeq && !unmounted) previewLoading.value = false
   }

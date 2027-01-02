@@ -286,8 +286,8 @@ async function openDetail(row) {
     if (unmounted || seq !== detailSeq) return
     detailData.value = detail
     detailVisible.value = true
-    // 浏览计数由后端自增，成功后再更新本地展示
-    await viewArticle(row.id).catch(() => {})
+    // 浏览计数由后端自增，仅在成功后更新本地展示，避免失败时虚增
+    await viewArticle(row.id)
     if (unmounted || seq !== detailSeq) return
     row.viewCount = (row.viewCount ?? 0) + 1
   } catch (e) { /* 已提示 */ }

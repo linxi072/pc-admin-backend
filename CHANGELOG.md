@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 浏览计数失败不虚增本地展示：`ArticleView.openDetail` 与 `DashboardTemplateView.openPreview`
+  仅在后端计数请求成功且未卸载时自增 `viewCount`，避免失败或预览关闭后本地展示与后端不一致
 - 分页末页删除后页码回退：新增 `clampPage` 纯函数，`FormSubmissionManageView` / `AnnouncementView` /
   `TenantView` 在加载后按总数钳制页码，越界时自动重拉有效页，避免删除末页最后一条后停留在空白页；补纯函数单测
 - 报表导出自定义时间范围预校验：`ReportPanel` 查询与导出共用 `customRangeError` 纯函数，
