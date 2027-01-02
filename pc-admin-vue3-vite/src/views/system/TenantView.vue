@@ -316,6 +316,7 @@ import { getTenantOverview } from '@/api/tenantOverview'
 import TenantGovernanceDialog from './TenantGovernanceDialog.vue'
 import { statusTag } from '@/utils/status'
 import { validateOrWarn } from '@/utils/validate'
+import { clampPage } from '@/utils/pagination'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -387,6 +388,12 @@ async function load() {
     if (stale()) return
     rows.value = data.records || []
     total.value = data.total ?? 0
+    const validPage = clampPage(query.page, total.value, query.size)
+    if (validPage !== query.page) {
+      query.page = validPage
+      load()
+      return
+    }
   } finally {
     if (!stale()) loading.value = false
   }

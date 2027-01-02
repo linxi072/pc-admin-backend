@@ -126,6 +126,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, RefreshLeft, Download, View, Delete } from '@element-plus/icons-vue'
+import { clampPage } from '@/utils/pagination'
 
 import {
   pageSubmissions,
@@ -187,6 +188,12 @@ async function load() {
     rows.value = page.records || []
     total.value = page.total || 0
     stats.value = stat || { totalCount: 0, byForm: [] }
+    const validPage = clampPage(query.page, total.value, query.size)
+    if (validPage !== query.page) {
+      query.page = validPage
+      load()
+      return
+    }
   } finally {
     if (!stale()) loading.value = false
   }

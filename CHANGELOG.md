@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 分页末页删除后页码回退：新增 `clampPage` 纯函数，`FormSubmissionManageView` / `AnnouncementView` /
+  `TenantView` 在加载后按总数钳制页码，越界时自动重拉有效页，避免删除末页最后一条后停留在空白页；补纯函数单测
 - 报表导出自定义时间范围预校验：`ReportPanel` 查询与导出共用 `customRangeError` 纯函数，
   补齐未选全、起止倒置与超过 366 天跨度校验，与后端 `ReportRange.resolve` 对齐，
   避免导出绕过前端校验后仅显示通用服务端错误；补纯函数单测

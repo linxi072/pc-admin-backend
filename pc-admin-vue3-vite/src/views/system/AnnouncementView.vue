@@ -291,6 +291,7 @@ import {
 // 状态标签映射统一到全局（替换此前页面内的三元判断）
 import { statusTag } from '@/utils/status'
 import { validateOrWarn } from '@/utils/validate'
+import { clampPage } from '@/utils/pagination'
 
 // 嵌入「消息中心」时由外层 Tab 提供标题，此处隐藏页内标题避免重复
 defineProps({ embedded: { type: Boolean, default: false } })
@@ -344,6 +345,12 @@ async function load() {
     if (stale()) return
     list.value = data.records || []
     total.value = data.total || 0
+    const validPage = clampPage(query.page, total.value, query.size)
+    if (validPage !== query.page) {
+      query.page = validPage
+      load()
+      return
+    }
   } catch (e) {
     // 失败静默：http 拦截器已统一提示，此处只避免 Uncaught (in promise)
     if (stale()) return
