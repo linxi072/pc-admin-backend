@@ -170,17 +170,18 @@ public class UserService {
         SysUserDO user = get(id);
         // 角色或状态变化会影响该用户实际权限，需在事务内递增 token 版本使旧凭证失效
         boolean permissionChanged = false;
+        Map<String, Object> patch = new HashMap<>();
         if (request.displayName() != null) {
-            user.setDisplayName(request.displayName());
+            patch.put("display_name", request.displayName());
         }
         if (request.mobile() != null) {
             // 唯一性预校验（排除自身）：手机有 DB 唯一索引兜底但提示不可读，邮箱无索引
             assertContactAvailable("mobile", request.mobile(), id);
-            user.setMobile(request.mobile());
+            patch.put("mobile", request.mobile());
         }
         if (request.email() != null) {
             assertContactAvailable("email", request.email(), id);
-            user.setEmail(request.email());
+            patch.put("email", request.email());
         }
         boolean disabling = false;
         String previousStatus = null;
@@ -191,10 +192,12 @@ public class UserService {
                     "用户状态仅支持 ACTIVE / DISABLED");
             previousStatus = user.getStatus();
             disabling = !"DISABLED".equals(previousStatus) && "DISABLED".equals(request.status());
-            user.setStatus(request.status());
+            patch.put("status", request.status());
             permissionChanged = true;
         }
-        SqlWriters.updateById(dsl, USER, id, user);
+        // 窄列更新：避免把旧快照中的 token_version / failed_login_count / version 写回，
+        // 覆盖并发登出、禁用或登录失败计数抬高的数据库值
+        SqlWriters.updateColumns(dsl, USER, id, patch);
 
         // 角色 / 部门传入时整体替换原有关联
         if (request.roleIds() != null) {
@@ -250,21 +253,23 @@ public class UserService {
 
     @Transactional
     public void resetPassword(Long id, String newPassword) {
-        SysUserDO user = get(id);
+        get(id);
         PasswordPolicy.validate(newPassword);
         // 设计文档 §5.3：禁止复用最近 5 次密码
         if (passwordHistoryService.isReused(id, newPassword)) {
             throw new BusinessException(SecurityErrorCode.PASSWORD_REUSED, "不能与最近使用的密码相同");
         }
         String encodedPassword = passwordEncoder.encode(newPassword);
-        user.setPasswordHash(encodedPassword);
-        user.setPasswordChangedAt(LocalDateTime.now());
         // 重置即赋予可用口令：清除「需改密」标记，用户下次登录直接用新密码进入系统。
         // 语义区分：UserService.create 的初始口令仍置 password_expired=1（首次登录必须由本人更换），
         // 而管理员重置是「已知会告知用户的新口令」，若再强制改密一次会把用户拦在登录页外
         // （登录被 423 拦截且无自助改密入口时形成死锁），故此处显式清零。
-        user.setPasswordExpired(0);
-        SqlWriters.updateById(dsl, USER, id, user);
+        // 窄列更新：不覆盖并发抬高的 token_version / failed_login_count / version
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("password_hash", encodedPassword);
+        patch.put("password_changed_at", LocalDateTime.now());
+        patch.put("password_expired", 0);
+        SqlWriters.updateColumns(dsl, USER, id, patch);
         // 记录本次重置后的口令到密码历史
         passwordHistoryService.record(id, encodedPassword);
         // 统一走 TokenVersionService 递增：既写库又失效缓存，避免与「仅改内存」的写法分叉

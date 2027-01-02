@@ -126,6 +126,33 @@ public final class SqlWriters {
     }
 
     /**
+     * 按 id 窄列更新：仅写入 {@code columns} 中显式给出的列，自动刷新 {@code updated_at}。
+     *
+     * <p>{@link #updateById} 会把读入 POJO 的所有非 null 字段写回，在「读-改-写」场景下
+     * 会用旧快照覆盖并发更新的 {@code token_version} / {@code failed_login_count} / {@code version}。
+     * 本方法只更新调用方明确列出的列，并允许传 null 显式置空，避免并发回退。</p>
+     */
+    public static void updateColumns(DSLContext dsl, SqlTables.TableRef table, Long id,
+                                     Map<String, Object> columns) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        if (columns != null) {
+            columns.forEach((column, value) -> {
+                if (table.has(column) && !"id".equals(column)) {
+                    values.put(column, normalize(value));
+                }
+            });
+        }
+        putIfPresent(values, table, "updated_at", Timestamp.valueOf(LocalDateTime.now()));
+        if (values.isEmpty()) {
+            return;
+        }
+        dsl.update(table.table())
+                .set(toFieldMap(table, values))
+                .where(withTenant(table, table.field("id", Long.class).eq(id)))
+                .execute();
+    }
+
+    /**
      * 按 id 删除。logical=true 且表含 deleted 列时走逻辑删除（deleted=1），否则物理删除。
      * （sys_api_resource 等无 deleted 列的表保持物理删除语义，与迁移前一致。）
      */

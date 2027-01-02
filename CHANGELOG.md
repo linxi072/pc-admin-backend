@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 用户更新与重置密码窄列化防并发回退：新增 `SqlWriters.updateColumns` 仅写入显式列并刷新
+  `updated_at`；`UserService.update` / `resetPassword` 改走窄列更新，避免整行旧快照覆盖并发
+  抬高的 `token_version`（旧令牌复活）与 `failed_login_count` / `version`
 - IM 消息撤回确认守卫：`ImConversationView.onRecall` 在确认弹窗前后复核 `unmounted` 与
   `recalling` 在途锁，防止重复撤回及组件销毁后继续发请求与弹提示
 - 顶栏、授权页与登录页异步守卫补齐：`Topbar` 公告加载/详情/登出补 `disposed` 复核与 `loggingOut`
