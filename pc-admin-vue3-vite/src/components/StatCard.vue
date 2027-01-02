@@ -78,10 +78,12 @@ const trendClass = computed(() => {
 const delta = computed(() => {
   const cur = Number(props.value)
   const base = Number(props.baseline)
-  if (props.baseline == null || Number.isNaN(cur) || Number.isNaN(base) || base === 0) {
+  // 与 utils/stat.js 的 trendOf 同口径：非有限数不参与环比，避免展示 +Infinity% / NaN%
+  if (props.baseline == null || !Number.isFinite(cur) || !Number.isFinite(base) || base === 0) {
     return null
   }
-  return (cur - base) / base
+  const pct = (cur - base) / base
+  return Number.isFinite(pct) ? pct : null
 })
 
 const trendText = computed(() => {

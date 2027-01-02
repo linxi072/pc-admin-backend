@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 统计卡环比非有限数护栏：`StatCard` 与 `utils/stat.js` 的 `trendOf` 统一改用
+  `Number.isFinite` 判定并校验环比结果有限性，避免上游传入 `Infinity` 时展示 `+Infinity%`
 - 会话管理与代码生成守卫：`ConversationView` 补 `unmounted` 屏障、请求代次、写操作参数快照，
   退出/删除加确认前后在途复核，修复卸载后 `load()` 自增代次抵消卸载标记导致的旧响应回写；
   `CodegenView` 为表列表/元数据/预览/下载统一补卸载守卫与代次校验
