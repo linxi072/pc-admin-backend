@@ -82,7 +82,7 @@ public class CmsCategoryService {
     /** 更新栏目；编码冲突校验排除自身。 */
     @Transactional
     public void update(CategoryUpdateRequest req) {
-        CmsCategoryDO existing = requireExisting(req.getId());
+        requireExisting(req.getId());
         Long parentId = normalizeParentId(req.getParentId());
         if (parentId != null) {
             if (!exists(parentId)) {
@@ -93,19 +93,17 @@ public class CmsCategoryService {
         if (codeExists(req.getCategoryCode(), req.getId())) {
             throw BusinessException.of(CommonErrorCode.CONFLICT, "栏目编码已存在: " + req.getCategoryCode());
         }
-        existing.setCategoryCode(req.getCategoryCode());
-        existing.setCategoryName(req.getCategoryName());
-        existing.setDescription(req.getDescription());
-        existing.setParentId(parentId);
-        existing.setSortNo(req.getSortNo() == null ? 0 : req.getSortNo());
-        existing.setStatus(CmsStatus.requireCategoryStatus(req.getStatus()));
-        existing.setUpdatedBy(currentOperator());
-        if (parentId == null) {
-            // 移至根栏目需显式清空 parent_id：updateById 跳过 null 字段会使原父级引用残留
-            SqlWriters.updateByIdWithNulls(dsl, CATEGORY, existing.getId(), existing, Set.of("parent_id"));
-        } else {
-            SqlWriters.updateById(dsl, CATEGORY, existing.getId(), existing);
-        }
+        // 窄列更新：避免旧实体快照覆盖并发抬高的 version / created_at 等列；
+        // parent_id 显式置 null 以支持移至根栏目（updateById 会跳过 null 字段）
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("category_code", req.getCategoryCode());
+        patch.put("category_name", req.getCategoryName());
+        patch.put("description", req.getDescription());
+        patch.put("parent_id", parentId);
+        patch.put("sort_no", req.getSortNo() == null ? 0 : req.getSortNo());
+        patch.put("status", CmsStatus.requireCategoryStatus(req.getStatus()));
+        patch.put("updated_by", currentOperator());
+        SqlWriters.updateColumns(dsl, CATEGORY, req.getId(), patch);
     }
 
     /**
