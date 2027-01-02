@@ -30,6 +30,26 @@ public class ChaosRegistry {
         if (pattern == null || pattern.isBlank()) {
             throw new IllegalArgumentException("pathPattern 不能为空");
         }
+        // AntPathMatcher 对未闭合的 { 按字面量处理而不抛异常，使拼写错误的规则静默永不命中；
+        // 登记期显式校验花括号配对，把畸形模式挡在控制面之外。
+        boolean inVariable = false;
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '{') {
+                if (inVariable) {
+                    throw new IllegalArgumentException("pathPattern 花括号未配对: " + pattern);
+                }
+                inVariable = true;
+            } else if (c == '}') {
+                if (!inVariable) {
+                    throw new IllegalArgumentException("pathPattern 花括号未配对: " + pattern);
+                }
+                inVariable = false;
+            }
+        }
+        if (inVariable) {
+            throw new IllegalArgumentException("pathPattern 花括号未配对: " + pattern);
+        }
         matcher.match(pattern, "/api/chaos/probe");
     }
 

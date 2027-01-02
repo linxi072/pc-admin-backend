@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 混沌故障 Ant 路径模式校验：`ChaosRegistry.validatePattern` 增加花括号配对检查，
+  拒绝 `/api/{id` 这类 `AntPathMatcher` 静默按字面量处理、永不命中预期请求的畸形模式
 - 告警评估陈旧快照防护：`AlertRuleService.evaluateRule` 在触发前回查 `store.findById` 复核规则
   启用状态与有效判定配置，阻断采样期间已落库禁用 / 改阈值 / 删除的在途评估误发告警；
   同步修正 `AlertRuleServiceTest` 中「无启用规则不应采样」的调用次数断言
