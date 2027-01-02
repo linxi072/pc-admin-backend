@@ -54,6 +54,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MessageService {
 
+    /** 单次「一键全部已读」保护性上限（与公告侧同口径，超出部分可再次点击继续标记）。 */
+    private static final int MAX_MARK_ALL = 1000;
+    /** read_count 累加 CASE 单批上限，避免拼接超长 SQL 语句。 */
+    private static final int COUNT_UPDATE_CHUNK = 500;
+
     private static final SqlTables.TableRef USER_ROLE = SqlTables.SYS_USER_ROLE;
     private static final SqlTables.TableRef USER_ORG = SqlTables.SYS_USER_ORG;
     private static final SqlTables.TableRef USER = SqlTables.SYS_USER;
@@ -363,7 +368,9 @@ public class MessageService {
      *
      * <p>按消息分组做 CAS 状态跃迁，仅按实际 0→1 的回执行数用单条 CASE 语句累加
      * read_count：与 {@link #markRead} 共用同一幂等不变量，避免并发「先读快照、后批量更新」
-     * 把同一回执重复累加。语句数为 2×消息数（而非早期逐回执 2×回执数）。</p>
+     * 把同一回执重复累加。语句数为 2×消息数（而非早期逐回执 2×回执数）；
+     * 单次标记上限 {@value #MAX_MARK_ALL}，CASE 累加按 {@value #COUNT_UPDATE_CHUNK} 分批，
+     * 避免大量积压未读时单事务内 N+1 更新与超长 SQL。</p>
      */
     @Transactional
     public int markAllRead() {
@@ -375,6 +382,7 @@ public class MessageService {
                 .where(SqlWriters.withTenant(RC, DSL.and(
                         RC.field("user_id", Long.class).eq(userId),
                         DSL.coalesce(RC.field("is_read", Integer.class), 0).ne(1))))
+                .limit(MAX_MARK_ALL)
                 .fetch();
         Set<Long> messageIds = unread.stream()
                 .map(Record2::value1)
@@ -402,18 +410,24 @@ public class MessageService {
         if (totalChanged == 0) {
             return 0; // 并发请求已抢先完成全部跃迁，不再累加
         }
-        // 必须是「历史累计值 + 本次实际跃迁增量」，不能用快照数覆盖或重复累加
+        // 必须是「历史累计值 + 本次实际跃迁增量」，不能用快照数覆盖或重复累加；分批限制 CASE 语句长度
         var msgId = MSG.field("id", Long.class);
         var readCount = MSG.field("read_count", Integer.class);
-        CaseStep<Integer> step = null;
-        for (Map.Entry<Long, Integer> e : changedPerMessage.entrySet()) {
-            step = (step == null ? DSL.when(msgId.eq(e.getKey()), e.getValue())
-                    : step.when(msgId.eq(e.getKey()), e.getValue()));
+        List<Map.Entry<Long, Integer>> entries = new ArrayList<>(changedPerMessage.entrySet());
+        for (int from = 0; from < entries.size(); from += COUNT_UPDATE_CHUNK) {
+            List<Map.Entry<Long, Integer>> chunk = entries.subList(from,
+                    Math.min(from + COUNT_UPDATE_CHUNK, entries.size()));
+            CaseStep<Integer> step = null;
+            for (Map.Entry<Long, Integer> e : chunk) {
+                step = (step == null ? DSL.when(msgId.eq(e.getKey()), e.getValue())
+                        : step.when(msgId.eq(e.getKey()), e.getValue()));
+            }
+            dsl.update(MSG.table())
+                    .set(readCount, readCount.coalesce(0).plus(step.otherwise(0)))
+                    .where(SqlWriters.withTenant(MSG,
+                            msgId.in(chunk.stream().map(Map.Entry::getKey).toList())))
+                    .execute();
         }
-        dsl.update(MSG.table())
-                .set(readCount, readCount.coalesce(0).plus(step.otherwise(0)))
-                .where(SqlWriters.withTenant(MSG, msgId.in(changedPerMessage.keySet())))
-                .execute();
         return totalChanged;
     }
 
