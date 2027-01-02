@@ -78,26 +78,37 @@ public class DashboardTemplateService {
         return entity.getId();
     }
 
-    /** 更新模板（按 id 选择性更新，null 字段不覆盖）。 */
+    /**
+     * 更新模板（按 id 窄列更新，null 字段不覆盖）。
+     *
+     * <p>仅 SET 本次编辑的列，避免把读取时的旧 {@code view_count} 整行回写，
+     * 覆盖 {@link #incrementViewCount} 的并发原子自增。</p>
+     */
     @Transactional
     public void update(TemplateUpdateRequest req) {
         DashboardTemplateDO existing = requireExisting(req.getId());
         validateLayoutJson(req.getLayoutJson());
-        existing.setTemplateCode(req.getTemplateCode());
-        existing.setTemplateName(req.getTemplateName());
-        existing.setDescription(req.getDescription());
-        if (req.getLayoutJson() != null) {
-            existing.setLayoutJson(req.getLayoutJson());
-        }
+        String status = null;
         if (req.getStatus() != null) {
-            String status = normalizeStatus(req.getStatus());
+            status = normalizeStatus(req.getStatus());
             if ("PUBLISHED".equals(status) && !"PUBLISHED".equals(existing.getStatus())) {
                 throw new BusinessException(CommonErrorCode.CONFLICT, "请通过发布接口上线看板模板");
             }
-            existing.setStatus(status);
         }
-        existing.setUpdatedBy(currentOperator());
-        SqlWriters.updateById(dsl, T, existing.getId(), existing);
+        var q = dsl.update(T.table())
+                .set(T.field("template_code", String.class), req.getTemplateCode())
+                .set(T.field("template_name", String.class), req.getTemplateName())
+                .set(T.field("description", String.class), req.getDescription())
+                .set(T.field("updated_by", String.class), currentOperator());
+        if (req.getLayoutJson() != null) {
+            q.set(T.field("layout_json", String.class), req.getLayoutJson());
+        }
+        if (status != null) {
+            q.set(T.field("status", String.class), status);
+        }
+        q.where(SqlWriters.withTenant(T, DSL.and(
+                SqlWriters.notDeleted(T),
+                T.field("id", Long.class).eq(req.getId())))).execute();
     }
 
     /** 发布模板：DRAFT / OFFLINE → PUBLISHED（条件更新原子裁决并发与重复发布）。 */

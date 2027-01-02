@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 看板模板浏览计数并发保护：`DashboardTemplateService.update` 改为窄列条件更新，
+  不再把读取时的旧 `view_count` 整行回写，避免模板编辑与 `incrementViewCount` 并发时丢失计数
 - CMS 文章浏览计数并发保护：`CmsArticleService.update/publish/offline` 改为窄列条件更新，
   不再整行回写读取时的 `view_count` 快照，避免编辑或状态流转覆盖 `incrementViewCount` 的原子自增；
   发布/下线同时补状态条件更新以隔离并发重复流转
