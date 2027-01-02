@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- IM 会话删除与创建边界：`ImConversationService.deleteConversationInternal` 改为集合式条件更新，
+  不再全量物化成员与消息正文逐行删除；`ConversationCreateRequest.memberIds` 补 `@Size(max = 200)`
+  并在服务层同步校验，阻断无界单行 INSERT
 - 工作流设计并发发布 CAS：`WorkflowDesignService.publish` 在调用外部引擎部署前以
   `version` 作乐观 CAS 抢占发布代次，再窄列回写发布结果，避免跨实例重复部署与整行覆盖草稿编辑；
   `save`/`unpublish` 同步改为窄列条件更新

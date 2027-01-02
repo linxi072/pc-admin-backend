@@ -16,6 +16,9 @@ import java.util.List;
 @lombok.Data
 public class ConversationCreateRequest implements Serializable {
 
+    /** 单次创建群会话的对象成员上限，防止无界单行 INSERT 拖垮事务。 */
+    public static final int MAX_MEMBER_IDS = 200;
+
     @NotBlank
     @Size(max = 20)
     private String conversationType;
@@ -25,5 +28,6 @@ public class ConversationCreateRequest implements Serializable {
 
     @NotNull
     @NotEmpty
+    @Size(max = MAX_MEMBER_IDS)
     private List<Long> memberIds;
 }

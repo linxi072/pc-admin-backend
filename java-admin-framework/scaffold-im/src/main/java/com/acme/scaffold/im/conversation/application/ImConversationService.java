@@ -11,6 +11,7 @@ import com.acme.scaffold.im.conversation.dto.ConversationView;
 import com.acme.scaffold.im.message.domain.model.ImMessageDO;
 import com.acme.scaffold.im.support.ImStatus;
 import com.acme.scaffold.mybatis.dsl.Condition;
+import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -60,6 +61,10 @@ public class ImConversationService {
         }
         if (ImStatus.TYPE_GROUP.equals(type) && peers.size() < 1) {
             throw BusinessException.badRequest("群组会话至少需要 1 名成员");
+        }
+        if (peers.size() > ConversationCreateRequest.MAX_MEMBER_IDS) {
+            throw BusinessException.badRequest("单次创建会话成员不能超过 "
+                    + ConversationCreateRequest.MAX_MEMBER_IDS + " 人");
         }
         Long ownerId = currentUserId();
         if (peers.contains(ownerId)) {
@@ -258,18 +263,29 @@ public class ImConversationService {
 
     // ---------------- 内部辅助 ----------------
 
+    /**
+     * 集合式逻辑删除会话、成员与消息：不先全量物化成员/消息正文再逐行更新，
+     * 避免活跃群聊删除时堆占用与 N 次 UPDATE 造成长事务。
+     */
     private void deleteConversationInternal(Long conversationId) {
         SqlWriters.delete(dsl, CONVERSATION, conversationId, true);
-        List<ImConversationMemberDO> members = SqlWriters.fetchList(dsl, MEMBER, ImConversationMemberDO.class,
-                MEMBER.field("conversation_id", Long.class).eq(conversationId).and(SqlWriters.notDeleted(MEMBER)));
-        for (ImConversationMemberDO m : members) {
-            SqlWriters.delete(dsl, MEMBER, m.getId(), true);
-        }
-        List<ImMessageDO> msgs = SqlWriters.fetchList(dsl, MESSAGE, ImMessageDO.class,
-                MESSAGE.field("conversation_id", Long.class).eq(conversationId).and(SqlWriters.notDeleted(MESSAGE)));
-        for (ImMessageDO m : msgs) {
-            SqlWriters.delete(dsl, MESSAGE, m.getId(), true);
-        }
+        LocalDateTime now = LocalDateTime.now();
+        Condition memberCond = SqlWriters.withTenant(MEMBER, DSL.and(
+                SqlWriters.notDeleted(MEMBER),
+                MEMBER.field("conversation_id", Long.class).eq(conversationId)));
+        dsl.update(MEMBER.table())
+                .set(MEMBER.field("deleted", Integer.class), 1)
+                .set(MEMBER.field("updated_at", LocalDateTime.class), now)
+                .where(memberCond)
+                .execute();
+        Condition messageCond = SqlWriters.withTenant(MESSAGE, DSL.and(
+                SqlWriters.notDeleted(MESSAGE),
+                MESSAGE.field("conversation_id", Long.class).eq(conversationId)));
+        dsl.update(MESSAGE.table())
+                .set(MESSAGE.field("deleted", Integer.class), 1)
+                .set(MESSAGE.field("updated_at", LocalDateTime.class), now)
+                .where(messageCond)
+                .execute();
     }
 
     private ConversationView toView(ImConversationDO conv, ImConversationMemberDO myMember) {
