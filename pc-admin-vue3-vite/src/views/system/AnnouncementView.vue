@@ -595,7 +595,9 @@ async function onRemindUnread() {
   } catch (e) {
     // 拦截器已提示（如「当前没有未读用户」）
   } finally {
-    if (target === receiptTarget.value && !unmounted) reminding.value = false
+    // 催办按钮属于全局回执弹窗的加载态：即使期间切换了公告对象也必须复位，
+    // 否则旧请求返回后按钮永久 loading（提示展示仍按 target 比对决定是否输出）
+    if (!unmounted) reminding.value = false
   }
 }
 

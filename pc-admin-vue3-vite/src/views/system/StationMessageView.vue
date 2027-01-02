@@ -571,6 +571,7 @@ async function openDetail(row) {
 
 let receiptStatsSeq = 0
 let receiptListSeq = 0
+let remindSeq = 0
 
 /** 打开回执对话框：拉统计 + 第一页回执。 */
 async function openReceipts(row) {
@@ -634,7 +635,7 @@ async function onRemindUnread() {
   const target = receiptTarget.value
   if (!target || reminding.value || unmounted) return
   const targetId = target.messageId ?? target.id
-  const seq = ++receiptStatsSeq
+  const seq = ++remindSeq
   reminding.value = true
   try {
     const res = await remindMessageUnread(targetId)

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 消息与公告催办按钮加载态修复：`StationMessageView.onRemindUnread` 改用独立 `remindSeq`，
+  避免打开回执弹窗推进 `receiptStatsSeq` 后导致 `reminding` 永久卡在 loading；
+  `AnnouncementView.onRemindUnread` 的 `finally` 无条件复位 `reminding`（提示仍按目标对象比对）
 - 禁用用户会话吊销补偿：`TokenVersionService.currentVersion` 一次查询同时读取 `token_version`
   与 `status`，禁用账号解析为 `DISABLED_VERSION` 哨兵并由 `TokenVersionRules.isValid` 同步拒绝旧凭证，
   不再完全依赖事务提交后异步踢下线事件；`UserDisabledSessionRevoker` 增加 3 次有限重试，
