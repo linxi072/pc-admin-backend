@@ -114,6 +114,8 @@ const overflowing = ref(false)
 const offset = ref(0)
 let raf = null
 let disposed = false
+let loggingOut = false
+let openingDetail = false
 
 const trackStyle = computed(() => ({
   // 仅在溢出且未暂停时位移；否则回到起点
@@ -159,25 +161,33 @@ function step() {
 async function loadNotice() {
   try {
     const res = await pageAnnouncements({ page: 1, size: 1, onlyValid: true })
+    if (disposed) return
     const rows = res?.data?.records ?? res?.records ?? []
     // 仅展示一条：取第一条生效公告（后端已按置顶 + 发布时间排序）
     notice.value = rows.length ? rows[0] : null
   } catch (e) {
+    if (disposed) return
     // 公告加载失败不阻塞顶栏，静默降级为不展示
     notice.value = null
   }
   await nextTick()
+  if (disposed) return
   startScroll()
 }
 
 async function openAnnouncement() {
-  if (!notice.value) return
+  if (!notice.value || openingDetail || disposed) return
+  const id = notice.value.id
+  openingDetail = true
   try {
-    const res = await getAnnouncement(notice.value.id)
+    const res = await getAnnouncement(id)
+    if (disposed) return
     current.value = res?.data ?? res
     detailVisible.value = true
   } catch (e) {
-    ElMessage.error('公告详情加载失败')
+    if (!disposed) ElMessage.error('公告详情加载失败')
+  } finally {
+    openingDetail = false
   }
 }
 
@@ -202,17 +212,25 @@ async function onCmd(cmd) {
     } catch (e) {
       return // 用户取消
     }
+    // 确认弹窗返回后复核卸载状态与在途锁，防止重复登出或销毁后弹提示
+    if (disposed || loggingOut) return
+    loggingOut = true
     try {
-      await logout()
-    } catch (e) {
-      // 后端登出失败仍清理本地会话，保证前端状态一致
+      try {
+        await logout()
+      } catch (e) {
+        // 后端登出失败仍清理本地会话，保证前端状态一致
+      }
+      if (disposed) return
+      clearAuth()
+      // 关闭实时通道并复位 started 标志：否则重新登录后 initRealtime() 直接 early-return，
+      // WebSocket 永不重连（未读角标只能靠 60s 轮询兜底）
+      closeRealtime()
+      ElMessage.success('已退出登录')
+      router.replace('/login')
+    } finally {
+      loggingOut = false
     }
-    clearAuth()
-    // 关闭实时通道并复位 started 标志：否则重新登录后 initRealtime() 直接 early-return，
-    // WebSocket 永不重连（未读角标只能靠 60s 轮询兜底）
-    closeRealtime()
-    ElMessage.success('已退出登录')
-    router.replace('/login')
   } else {
     // 防御分支：下拉菜单仅含 profile/settings/logout，未知命令不应发生
     ElMessage.warning('未知操作：' + cmd)

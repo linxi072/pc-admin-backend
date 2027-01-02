@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 顶栏、授权页与登录页异步守卫补齐：`Topbar` 公告加载/详情/登出补 `disposed` 复核与 `loggingOut`
+  / `openingDetail` 在途锁；`ConsentView` 与 `LoginView` 补 `unmounted` 标志，避免组件卸载后
+  旧响应仍弹提示、写状态或重复发起授权 / 登出 / 改密 / 登录请求
 - 前端加载态卡死修复：`NotificationTemplateView.closePreview` 在关闭预览弹窗时无条件复位
   `previewing`，避免渲染请求代次失效后按钮永久 loading；`OnlineUserView.load` 由最后一次请求
   统一复位 `loading`，避免手动查询在途时被自动刷新的静默请求顶掉代次导致表格永久遮罩

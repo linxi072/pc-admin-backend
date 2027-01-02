@@ -67,7 +67,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -92,6 +92,11 @@ const redirectUri = ref('')
 const scopes = ref([])
 const state = ref('')
 const remember = ref(true)
+let unmounted = false
+
+onBeforeUnmount(() => {
+  unmounted = true
+})
 
 onMounted(() => {
   const token = route.query.consent_token
@@ -128,7 +133,7 @@ function goHome() {
 }
 
 async function onAllow() {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   submitting.value = true
   try {
     const data = await submitConsent({
@@ -136,27 +141,29 @@ async function onAllow() {
       decision: 'allow',
       remember: remember.value
     })
+    if (unmounted) return
     // 仅使用后端验签并复核白名单后返回的 redirect_uri / state，杜绝未验签 payload 引发开放重定向
     const target = buildCodeRedirectUrl(data.redirect_uri, data.code, data.state ?? state.value)
     if (!target) {
       ElMessage.error('回调地址缺失，无法完成授权跳转。')
-      submitting.value = false
       return
     }
     // 全页跳转回客户端 redirect_uri，带上授权码与 state 完成授权委托
     window.location.href = target
   } catch (e) {
     // http 拦截器已统一提示（401/业务错误如 consent_token 过期等）；此处仅复位按钮态
-    submitting.value = false
+  } finally {
+    if (!unmounted) submitting.value = false
   }
 }
 
 async function onDeny() {
-  if (submitting.value) return
+  if (submitting.value || unmounted) return
   submitting.value = true
   // 拒绝也需通知后端（consent_token 验签 + 决策留痕），随后按 OAuth2 规范回跳
   try {
     const data = await submitConsent({ consent_token: consentToken.value, decision: 'deny' }).catch(() => null)
+    if (unmounted) return
     // 拒绝回跳同样只依据后端验签结果，禁止直接用未验签 consent_token 的 redirect_uri 跳转
     const target = data?.redirect_uri
       ? buildConsentErrorUrl(data.redirect_uri, data.state ?? state.value)
@@ -168,7 +175,7 @@ async function onDeny() {
     error.value = '您已拒绝该授权请求。'
     ready.value = true
   } finally {
-    submitting.value = false
+    if (!unmounted) submitting.value = false
   }
 }
 </script>

@@ -142,6 +142,7 @@ const form = reactive({ username: '', password: '', captchaAnswer: '' })
 const captcha = reactive({ token: '', question: '' })
 /** 验证码请求代次：连续点击刷新或登录后自动刷新时，旧响应不得覆盖新验证码。 */
 let captchaSeq = 0
+let unmounted = false
 
 // 语言在应用启动时已按浏览器/系统语言自动选定（见 src/i18n），登录页无需手动切换；
 // 校验提示文案直接由 tx() 按当前语言解析。
@@ -181,8 +182,9 @@ function resetChangeDlg() {
 }
 
 async function submitChange() {
-  if (changeDlg.loading) return
+  if (changeDlg.loading || unmounted) return
   if (!(await validateOrWarn(changeFormRef.value))) return
+  if (unmounted) return
   if (changeDlg.form.newPassword !== changeDlg.form.confirmPassword) {
     ElMessage.warning('两次输入的新密码不一致')
     return
@@ -190,6 +192,7 @@ async function submitChange() {
   changeDlg.loading = true
   try {
     await changePassword(changeDlg.form.username, changeDlg.form.oldPassword, changeDlg.form.newPassword)
+    if (unmounted) return
     ElMessage.success('密码修改成功，请使用新密码登录')
     changeDlg.visible = false
     // 旧口令已失效：同步刷新登录页状态，引导用新密码重新登录
@@ -197,10 +200,11 @@ async function submitChange() {
     form.captchaAnswer = ''
     await fetchCaptcha()
   } catch (e) {
+    if (unmounted) return
     // 失败时刷新验证码，避免下次登录因验证码过期二次失败
     await fetchCaptcha()
   } finally {
-    changeDlg.loading = false
+    if (!unmounted) changeDlg.loading = false
   }
 }
 
@@ -232,8 +236,9 @@ function resetForgotDlg() {
 }
 
 async function submitForgot() {
-  if (forgotDlg.loading) return
+  if (forgotDlg.loading || unmounted) return
   if (!(await validateOrWarn(forgotFormRef.value))) return
+  if (unmounted) return
   // 手机号/邮箱二选一：与后端 ForgotPasswordRules.hasVerifier 同效（服务端为权威）
   if (!forgotDlg.form.mobile.trim() && !forgotDlg.form.email.trim()) {
     ElMessage.warning('请填写手机号或邮箱中的至少一个用于身份核验')
@@ -251,20 +256,23 @@ async function submitForgot() {
       forgotDlg.form.mobile.trim() || undefined,
       forgotDlg.form.email.trim() || undefined
     )
+    if (unmounted) return
     ElMessage.success('密码重置成功，请使用新密码登录')
     forgotDlg.visible = false
     form.password = ''
     form.captchaAnswer = ''
     await fetchCaptcha()
   } catch (e) {
+    if (unmounted) return
     // 防枚举：服务端对「用户不存在」与「验证信息不匹配」返回同一错误，此处不细分
     await fetchCaptcha()
   } finally {
-    forgotDlg.loading = false
+    if (!unmounted) forgotDlg.loading = false
   }
 }
 
 async function fetchCaptcha() {
+  if (unmounted) return
   const seq = ++captchaSeq
   try {
     const c = await getCaptcha()
@@ -281,8 +289,9 @@ async function fetchCaptcha() {
 }
 
 async function onSubmit() {
-  if (loading.value) return
+  if (loading.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (unmounted) return
   if (!captcha.token) {
     ElMessage.warning('验证码加载失败，请稍后重试')
     await fetchCaptcha()
@@ -291,10 +300,12 @@ async function onSubmit() {
   loading.value = true
   try {
     const tokenView = await login(form.username, form.password, captcha.token, form.captchaAnswer)
+    if (unmounted) return
     setAuth(tokenView.accessToken, form.username)
     ElMessage.success('登录成功')
     router.replace(route.query.redirect || '/dashboard')
   } catch (e) {
+    if (unmounted) return
     // 登录失败（含验证码错误/过期）后刷新验证码，原 token 已单次失效需重置
     await fetchCaptcha()
     // AUTH_014「请修改初始/重置密码后再登录」：被拦用户无自助入口会卡死，
@@ -312,7 +323,8 @@ async function onSubmit() {
 
 onMounted(fetchCaptcha)
 onBeforeUnmount(() => {
-  // 卸载后作废旧在途验证码响应，避免对已销毁组件赋值
+  // 卸载后作废旧在途请求与验证码响应，避免对已销毁组件赋值或弹提示
+  unmounted = true
   captchaSeq++
 })
 </script>
