@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 菜单、审批任务与资源管理写操作守卫：`MenuView`、`ApiResourceView` 删除补在途锁与卸载复核，
+  `TaskView` 四个审批提交函数补 `unmounted` 屏障与请求载荷快照，
+  `MaskStrategyView` 开关/删除/刷新缓存/提交补卸载复核，避免卸载后 toast 残留与重复提交
 - 监控与诊断确认操作守卫：`CacheMonitorView`、`ChaosView`、`IdempotencyTab`、
   `NPlusOneTab`、`TraceTab` 的清理/解除/全部清除操作统一补 `unmounted` 卸载复核、
   确认后在途复核与加载锁，避免切走页面后残留成功提示、多余请求及重复提交

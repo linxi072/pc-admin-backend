@@ -103,7 +103,7 @@
             <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
             <el-popconfirm :title="'确认删除该菜单？'" @confirm="onDelete(row)">
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button link type="danger" :icon="Delete" :loading="deleting">{{ '删除' }}</el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -201,6 +201,7 @@ const loading = ref(false)
 /** 加载失败标记：驱动空态展示重试入口（与「无数据」「搜索无匹配」区分）。 */
 const loadError = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const keyword = ref('')
 const rawTree = ref([])
 const dialogVisible = ref(false)
@@ -592,12 +593,18 @@ async function onSubmit() {
 }
 
 async function onDelete(row) {
+  if (deleting.value || unmounted) return
+  const id = row.id
+  deleting.value = true
   try {
-    await deleteMenu(row.id)
+    await deleteMenu(id)
+    if (unmounted) return
     ElMessage.success('已删除')
     await load()
   } catch (e) {
     // 拦截器已统一提示（含存在子菜单等业务拒绝），列表保持原状
+  } finally {
+    deleting.value = false
   }
 }
 

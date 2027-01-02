@@ -315,20 +315,26 @@ function onSortChange({ prop, order }) {
 }
 
 async function onToggle(row, val) {
+  if (unmounted) return
+  const id = row.id
   row.__toggling = true
   try {
-    await toggleMaskStrategy(row.id, val)
+    await toggleMaskStrategy(id, val)
+    if (unmounted) return
     ElMessage.success(val ? '已启用' : '已停用')
   } catch (e) {
-    row.enabled = !val // 失败时回滚开关
+    if (!unmounted) row.enabled = !val // 失败时回滚开关
   } finally {
     row.__toggling = false
   }
 }
 
 async function onDelete(row) {
+  if (unmounted) return
+  const id = row.id
   try {
-    await deleteMaskStrategy(row.id)
+    await deleteMaskStrategy(id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
@@ -337,8 +343,10 @@ async function onDelete(row) {
 }
 
 async function onRefreshCache() {
+  if (unmounted) return
   try {
     const evicted = await refreshMaskStrategyCache()
+    if (unmounted) return
     ElMessage.success(`缓存已刷新，失效 ${evicted ?? 0} 条`)
   } catch (e) {
     /* 拦截器已统一提示 */
@@ -445,18 +453,22 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || unmounted) return
+  const editing = editingId.value
+  const payload = { ...form }
+  // 非角色豁免作用范围下豁免角色无意义，避免脏数据
+  if (payload.applyScope !== 'ROLE_EXEMPT') payload.exemptRoles = ''
   saving.value = true
   try {
-    const payload = { ...form }
-    // 非角色豁免作用范围下豁免角色无意义，避免脏数据
-    if (payload.applyScope !== 'ROLE_EXEMPT') payload.exemptRoles = ''
-    if (editingId.value != null) {
-      await updateMaskStrategy(editingId.value, payload)
+    if (editing != null) {
+      await updateMaskStrategy(editing, payload)
+      if (unmounted) return
       ElMessage.success('更新成功')
     } else {
       await createMaskStrategy(payload)
+      if (unmounted) return
       ElMessage.success('创建成功')
     }
     dialogVisible.value = false

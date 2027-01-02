@@ -76,7 +76,7 @@
             <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
             <el-popconfirm :title="'确认删除该接口资源？'" @confirm="onDelete(row)">
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button link type="danger" :icon="Delete" :loading="deleting">{{ '删除' }}</el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -244,6 +244,7 @@ import { logError } from '@/utils/logger'
 
 const loading = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const all = ref([])
 const filters = reactive({ resourceName: '', permissionCode: '', httpMethod: '' })
 const page = ref(1)
@@ -353,15 +354,20 @@ function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  if (saving.value || unmounted) return
+  const editing = editingId.value
+  const payload = { ...form }
   saving.value = true
   try {
-    if (editingId.value != null) {
-      await updateApiResource(editingId.value, { ...form })
+    if (editing != null) {
+      await updateApiResource(editing, payload)
+      if (unmounted) return
       ElMessage.success('更新成功')
     } else {
-      await createApiResource({ ...form })
+      await createApiResource(payload)
+      if (unmounted) return
       ElMessage.success('注册成功')
     }
     dialogVisible.value = false
@@ -373,12 +379,18 @@ async function onSubmit() {
 }
 
 async function onDelete(row) {
+  if (deleting.value || unmounted) return
+  const id = row.id
+  deleting.value = true
   try {
-    await deleteApiResource(row.id)
+    await deleteApiResource(id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load(true)
   } catch (e) {
     /* 拦截器已统一提示 */
+  } finally {
+    deleting.value = false
   }
 }
 

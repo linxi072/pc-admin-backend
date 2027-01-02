@@ -149,7 +149,9 @@ const delegateTo = ref(null)
 
 // 请求代次屏障：审批后刷新与手动刷新可能交叠，旧响应不得覆盖新待办与办理人候选
 let loadSeq = 0
+let unmounted = false
 async function load() {
+  if (unmounted) return
   const seq = ++loadSeq
   loading.value = true
   try {
@@ -185,16 +187,15 @@ function openReject(row) {
 }
 
 async function submitApprove() {
-  if (acting.value) return
+  if (acting.value || unmounted) return
+  const taskId = current.value.taskId
+  const action = rejectMode.value ? 'REJECT' : 'APPROVE'
+  const payload = { taskId, action, opinion: opinion.value, operationId: genOpId() }
   acting.value = true
   try {
-    await completeTask({
-      taskId: current.value.taskId,
-      action: rejectMode.value ? 'REJECT' : 'APPROVE',
-      opinion: opinion.value,
-      operationId: genOpId()
-    })
-    ElMessage.success(rejectMode.value ? '已驳回' : '已通过')
+    await completeTask(payload)
+    if (unmounted) return
+    ElMessage.success(action === 'REJECT' ? '已驳回' : '已通过')
     approveVisible.value = false
     load()
   } finally {
@@ -209,19 +210,21 @@ function openTransfer(row) {
   transferVisible.value = true
 }
 async function submitTransfer() {
-  if (acting.value) return
+  if (acting.value || unmounted) return
   if (!transferTo.value) {
     ElMessage.warning('请选择转办人')
     return
   }
+  const payload = {
+    taskId: current.value.taskId,
+    toUserId: transferTo.value,
+    opinion: opinion.value,
+    operationId: genOpId()
+  }
   acting.value = true
   try {
-    await transferTask({
-      taskId: current.value.taskId,
-      toUserId: transferTo.value,
-      opinion: opinion.value,
-      operationId: genOpId()
-    })
+    await transferTask(payload)
+    if (unmounted) return
     ElMessage.success('已转办')
     transferVisible.value = false
     load()
@@ -237,19 +240,21 @@ function openDelegate(row) {
   delegateVisible.value = true
 }
 async function submitDelegate() {
-  if (acting.value) return
+  if (acting.value || unmounted) return
   if (!delegateTo.value) {
     ElMessage.warning('请选择被委托人')
     return
   }
+  const payload = {
+    taskId: current.value.taskId,
+    toUserId: delegateTo.value,
+    opinion: opinion.value,
+    operationId: genOpId()
+  }
   acting.value = true
   try {
-    await delegateTask({
-      taskId: current.value.taskId,
-      toUserId: delegateTo.value,
-      opinion: opinion.value,
-      operationId: genOpId()
-    })
+    await delegateTask(payload)
+    if (unmounted) return
     ElMessage.success('已委派')
     delegateVisible.value = false
     load()
@@ -264,14 +269,16 @@ function openResolve(row) {
   resolveVisible.value = true
 }
 async function submitResolve() {
-  if (acting.value) return
+  if (acting.value || unmounted) return
+  const payload = {
+    taskId: current.value.taskId,
+    opinion: opinion.value,
+    operationId: genOpId()
+  }
   acting.value = true
   try {
-    await resolveDelegateTask({
-      taskId: current.value.taskId,
-      opinion: opinion.value,
-      operationId: genOpId()
-    })
+    await resolveDelegateTask(payload)
+    if (unmounted) return
     ElMessage.success('已交还原审批人')
     resolveVisible.value = false
     load()
@@ -282,6 +289,7 @@ async function submitResolve() {
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>
