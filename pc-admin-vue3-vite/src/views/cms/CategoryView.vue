@@ -245,15 +245,17 @@ async function onSubmit() {
 
 async function onDelete(row) {
   if (deleting || unmounted) return
-  const confirmed = await ElMessageBox.confirm(`确认删除栏目「${row.categoryName}」吗？若存在子栏目或关联文章，删除将被拒绝。`, '警告', {
+  const id = row.id
+  const name = row.categoryName
+  const confirmed = await ElMessageBox.confirm(`确认删除栏目「${name}」吗？若存在子栏目或关联文章，删除将被拒绝。`, '警告', {
     type: 'warning',
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed || unmounted) return
+  if (!confirmed || deleting || unmounted) return
   deleting = true
   try {
-    await deleteCategory(row.id)
+    await deleteCategory(id)
     if (unmounted) return
     ElMessage.success('删除成功')
     await load()

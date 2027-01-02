@@ -310,6 +310,7 @@ function riskLabel(r) {
 
 // 请求代次屏障：刷新数据与用户当前页码解耦，旧响应不得覆盖新列表或重置分页
 let loadSeq = 0
+let unmounted = false
 async function load(resetPage = false) {
   if (resetPage) page.value = 1
   const seq = ++loadSeq
@@ -408,22 +409,28 @@ async function onScan() {
 
 /** 执行同步写库。无变更时按钮禁用，这里再兜一层确认。 */
 async function onSync() {
+  if (syncing.value || unmounted) return
   if (pendingCount.value === 0) {
     ElMessage.info('没有需要同步的接口')
     return
   }
+  const newCount = scanResult.newResources.length
+  const changedCount = scanResult.changedResources.length
   try {
     await ElMessageBox.confirm(
-      `将新增 ${scanResult.newResources.length} 条、更新 ${scanResult.changedResources.length} 条接口资源。更新会覆盖权限标识与资源名称（状态与风险等级保留）。是否继续？`,
+      `将新增 ${newCount} 条、更新 ${changedCount} 条接口资源。更新会覆盖权限标识与资源名称（状态与风险等级保留）。是否继续？`,
       '确认同步',
       { type: 'warning', confirmButtonText: '同步', cancelButtonText: '取消' }
     )
   } catch (e) {
     return
   }
+  // 确认弹窗返回后复核在途与卸载，避免重复同步写库与重复审计
+  if (syncing.value || unmounted) return
   syncing.value = true
   try {
     const r = await syncApiResources()
+    if (unmounted) return
     ElMessage.success(
       `同步完成：新增 ${r.insertedCount} 条，更新 ${r.updatedCount} 条，无变化 ${r.unchangedCount} 条`
     )
@@ -436,6 +443,7 @@ async function onSync() {
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>

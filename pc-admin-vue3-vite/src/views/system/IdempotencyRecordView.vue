@@ -196,6 +196,7 @@ function buildParams() {
 }
 
 let loadSeq = 0
+let unmounted = false
 
 async function load() {
   const seq = ++loadSeq
@@ -215,6 +216,7 @@ async function load() {
 }
 
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 
@@ -260,14 +262,17 @@ function statusTag(status) {
 
 /** 手动清理过期记录：二次确认 + 加载态 + 成功提示，失败由拦截器统一提示。 */
 async function onPurge() {
+  if (purging.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认清理全部已过期幂等记录？该操作不可撤销，仅移除 expires_at 早于当前的记录。', '提示', { type: 'warning' })
   } catch {
     return
   }
+  if (purging.value || unmounted) return
   purging.value = true
   try {
     const n = await purgeIdempotencyRecords()
+    if (unmounted) return
     ElMessage.success(`已清理 ${n ?? 0} 条过期幂等记录`)
     load()
   } catch (e) {
