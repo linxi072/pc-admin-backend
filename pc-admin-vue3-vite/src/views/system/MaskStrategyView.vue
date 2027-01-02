@@ -268,14 +268,20 @@ function buildParams() {
   }
 }
 
+let loadSeq = 0
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const page = await pageMaskStrategies(buildParams())
+    if (stale()) return
     rows.value = (page.records || []).map((r) => ({ ...r, __toggling: false }))
     total.value = page.total || 0
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -410,6 +416,8 @@ watch([() => form.sensitiveType, previewSample], () => {
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
   previewSeq++
   if (previewTimer) clearTimeout(previewTimer)
   previewTimer = null

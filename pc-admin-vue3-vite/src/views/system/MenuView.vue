@@ -312,16 +312,24 @@ const treeData = computed(() => {
   return filter(rawTree.value)
 })
 
+let loadSeq = 0
+let unmounted = false
+
 async function load() {
+  const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   loadError.value = false
   try {
-    rawTree.value = await menuTree()
+    const tree = await menuTree()
+    if (stale()) return
+    rawTree.value = tree
   } catch (e) {
+    if (stale()) return
     loadError.value = true
     ElMessage.error('菜单加载失败，请重试')
   } finally {
-    loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -596,6 +604,8 @@ async function onDelete(row) {
 onMounted(load)
 
 onBeforeUnmount(() => {
+  unmounted = true
+  loadSeq++
   clearTimeout(highlightTimer)
   clearTimeout(scrollRetryTimer)
 })

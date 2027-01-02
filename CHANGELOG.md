@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 系统视图与告警规则在途一致性：`MaskStrategyView` / `MenuView` 加载补请求代次与卸载守卫；
+  `RoleView` 修正数据权限默认策略文案与后端 fail-closed 语义一致；
+  `UserView` 删除与 `AlertRuleTab` 启停/删除/评估补入口级在途防重与参数快照
 - 定时任务状态机防重：`JobListView` 为启动/暂停/删除/触发下游补入口级统一在途锁与卸载后回写拦截，
   操作期间禁用相关按钮；保存弹窗固定目标与模式并在卸载后拦截提示
 - 模板中心导入弹窗在途一致性：`TemplateCenterView` 固定导入模板/文件/报告名快照并引入弹窗代次，

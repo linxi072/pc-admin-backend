@@ -113,7 +113,7 @@
         :closable="false"
         show-icon
         :title="'数据权限决定该角色能看到哪些数据，与菜单/接口权限相互独立。'"
-        :description="'未配置的资源默认不限制（全部数据）。修改后立即生效，无需重新登录。'"
+        :description="'未配置的资源按系统兜底策略处理（默认仅本人 / fail-closed，最小可见）。修改后立即生效，无需重新登录。'"
         style="margin-bottom: 16px"
       />
       <el-form label-width="110px">

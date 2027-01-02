@@ -81,7 +81,7 @@
             <!-- 硬删除：物理删除，需二次确认 -->
             <el-popconfirm :title="'确认物理删除该用户？此操作不可恢复'" width="220" @confirm="onDelete(row)">
               <template #reference>
-                <el-button link type="danger" :icon="Delete">{{ '删除' }}</el-button>
+                <el-button link type="danger" :icon="Delete" :disabled="!!deleting">{{ '删除' }}</el-button>
               </template>
             </el-popconfirm>
           </template>
@@ -244,18 +244,21 @@ const resetForm = reactive({ id: null, password: '' })
 
 // 请求代次屏障：连续搜索/翻页/排序时仅最新一页响应可写入表格状态
 let loadSeq = 0
+let unmounted = false
+const deleting = ref('')
 async function load() {
   const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await pageUsers({ ...query })
-    if (seq !== loadSeq) return
+    if (stale()) return
     rows.value = data.records
     total.value = data.total
   } catch (e) {
-    if (seq === loadSeq) logError('[UserView] load failed', e)
+    if (!stale()) logError('[UserView] load failed', e)
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -386,19 +389,26 @@ async function submitReset() {
   }
 }
 
-// 物理删除（硬删除）：调用 DELETE /api/system/users/{id}
+// 物理删除（硬删除）：调用 DELETE /api/system/users/{id}；确认弹窗返回后复核在途与卸载
 async function onDelete(row) {
+  if (deleting.value || unmounted) return
+  const id = row.id
+  deleting.value = id
   try {
-    await deleteUser(row.id)
+    await deleteUser(id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     /* 拦截器已提示 */
+  } finally {
+    deleting.value = ''
   }
 }
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>

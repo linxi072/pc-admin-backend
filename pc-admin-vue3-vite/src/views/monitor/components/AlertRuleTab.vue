@@ -10,7 +10,7 @@
           <div class="card-title">{{ '告警规则（规则引擎按周期评估，命中后入收件箱并可出站 Webhook）' }}</div>
           <div class="action-buttons">
             <el-button type="primary" :icon="Plus" @click="openCreate">{{ '新增规则' }}</el-button>
-            <el-button :icon="VideoPlay" @click="onEvaluate">{{ '立即评估' }}</el-button>
+            <el-button :icon="VideoPlay" :loading="acting === 'evaluate'" :disabled="!!acting" @click="onEvaluate">{{ '立即评估' }}</el-button>
             <el-button :icon="Refresh" @click="load">{{ '刷新' }}</el-button>
           </div>
         </div>
@@ -45,14 +45,14 @@
               <el-switch
                 :model-value="row.enabled"
                 @change="(val) => onToggle(row, val)"
-                :disabled="saving"
+                :disabled="saving || !!acting"
               />
             </template>
           </el-table-column>
           <el-table-column :label="'操作'" width="160" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" :icon="Edit" @click="openEdit(row)">{{ '编辑' }}</el-button>
-              <el-button link type="danger" :icon="Delete" @click="onDelete(row)">{{ '删除' }}</el-button>
+              <el-button link type="danger" :icon="Delete" :disabled="!!acting" @click="onDelete(row)">{{ '删除' }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -211,24 +211,27 @@ function comparatorLabel(c) {
 }
 
 let loadSeq = 0
+let unmounted = false
+const acting = ref('')
 
 async function load() {
   const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await listAlertRules()
-    if (seq !== loadSeq) return
+    if (stale()) return
     rules.value = data || []
     denied.value = false
   } catch (e) {
-    if (seq !== loadSeq) return
+    if (stale()) return
     if (isForbidden(e)) {
       denied.value = true
       return
     }
     rules.value = []
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -275,32 +278,37 @@ function resetForm() {
 }
 
 async function submit() {
-  if (saving.value) return
+  if (saving.value || acting.value || unmounted) return
   try {
     await formRef.value.validate()
   } catch {
     return
   }
+  if (saving.value || acting.value || unmounted) return
+  const isEdit = editing.value
+  const targetId = form.id
+  const payload = {
+    ruleName: form.ruleName,
+    metricKey: form.metricKey,
+    comparator: form.comparator,
+    threshold: form.threshold,
+    severity: form.severity,
+    forDurationSec: form.forDurationSec,
+    consecutiveCount: form.consecutiveCount,
+    channelType: form.channelType,
+    channelConfig: form.channelType === 'WEBHOOK' ? form.channelConfig : '',
+    enabled: form.enabled,
+    remark: form.remark
+  }
   saving.value = true
   try {
-    const payload = {
-      ruleName: form.ruleName,
-      metricKey: form.metricKey,
-      comparator: form.comparator,
-      threshold: form.threshold,
-      severity: form.severity,
-      forDurationSec: form.forDurationSec,
-      consecutiveCount: form.consecutiveCount,
-      channelType: form.channelType,
-      channelConfig: form.channelType === 'WEBHOOK' ? form.channelConfig : '',
-      enabled: form.enabled,
-      remark: form.remark
-    }
-    if (editing.value) {
-      await updateAlertRule(form.id, payload)
+    if (isEdit) {
+      await updateAlertRule(targetId, payload)
+      if (unmounted) return
       ElMessage.success('已更新规则')
     } else {
       await createAlertRule(payload)
+      if (unmounted) return
       ElMessage.success('已新增规则')
     }
     dialogVisible.value = false
@@ -313,41 +321,61 @@ async function submit() {
 }
 
 async function onToggle(row, val) {
+  if (acting.value || unmounted) return
+  const id = row.id
+  acting.value = id + ':toggle'
   try {
-    await toggleAlertRule(row.id, val)
-    row.enabled = val
+    await toggleAlertRule(id, val)
+    if (unmounted) return
+    const target = rules.value.find((r) => r.id === id)
+    if (target) target.enabled = val
     ElMessage.success(val ? '已启用' : '已停用')
   } catch (e) {
-    load()
+    if (!unmounted) load()
+  } finally {
+    acting.value = ''
   }
 }
 
 async function onDelete(row) {
+  if (acting.value || unmounted) return
   try {
     await ElMessageBox.confirm(`确认删除规则「${row.ruleName}」？`, '删除确认', { type: 'warning' })
   } catch {
     return
   }
+  if (acting.value || unmounted) return
+  const id = row.id
+  acting.value = id + ':delete'
   try {
-    await deleteAlertRule(row.id)
+    await deleteAlertRule(id)
+    if (unmounted) return
     ElMessage.success('已删除')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting.value = ''
   }
 }
 
 async function onEvaluate() {
+  if (acting.value || unmounted) return
+  acting.value = 'evaluate'
   try {
     const fired = await evaluateAlertRules()
+    if (unmounted) return
     ElMessage.success(`评估完成，本次新触发 ${fired ?? 0} 条告警（已入收件箱）`)
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting.value = ''
   }
 }
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>
