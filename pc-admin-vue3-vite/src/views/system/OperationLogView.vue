@@ -558,6 +558,7 @@ async function onExport(format = 'CSV') {
     moduleCode: query.moduleCode || undefined,
     operationType: query.operationType || undefined,
     operatorName: query.operatorName || undefined,
+    success: query.success === '' ? undefined : query.success,
     keyword: query.keyword || undefined
   }
   if (dateRange.value && dateRange.value.length === 2) {

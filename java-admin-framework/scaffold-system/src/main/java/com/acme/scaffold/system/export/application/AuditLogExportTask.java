@@ -65,7 +65,7 @@ public class AuditLogExportTask implements ExportTask {
     public List<List<String>> rows(Map<String, String> params) {
         AuditLogQuery query = new AuditLogQuery(1, MAX_ROWS,
                 params.get("moduleCode"), params.get("operationType"), null, params.get("operatorName"),
-                null, params.get("traceId"), params.get("keyword"), null,
+                parseSuccess(params.get("success")), params.get("traceId"), params.get("keyword"), null,
                 parseTime(params.get("startTime")), parseTime(params.get("endTime")), null, null);
         // 导出一律脱敏（数据离开系统边界）
         PageResult<AuditLogView> page = auditLogService.query(query, false);
@@ -84,6 +84,21 @@ public class AuditLogExportTask implements ExportTask {
                 str(v.durationMs()),
                 str(v.occurredAt())
         )).toList();
+    }
+
+    /** 解析成功/失败筛选参数；空或非法一律视为不过滤，与列表页同口径。 */
+    static Boolean parseSuccess(String value) {
+        if (value == null) {
+            return null;
+        }
+        String s = value.trim();
+        if ("true".equalsIgnoreCase(s)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equalsIgnoreCase(s)) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     /** 解析 ISO-8601 时间参数；空或非法一律返回 null（视为不加时间过滤，由服务端补默认区间）。 */

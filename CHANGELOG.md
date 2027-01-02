@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 审计日志导出补齐成功/失败筛选：前端 `OperationLogView.onExport` 透传 `success`，
+  后端 `AuditLogExportTask` 解析 `success` 并写入 `AuditLogQuery`，使导出结果与页面筛选一致；补参数解析单测
 - 低代码表单正则 ReDoS 护栏加固：`formSchema.js` 新增 `hasReDoSRisk` 静态扫描，
   拦截反向引用、环视、连续量词与「变长分组上的量词」（覆盖 `(a|a?)+`、`(a|aa)+` 等歧义交替形态），
   保留常规邮箱/手机号与固定重复模式；补边界与合规模式回归单测
