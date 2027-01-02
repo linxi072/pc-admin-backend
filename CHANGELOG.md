@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 低代码表单校验契约闭环：`formSchema.js` 对超过 2048 字符的输入不再静默跳过 `pattern` 校验，
+  `buildRules` 与 `validateForm` 统一拒绝超长非法输入；`FormDefinitionService.getEnabledByCode`
+  补齐注释承诺的下发前 `FormSchemaRules.validate` 复核并逐出非法缓存定义，避免库中遗留非法 Schema
+  被渲染面与提交校验消费；补前后端回归单测
 - 流程发起基础必填校验：`InstanceView` 将 `processKey/businessType/businessId/title` 纳入
   `missingFields` 统一校验并展示内联错误，与后端 `StartProcessRequest` 的 `@NotBlank` 对齐，
   避免无动态字段时空表单直达后端才报 400

@@ -176,6 +176,18 @@ describe('条件数值比较与正则复杂度护栏', () => {
     const schema = { fields: [{ key: 'name', label: '名称', type: 'INPUT', pattern: '^(a+)+$' }] }
     expect(validateForm({ name: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!' }, schema).valid).toBe(true)
   })
+
+  it('超长输入不得绕过 pattern 校验，buildRules 与 validateForm 口径一致', async () => {
+    const field = { key: 'code', label: '编码', type: 'TEXTAREA', pattern: '^[a-z]+$', maxLength: 3000 }
+    const overlong = 'a'.repeat(2049)
+    expect(validateForm({ code: overlong }, { fields: [field] }).errors.code).toBe('编码格式不正确')
+    expect(validateForm({ code: 'abc' }, { fields: [field] }).valid).toBe(true)
+    const rules = buildRules([field]).code
+    expect(rules).toHaveLength(2) // 长度规则 + 正则规则
+    const patternRule = rules[1]
+    const result = await new Promise((resolve) => patternRule.validator(patternRule, overlong, (err) => resolve(err ? err.message : null)))
+    expect(result).toBe('编码格式不正确')
+  })
 })
 
 describe('FIELD_TYPES', () => {

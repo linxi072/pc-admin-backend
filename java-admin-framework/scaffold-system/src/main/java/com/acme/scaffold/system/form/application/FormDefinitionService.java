@@ -100,6 +100,15 @@ public class FormDefinitionService {
         if (d == null) {
             throw new BusinessException(CommonErrorCode.NOT_FOUND, "表单定义不存在或已停用");
         }
+        // 下发前复核 Schema：库中遗留的非法定义不得被渲染面与提交校验消费
+        List<String> errors = FormSchemaRules.validate(d.getSchemaJson());
+        if (!errors.isEmpty()) {
+            if (key != null) {
+                codeCache.remove(key, d);
+            }
+            throw new BusinessException(CommonErrorCode.VALIDATION_ERROR,
+                    "表单定义 Schema 非法：" + String.join("；", errors));
+        }
         return FormDefinitionView.of(d);
     }
 

@@ -246,9 +246,13 @@ export function buildRules(fields) {
         list.push({
           validator: (rule, value, cb) => {
             if (value == null || value === '') return cb()
-            if (String(value).length > MAX_PATTERN_INPUT_LENGTH) return cb()
-            if (re.test(String(value))) return cb()
-            cb(new Error(`${f.label}格式不正确`))
+            // 超长输入不得静默跳过正则校验，否则 maxLength > 2048 的字段可绕过格式约束
+            const text = String(value)
+            if (text.length > MAX_PATTERN_INPUT_LENGTH
+              || !re.test(text)) {
+              return cb(new Error(`${f.label}格式不正确`))
+            }
+            cb()
           },
           trigger: 'blur'
         })
@@ -336,7 +340,8 @@ export function validateForm(model, schema) {
     }
     if ((f.type === 'INPUT' || f.type === 'TEXTAREA') && f.pattern) {
       const re = safeRegExp(f.pattern)
-      if (re && String(value).length <= MAX_PATTERN_INPUT_LENGTH && !re.test(String(value))) {
+      const text = String(value)
+      if (re && (text.length > MAX_PATTERN_INPUT_LENGTH || !re.test(text))) {
         errors[f.key] = `${label}格式不正确`
         continue
       }
