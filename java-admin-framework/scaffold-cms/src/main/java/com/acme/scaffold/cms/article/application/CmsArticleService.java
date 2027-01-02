@@ -25,8 +25,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -91,42 +89,42 @@ public class CmsArticleService {
     }
 
     /**
-     * 更新文章（按 id 选择性更新）。栏目变更须存在；状态流转与 {@link #publish}/{@link #offline}
+     * 更新文章（按 id 窄列更新）。栏目变更须存在；状态流转与 {@link #publish}/{@link #offline}
      * 共用同一套语义：转入 PUBLISHED 时补登发布时间并广播一次事件，转出 OFFLINE 时清空下线时间。
+     *
+     * <p>仅 SET 本次变更的列，避免全实体回写覆盖 {@code view_count} 的并发原子自增。</p>
      */
     @Transactional
     public void update(ArticleUpdateRequest req) {
         CmsArticleDO existing = requireExisting(req.getId());
         requireCategory(req.getCategoryId());
-        existing.setCategoryId(req.getCategoryId());
-        existing.setTitle(req.getTitle());
-        existing.setSummary(req.getSummary());
-        existing.setContent(req.getContent());
-        existing.setAuthor(req.getAuthor());
-        existing.setCoverUrl(req.getCoverUrl());
         boolean becamePublished = false;
-        boolean clearOfflineAt = false;
+        var q = dsl.update(ARTICLE.table())
+                .set(ARTICLE.field("category_id", Long.class), req.getCategoryId())
+                .set(ARTICLE.field("title", String.class), req.getTitle())
+                .set(ARTICLE.field("summary", String.class), req.getSummary())
+                .set(ARTICLE.field("content", String.class), req.getContent())
+                .set(ARTICLE.field("author", String.class), req.getAuthor())
+                .set(ARTICLE.field("cover_url", String.class), req.getCoverUrl())
+                .set(ARTICLE.field("updated_by", String.class), currentOperator());
         if (req.getStatus() != null) {
             String status = CmsStatus.requireArticleStatus(req.getStatus());
             becamePublished = CmsStatus.PUBLISHED.name().equals(status)
                     && !CmsStatus.PUBLISHED.name().equals(existing.getStatus());
-            existing.setStatus(status);
+            q.set(ARTICLE.field("status", String.class), status);
             if (becamePublished) {
-                existing.setPublishedAt(LocalDateTime.now());
+                q.set(ARTICLE.field("published_at", LocalDateTime.class), LocalDateTime.now());
             }
             if (!CmsStatus.OFFLINE.name().equals(status)) {
-                existing.setOfflineAt(null);
-                clearOfflineAt = true;
+                q.set(ARTICLE.field("offline_at", LocalDateTime.class), (LocalDateTime) null);
             }
         }
-        existing.setUpdatedBy(currentOperator());
-        if (clearOfflineAt) {
-            // updateById 跳过 null 字段，清空 offline_at 必须显式声明置空列。
-            SqlWriters.updateByIdWithNulls(dsl, ARTICLE, existing.getId(), existing, Set.of("offline_at"));
-        } else {
-            SqlWriters.updateById(dsl, ARTICLE, existing.getId(), existing);
-        }
+        q.where(SqlWriters.withTenant(ARTICLE, DSL.and(
+                SqlWriters.notDeleted(ARTICLE),
+                ARTICLE.field("id", Long.class).eq(req.getId())))).execute();
         if (becamePublished) {
+            existing.setTitle(req.getTitle());
+            existing.setCategoryId(req.getCategoryId());
             publishEvent(existing);
         }
     }
@@ -140,19 +138,27 @@ public class CmsArticleService {
      */
     @Transactional
     public void publish(Long id) {
-        CmsArticleDO existing = requireExisting(id);
-        if ("PUBLISHED".equals(existing.getStatus())) {
-            log.info("文章已处于发布态，跳过重复发布 articleId={}", id);
-            return;
+        int updated = dsl.update(ARTICLE.table())
+                .set(ARTICLE.field("status", String.class), "PUBLISHED")
+                .set(ARTICLE.field("published_at", LocalDateTime.class), LocalDateTime.now())
+                .set(ARTICLE.field("offline_at", LocalDateTime.class), (LocalDateTime) null)
+                .set(ARTICLE.field("updated_by", String.class), currentOperator())
+                .where(SqlWriters.withTenant(ARTICLE, DSL.and(
+                        SqlWriters.notDeleted(ARTICLE),
+                        ARTICLE.field("id", Long.class).eq(id),
+                        ARTICLE.field("status", String.class).in("DRAFT", "OFFLINE"))))
+                .execute();
+        if (updated == 0) {
+            CmsArticleDO existing = requireExisting(id);
+            if ("PUBLISHED".equals(existing.getStatus())) {
+                log.info("文章已处于发布态，跳过重复发布 articleId={}", id);
+                return;
+            }
+            throw new BusinessException(CommonErrorCode.CONFLICT, "当前状态不允许发布文章");
         }
-        existing.setStatus("PUBLISHED");
-        existing.setPublishedAt(LocalDateTime.now());
-        existing.setOfflineAt(null);
-        existing.setUpdatedBy(currentOperator());
-        // 重新发布（OFFLINE → PUBLISHED）必须清除下线时间；updateById 跳过 null，故显式置空。
-        SqlWriters.updateByIdWithNulls(dsl, ARTICLE, existing.getId(), existing, Set.of("offline_at"));
-        publishEvent(existing);
-        log.info("文章已发布 articleId={} title={}", existing.getId(), existing.getTitle());
+        CmsArticleDO published = requireExisting(id);
+        publishEvent(published);
+        log.info("文章已发布 articleId={} title={}", published.getId(), published.getTitle());
     }
 
     /**
@@ -162,15 +168,23 @@ public class CmsArticleService {
      */
     @Transactional
     public void offline(Long id) {
-        CmsArticleDO existing = requireExisting(id);
-        if ("OFFLINE".equals(existing.getStatus())) {
-            log.info("文章已处于下线态，跳过重复下线 articleId={}", id);
-            return;
+        int updated = dsl.update(ARTICLE.table())
+                .set(ARTICLE.field("status", String.class), "OFFLINE")
+                .set(ARTICLE.field("offline_at", LocalDateTime.class), LocalDateTime.now())
+                .set(ARTICLE.field("updated_by", String.class), currentOperator())
+                .where(SqlWriters.withTenant(ARTICLE, DSL.and(
+                        SqlWriters.notDeleted(ARTICLE),
+                        ARTICLE.field("id", Long.class).eq(id),
+                        ARTICLE.field("status", String.class).ne("OFFLINE"))))
+                .execute();
+        if (updated == 0) {
+            CmsArticleDO existing = requireExisting(id);
+            if ("OFFLINE".equals(existing.getStatus())) {
+                log.info("文章已处于下线态，跳过重复下线 articleId={}", id);
+                return;
+            }
+            throw new BusinessException(CommonErrorCode.CONFLICT, "当前状态不允许下线文章");
         }
-        existing.setStatus("OFFLINE");
-        existing.setOfflineAt(LocalDateTime.now());
-        existing.setUpdatedBy(currentOperator());
-        SqlWriters.updateById(dsl, ARTICLE, existing.getId(), existing);
     }
 
     /** 浏览计数 +1（乐观自增，失败仅告警不阻塞）。 */

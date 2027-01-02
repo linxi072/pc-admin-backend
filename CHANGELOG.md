@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- CMS 文章浏览计数并发保护：`CmsArticleService.update/publish/offline` 改为窄列条件更新，
+  不再整行回写读取时的 `view_count` 快照，避免编辑或状态流转覆盖 `incrementViewCount` 的原子自增；
+  发布/下线同时补状态条件更新以隔离并发重复流转
 - system 模块编译缺陷修复：`FileStorageService` 改用 `LinkOption.NOFOLLOW_LINKS`（`NOFOLLOW_LINKS`
   不属于 `StandardCopyOption`），`NotificationDigestService` 将 `LocalDateTime.plusMillis` 改为
   `plus(1, ChronoUnit.MILLIS)`，`ProfileController` 将 `read` 提升至 `try` 外以便 WebP 头校验使用；
