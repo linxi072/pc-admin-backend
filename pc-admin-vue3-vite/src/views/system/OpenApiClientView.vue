@@ -229,6 +229,7 @@ import {
   issueClientToken
 } from '@/api/openApiClient'
 import { validateOrWarn } from '@/utils/validate'
+import { splitOpenApiScopes, validateOpenApiScopes } from '@/utils/openApiScopes'
 
 const loading = ref(false)
 const rows = ref([])
@@ -299,7 +300,8 @@ function onSortChange({ prop, order }) {
   load()
 }
 
-const splitScopes = (s) => (s || '').split(',').map((t) => t.trim()).filter(Boolean)
+/** 与后端 OpenApiClientRules.parseScopes 对齐：逗号/分号/空白分隔并去重保序。 */
+const splitScopes = splitOpenApiScopes
 
 /** 本地时间展示（与后端 LocalDateTime 序列化对齐，无时区转换）。 */
 function formatTime(t) {
@@ -324,15 +326,8 @@ const createRules = {
   scopes: [
     {
       validator: (rule, value, callback) => {
-        const scopes = splitScopes(value)
-        if (scopes.length === 0) return callback() // 留空走默认 read
-        if (scopes.length > 10) return callback(new Error('授权 scope 不超过 10 个'))
-        for (const s of scopes) {
-          if (!/^[a-z][a-z0-9:_-]{0,31}$/.test(s)) {
-            return callback(new Error(`scope 非法：${s}（小写字母开头）`))
-          }
-        }
-        callback()
+        const error = validateOpenApiScopes(value)
+        return error ? callback(new Error(error)) : callback()
       },
       trigger: 'blur'
     }

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 开放平台 scope 校验契约对齐：`OpenApiClientView` 的 scope 解析改为与后端
+  `OpenApiClientRules.parseScopes` 同源的逗号/分号/空白分隔与去重计数，
+  不再误拦空格或分号分隔、以及含重复项的合法 scope；补纯函数单测
 - 站内信一键全部已读限流：`MessageService.markAllRead` 增加 1000 条单次上限与 500 条一批的
   `read_count` CASE 累加，防止大量积压未读时产生无界回执物化、N+1 更新与超长 SQL 语句
 - 文件列表导出取数限流：`FileService.listAll` 改用 `fetchListBounded` 下推 `LIMIT maxRows + 1`，
