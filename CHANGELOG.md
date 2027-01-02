@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- Vault 密钥引导 fail-fast：`VaultSecretProvider` 区分逻辑键不存在（404/缺值返回 empty）与
+  Vault 不可用/鉴权失败/超时（抛 IllegalStateException），`SecretBootstrap` 在 vault 模式下
+  校验已解析到真实 `jwt-secret` 否则拒绝启动，避免降级为随机临时密钥导致全站 401 与多实例密钥漂移；补 HTTP 回归单测
 - 统计卡环比非有限数护栏：`StatCard` 与 `utils/stat.js` 的 `trendOf` 统一改用
   `Number.isFinite` 判定并校验环比结果有限性，避免上游传入 `Infinity` 时展示 `+Infinity%`
 - 会话管理与代码生成守卫：`ConversationView` 补 `unmounted` 屏障、请求代次、写操作参数快照，

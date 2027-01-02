@@ -3,6 +3,7 @@ package com.acme.scaffold.security.secret;
 import com.acme.scaffold.security.jwt.JwtProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.util.StringUtils;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
@@ -38,6 +39,13 @@ public class SecretBootstrap {
                 props.getVault().getToken(),
                 props.getVault().getPaths());
         SecretResolver.resolveJwtSecrets(provider, jwtProperties);
+        // fail-fast：vault 模式下未解析到真实 JWT 密钥时不得继续启动，
+        // 否则 JwtProperties.resolveSigningKey 会生成随机临时密钥，造成全站 401 与多实例登录态漂移
+        if (!StringUtils.hasText(jwtProperties.getJwtSecret())) {
+            throw new IllegalStateException(
+                    "secret.provider=vault 但未能从 Vault 解析 jwt-secret（jwt-secret 逻辑键缺失或 JWT_SECRET 未配置），"
+                            + "拒绝降级为随机临时 JWT 密钥启动");
+        }
         log.info("已从 Vault({}) 解析 JWT 密钥源", props.getVault().getAddress());
     }
 }
