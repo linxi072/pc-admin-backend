@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- IM 消息撤回确认守卫：`ImConversationView.onRecall` 在确认弹窗前后复核 `unmounted` 与
+  `recalling` 在途锁，防止重复撤回及组件销毁后继续发请求与弹提示
 - 顶栏、授权页与登录页异步守卫补齐：`Topbar` 公告加载/详情/登出补 `disposed` 复核与 `loggingOut`
   / `openingDetail` 在途锁；`ConsentView` 与 `LoginView` 补 `unmounted` 标志，避免组件卸载后
   旧响应仍弹提示、写状态或重复发起授权 / 登出 / 改密 / 登录请求

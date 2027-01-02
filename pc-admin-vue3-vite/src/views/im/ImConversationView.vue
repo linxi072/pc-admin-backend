@@ -134,6 +134,7 @@ const msgTotal = ref(0)
 const draft = ref('')
 const msgScrollbar = ref()
 let unmounted = false
+let recalling = false
 
 const totalUnread = computed(() =>
   conversations.value.reduce((sum, conv) => sum + (conv.unreadCount || 0), 0)
@@ -245,20 +246,25 @@ async function onSend() {
 }
 
 async function onRecall(msg) {
+  if (recalling || unmounted) return
   const confirmed = await ElMessageBox.confirm('确认撤回这条消息吗？', '提示', {
     type: 'warning',
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed) return
+  // 确认弹窗返回后复核卸载状态与在途锁，避免重复撤回或销毁后发请求
+  if (!confirmed || recalling || unmounted) return
+  recalling = true
   try {
     await recallMessage(msg.id)
+    if (unmounted) return
+    ElMessage.success('已撤回')
+    await loadMessages()
   } catch (e) {
-    return // 拦截器已统一提示
+    // 拦截器已统一提示
+  } finally {
+    recalling = false
   }
-  if (unmounted) return
-  ElMessage.success('已撤回')
-  await loadMessages()
 }
 
 onMounted(async () => {
