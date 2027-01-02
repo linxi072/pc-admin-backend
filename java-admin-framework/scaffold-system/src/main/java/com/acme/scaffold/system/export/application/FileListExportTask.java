@@ -1,6 +1,7 @@
 package com.acme.scaffold.system.export.application;
 
 import com.acme.scaffold.common.export.ExportTask;
+import com.acme.scaffold.system.export.config.ExportProperties;
 import com.acme.scaffold.system.file.application.FileService;
 import com.acme.scaffold.system.file.application.FileView;
 import java.util.List;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 public class FileListExportTask implements ExportTask {
 
     private final FileService fileService;
+    private final ExportProperties exportProperties;
 
     @Override
     public String code() {
@@ -47,7 +49,9 @@ public class FileListExportTask implements ExportTask {
         String sourceModule = blankToNull(params.get("sourceModule"));
         String uploaderName = blankToNull(params.get("uploaderName"));
         String originalName = blankToNull(params.get("originalName"));
-        List<FileView> list = fileService.listAll(sourceModule, uploaderName, originalName);
+        // 取数阶段即下推行数上限，避免先全表物化再被导出中心拒绝导致 OOM
+        List<FileView> list = fileService.listAll(sourceModule, uploaderName, originalName,
+                exportProperties.getMaxRows());
         return list.stream().map(v -> List.of(
                 str(v.id()),
                 str(v.originalName()),

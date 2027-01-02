@@ -79,6 +79,9 @@ public class FileService {
     /** 批量删除单次上限（防御性限制，避免超长 ID 列表拖垮事务）。 */
     private static final int BATCH_DELETE_LIMIT = 100;
 
+    /** 共享标记 IN 查询单批上限（避免导出大批量文件时构造超长 SQL 报文）。 */
+    private static final int SHARED_FLAG_IN_CHUNK = 500;
+
     /** 桥接自代码生成层 {@code Tables.SYS_FILE} 的类型安全表引用（B22）。 */
     private static final SqlTables.TableRef FILE = SqlTables.SYS_FILE;
 
@@ -373,9 +376,9 @@ public class FileService {
         return PageResult.of(raw.page(), raw.size(), raw.total(), views);
     }
 
-    /** 导出用全量查询（无分页），筛选条件与 {@link #page} 一致。 */
+    /** 导出用有界查询：SQL 层下推 {@code LIMIT maxRows + 1}，筛选条件与 {@link #page} 一致。 */
     @Transactional(readOnly = true)
-    public List<FileView> listAll(String sourceModule, String uploaderName, String originalName) {
+    public List<FileView> listAll(String sourceModule, String uploaderName, String originalName, int maxRows) {
         List<Condition> conds = new ArrayList<>();
         conds.add(SqlWriters.notDeleted(FILE));
         if (sourceModule != null && !sourceModule.isBlank()) {
@@ -388,8 +391,14 @@ public class FileService {
             conds.add(SqlTables.SYS_FILE.field("original_name", String.class).contains(originalName.trim()));
         }
         Condition cond = DSL.and(conds);
-        List<SysFileDO> records = SqlWriters.fetchList(dsl, FILE, SysFileDO.class, cond,
+        int limit = Math.max(maxRows, 1);
+        List<SysFileDO> records = SqlWriters.fetchListBounded(dsl, FILE, SysFileDO.class, cond,
+                limit == Integer.MAX_VALUE ? limit : limit + 1,
                 SqlTables.SYS_FILE.field("created_at", java.time.LocalDateTime.class).desc());
+        if (records.size() > limit) {
+            throw BusinessException.badRequest(
+                    "导出行数超出上限(" + limit + ")，请缩小筛选范围后分批导出");
+        }
         return toViewsWithSharedFlag(records);
     }
 
@@ -444,18 +453,24 @@ public class FileService {
         for (SysFileDO d : records) {
             names.add(d.getStoredName());
         }
-        Result<Record2<String, Integer>> rs = dsl
-                .select(SqlTables.SYS_FILE.field("stored_name", String.class), DSL.count())
-                .from(FILE.table())
-                // 共享标记须与 stats/delete 的引用计数同口径：原生分组查询显式追加当前租户作用域
-                .where(SqlWriters.withTenant(FILE, DSL.and(SqlWriters.notDeleted(FILE),
-                        SqlTables.SYS_FILE.field("stored_name", String.class).in(names))))
-                .groupBy(SqlTables.SYS_FILE.field("stored_name", String.class))
-                .fetch();
+        // 分批 IN：避免导出上限较大时构造超长 SQL 报文
+        List<String> allNames = new ArrayList<>(names);
         Set<String> shared = new java.util.HashSet<>();
-        for (Record2<String, Integer> r : rs) {
-            if (r.value2().longValue() > 1) {
-                shared.add(r.value1());
+        for (int from = 0; from < allNames.size(); from += SHARED_FLAG_IN_CHUNK) {
+            List<String> chunk = allNames.subList(from,
+                    Math.min(from + SHARED_FLAG_IN_CHUNK, allNames.size()));
+            Result<Record2<String, Integer>> rs = dsl
+                    .select(SqlTables.SYS_FILE.field("stored_name", String.class), DSL.count())
+                    .from(FILE.table())
+                    // 共享标记须与 stats/delete 的引用计数同口径：原生分组查询显式追加当前租户作用域
+                    .where(SqlWriters.withTenant(FILE, DSL.and(SqlWriters.notDeleted(FILE),
+                            SqlTables.SYS_FILE.field("stored_name", String.class).in(chunk))))
+                    .groupBy(SqlTables.SYS_FILE.field("stored_name", String.class))
+                    .fetch();
+            for (Record2<String, Integer> r : rs) {
+                if (r.value2().longValue() > 1) {
+                    shared.add(r.value1());
+                }
             }
         }
         List<FileView> views = new ArrayList<>(records.size());

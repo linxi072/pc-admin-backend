@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 文件列表导出取数限流：`FileService.listAll` 改用 `fetchListBounded` 下推 `LIMIT maxRows + 1`，
+  `FileListExportTask` 传入导出中心配置上限，使超限在物化前即拒绝；共享标记 `IN` 查询按 500 分批，
+  防止超长 SQL 报文；补上限透传单测
 - OAuth2 活动令牌分页下推：`SqlOAuth2TokenRegistry.listActive` 改用 `SqlWriters.page`
   将 `LIMIT/OFFSET` 下推至 SQL，避免每次翻页全量物化未过期令牌再在堆内存切片
 - 在线汇总与登录日志统计下推：`MonitorService.onlineSummary` 活跃会话/在线用户数、
