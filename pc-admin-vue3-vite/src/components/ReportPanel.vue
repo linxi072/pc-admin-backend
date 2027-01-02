@@ -123,6 +123,7 @@ import { ElMessage } from 'element-plus'
 import BaseChart from '@/components/BaseChart.vue'
 import DrillDrawer from '@/components/DrillDrawer.vue'
 import { parseFileName } from '@/utils/download'
+import { customRangeError } from '@/utils/reportRange'
 import { reportData, reportExport } from '@/api/report'
 import { tx } from '@/locales/zh-cn'
 
@@ -328,18 +329,12 @@ async function load() {
   error.value = ''
   try {
     const params = buildParams()
-    if (rangeType.value === 'CUSTOM') {
-      if (!params.start || !params.end) {
-        if (stale()) return
-        error.value = '请选择自定义时间范围的开始与结束日期'
-        return
-      }
-      // 前端预校验起止关系：后端 ReportQuery 会 fail-fast，此处提前给出可读提示，少一次无效请求
-      if (params.start > params.end) {
-        if (stale()) return
-        error.value = '自定义时间范围的开始日期不能晚于结束日期'
-        return
-      }
+    // 前端预校验起止关系与跨度：后端 ReportQuery 会 fail-fast，此处提前给出可读提示，少一次无效请求
+    const rangeError = customRangeError(params)
+    if (rangeError) {
+      if (stale()) return
+      error.value = rangeError
+      return
     }
     const data = await reportData(params)
     if (stale()) return
@@ -358,6 +353,12 @@ async function download() {
   exporting.value = true
   try {
     const params = buildParams()
+    const rangeError = customRangeError(params)
+    if (rangeError) {
+      if (unmounted) return
+      ElMessage.warning(rangeError)
+      return
+    }
     const resp = await reportExport(params)
     if (unmounted) return
     // requestRaw 不拆包：业务错误时 content-type 为 application/json，需转文本提示。

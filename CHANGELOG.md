@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 报表导出自定义时间范围预校验：`ReportPanel` 查询与导出共用 `customRangeError` 纯函数，
+  补齐未选全、起止倒置与超过 366 天跨度校验，与后端 `ReportRange.resolve` 对齐，
+  避免导出绕过前端校验后仅显示通用服务端错误；补纯函数单测
 - 低代码表单校验契约闭环：`formSchema.js` 对超过 2048 字符的输入不再静默跳过 `pattern` 校验，
   `buildRules` 与 `validateForm` 统一拒绝超长非法输入；`FormDefinitionService.getEnabledByCode`
   补齐注释承诺的下发前 `FormSchemaRules.validate` 复核并逐出非法缓存定义，避免库中遗留非法 Schema
