@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 个人中心窄列更新与设备列表有界化：`ProfileService` 资料 / 绑定 / 头像 / 偏好写入改走
+  `SqlWriters.updateColumns`，避免默认值回退 `token_version` / `failed_login_count` / `tenant_id`；
+  `ProfileDeviceService` 活跃会话读取统一有界（上限 500，按 id 倒序）
 - 认证与令牌吊销补丁窄列化防凭证版本回退：`UserAccountDataAdapter.updateById`、
   `ProfilePasswordService.changePassword`、`SqlOAuth2TokenRegistry.revoke` 改走
   `SqlWriters.updateColumns`，避免 POJO 默认值把 `token_version` 重置为 1（旧 JWT 复活）、

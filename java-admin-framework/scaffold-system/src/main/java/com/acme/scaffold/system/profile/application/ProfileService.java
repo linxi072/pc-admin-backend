@@ -19,9 +19,9 @@ import com.acme.scaffold.system.support.CurrentUserSupport;
 import com.acme.scaffold.system.user.domain.model.SysUserDO;
 import com.acme.scaffold.system.user.domain.model.SysUserOrgDO;
 import com.acme.scaffold.system.user.domain.model.SysUserRoleDO;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 import java.util.regex.Pattern;
 import java.util.Locale;
@@ -72,21 +72,18 @@ public class ProfileService {
     public ProfileView updateProfile(UpdateProfileRequest request) {
         SysUserDO current = loadCurrentUser();
 
-        SysUserDO patch = new SysUserDO();
-        patch.setDisplayName(request.displayName().trim());
-        patch.setAvatarUrl(StringUtils.hasText(request.avatarUrl()) ? request.avatarUrl().trim() : null);
+        // 窄列更新：不覆盖 token_version / failed_login_count / version / tenant_id 等并发字段
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("display_name", request.displayName().trim());
+        patch.put("avatar_url", StringUtils.hasText(request.avatarUrl()) ? request.avatarUrl().trim() : null);
 
-        Set<String> nullColumns = new HashSet<>();
         if (request.mobile() != null) {
             String mobile = normalize(request.mobile());
             if (!mobile.isEmpty()) {
                 assertMobileFormat(mobile);
                 assertContactAvailable("mobile", mobile, current.getId());
             }
-            patch.setMobile(mobile);
-            if (mobile.isEmpty()) {
-                nullColumns.add("mobile");
-            }
+            patch.put("mobile", mobile.isEmpty() ? null : mobile);
         }
         if (request.email() != null) {
             String email = normalize(request.email()).toLowerCase(Locale.ROOT);
@@ -94,13 +91,10 @@ public class ProfileService {
                 assertEmailFormat(email);
                 assertContactAvailable("email", email, current.getId());
             }
-            patch.setEmail(email);
-            if (email.isEmpty()) {
-                nullColumns.add("email");
-            }
+            patch.put("email", email.isEmpty() ? null : email);
         }
 
-        SqlWriters.updateByIdWithNulls(dsl, USER, current.getId(), patch, nullColumns);
+        SqlWriters.updateColumns(dsl, USER, current.getId(), patch);
         return getProfile();
     }
 
@@ -123,22 +117,19 @@ public class ProfileService {
             assertContactAvailable(isMobile ? "mobile" : "email", contact, current.getId());
         }
         // 解除 sms 通知依赖：解绑手机号时自动关闭短信通道，避免发信失败
-        SysUserDO patch = new SysUserDO();
-        Set<String> nullColumns = new HashSet<>();
+        Map<String, Object> patch = new HashMap<>();
         if (isMobile) {
-            patch.setMobile(contact);
+            patch.put("mobile", contact.isEmpty() ? null : contact);
             if (contact.isEmpty()) {
-                nullColumns.add("mobile");
-                patch.setNotifyMobile(0);
+                patch.put("notify_mobile", 0);
             }
         } else {
-            patch.setEmail(contact);
+            patch.put("email", contact.isEmpty() ? null : contact);
             if (contact.isEmpty()) {
-                nullColumns.add("email");
-                patch.setNotifyEmail(0);
+                patch.put("notify_email", 0);
             }
         }
-        SqlWriters.updateByIdWithNulls(dsl, USER, current.getId(), patch, nullColumns);
+        SqlWriters.updateColumns(dsl, USER, current.getId(), patch);
         return getProfile();
     }
 
@@ -148,11 +139,10 @@ public class ProfileService {
     @Transactional
     public ProfileView updateAvatar(String avatarUrl) {
         SysUserDO current = loadCurrentUser();
-        SysUserDO patch = new SysUserDO();
         boolean hasAvatar = StringUtils.hasText(avatarUrl);
-        patch.setAvatarUrl(hasAvatar ? avatarUrl.trim() : null);
-        SqlWriters.updateByIdWithNulls(dsl, USER, current.getId(), patch,
-                hasAvatar ? Set.of() : Set.of("avatar_url"));
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("avatar_url", hasAvatar ? avatarUrl.trim() : null);
+        SqlWriters.updateColumns(dsl, USER, current.getId(), patch);
         return getProfile();
     }
 
@@ -174,26 +164,26 @@ public class ProfileService {
     @Transactional
     public PreferenceView updatePreference(UpdatePreferenceRequest request) {
         SysUserDO current = loadCurrentUser();
-        SysUserDO patch = new SysUserDO();
+        Map<String, Object> patch = new HashMap<>();
         if (request.notifySiteMessage() != null) {
-            patch.setNotifySiteMessage(request.notifySiteMessage());
+            patch.put("notify_site_message", request.notifySiteMessage());
         }
         if (request.notifyEmail() != null) {
-            patch.setNotifyEmail(request.notifyEmail());
+            patch.put("notify_email", request.notifyEmail());
         }
         if (request.notifyMobile() != null) {
-            patch.setNotifyMobile(request.notifyMobile());
+            patch.put("notify_mobile", request.notifyMobile());
         }
         if (request.showLoginLog() != null) {
-            patch.setShowLoginLog(request.showLoginLog());
+            patch.put("show_login_log", request.showLoginLog());
         }
         if (request.maskMobile() != null) {
-            patch.setMaskMobile(request.maskMobile());
+            patch.put("mask_mobile", request.maskMobile());
         }
         if (request.discoverable() != null) {
-            patch.setDiscoverable(request.discoverable());
+            patch.put("discoverable", request.discoverable());
         }
-        SqlWriters.updateById(dsl, USER, current.getId(), patch);
+        SqlWriters.updateColumns(dsl, USER, current.getId(), patch);
         return getPreference();
     }
 

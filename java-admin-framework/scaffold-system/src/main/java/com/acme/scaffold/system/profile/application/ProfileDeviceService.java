@@ -38,6 +38,9 @@ public class ProfileDeviceService {
     private static final SqlTables.TableRef RT =
             SqlTables.SYS_REFRESH_TOKEN;
 
+    /** 活跃会话读取上限：防止高频续期累积的 refresh_token 被一次性全量物化。 */
+    private static final int MAX_ACTIVE_SESSIONS = 500;
+
     private static final java.time.format.DateTimeFormatter UA_TIME =
             java.time.format.DateTimeFormatter.ofPattern(CommonConstants.DATE_MINUTE_PATTERN, Locale.ROOT);
 
@@ -52,12 +55,13 @@ public class ProfileDeviceService {
         String currentClientId = securityContextFacade.getCurrentPrincipal()
                 .map(CurrentPrincipal::clientId).orElse(null);
 
-        List<SysRefreshTokenDO> active = SqlWriters.fetchList(dsl, RT,
+        List<SysRefreshTokenDO> active = SqlWriters.fetchListBounded(dsl, RT,
                 SysRefreshTokenDO.class,
                 RT.field("user_id", Long.class).eq(userId)
                         .and(RT.field("revoked_at", Timestamp.class).isNull())
                         .and(RT.field("expires_at", Timestamp.class)
-                                .gt(Timestamp.valueOf(LocalDateTime.now()))));
+                                .gt(Timestamp.valueOf(LocalDateTime.now()))),
+                MAX_ACTIVE_SESSIONS, RT.field("id", Long.class).desc());
 
         String currentSessionId = resolveCurrentSessionId(active, currentClientId);
 
@@ -133,12 +137,13 @@ public class ProfileDeviceService {
     /** 当前用户的全部活跃会话。 */
     private List<SysRefreshTokenDO> listDevicesSessions() {
         Long userId = currentUserId();
-        return SqlWriters.fetchList(dsl, RT,
+        return SqlWriters.fetchListBounded(dsl, RT,
                 SysRefreshTokenDO.class,
                 RT.field("user_id", Long.class).eq(userId)
                         .and(RT.field("revoked_at", Timestamp.class).isNull())
                         .and(RT.field("expires_at", Timestamp.class)
-                                .gt(Timestamp.valueOf(LocalDateTime.now()))));
+                                .gt(Timestamp.valueOf(LocalDateTime.now()))),
+                MAX_ACTIVE_SESSIONS, RT.field("id", Long.class).desc());
     }
 
     /**
