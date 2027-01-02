@@ -233,8 +233,9 @@ public class ProfileController {
      */
     private void validateImageContent(MultipartFile file, String ext) {
         byte[] header = new byte[12];
+        int read = 0;
         try (InputStream in = file.getInputStream()) {
-            int read = in.readNBytes(header, 0, header.length);
+            read = in.readNBytes(header, 0, header.length);
             if (read < 4) {
                 throw BusinessException.badRequest("头像文件内容为空或已损坏");
             }

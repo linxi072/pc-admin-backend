@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- system 模块编译缺陷修复：`FileStorageService` 改用 `LinkOption.NOFOLLOW_LINKS`（`NOFOLLOW_LINKS`
+  不属于 `StandardCopyOption`），`NotificationDigestService` 将 `LocalDateTime.plusMillis` 改为
+  `plus(1, ChronoUnit.MILLIS)`，`ProfileController` 将 `read` 提升至 `try` 外以便 WebP 头校验使用；
+  全框架 `mvn test-compile` 已通过
 - 菜单、审批任务与资源管理写操作守卫：`MenuView`、`ApiResourceView` 删除补在途锁与卸载复核，
   `TaskView` 四个审批提交函数补 `unmounted` 屏障与请求载荷快照，
   `MaskStrategyView` 开关/删除/刷新缓存/提交补卸载复核，避免卸载后 toast 残留与重复提交

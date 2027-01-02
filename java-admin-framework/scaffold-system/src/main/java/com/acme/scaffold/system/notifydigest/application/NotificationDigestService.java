@@ -256,7 +256,7 @@ public class NotificationDigestService {
             return current;
         }
         LocalDateTime aligned = previous.truncatedTo(ChronoUnit.MILLIS);
-        return current.isAfter(aligned) ? current : aligned.plusMillis(1);
+        return current.isAfter(aligned) ? current : aligned.plus(1, ChronoUnit.MILLIS);
     }
 
     // ------------------------------------------------------------------
@@ -355,7 +355,7 @@ public class NotificationDigestService {
                 : row.getLastAt().truncatedTo(ChronoUnit.MILLIS);
         // 严格前进 1ms：避免与期望值落在同一毫秒导致 CAS 无法区分先后认领
         LocalDateTime claim = (expected == null ? LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS)
-                : expected).plusMillis(1);
+                : expected).plus(1, ChronoUnit.MILLIS);
         Condition cond = DIGEST.field("id", Long.class).eq(row.getId());
         if (row.getItemCount() != null) {
             cond = DSL.and(cond, DIGEST.field("item_count", Integer.class).eq(row.getItemCount()));

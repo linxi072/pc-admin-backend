@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
 import lombok.extern.slf4j.Slf4j;
@@ -40,8 +39,8 @@ public class FileStorageService {
                 throw BusinessException.of(FileErrorCode.FILE_STORE_FAILED, "非法的存储路径");
             }
             try (InputStream in = file.getInputStream()) {
-                // NOFOLLOW_LINKS：禁止经预置符号链接写到存储目录之外
-                Files.copy(in, target, StandardCopyOption.NOFOLLOW_LINKS);
+                // NOFOLLOW_LINKS（LinkOption 实现 CopyOption）：禁止经预置符号链接写到存储目录之外
+                Files.copy(in, target, LinkOption.NOFOLLOW_LINKS);
             }
             return storedName;
         } catch (IOException e) {
