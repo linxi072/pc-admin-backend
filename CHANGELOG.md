@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 用户导出改用游标分页：`UserExportTask` 从 OFFSET 分页切至 `UserService.listKeyset`，
+  消除匹配行数超过 5200 时必然触发 OFFSET 5000 护栏而导出失败的问题，并保留数据权限与列脱敏；补上限截断单测
 - 工作流与审批路径段编码：`workflow.js` / `approvalActions.js` 对全部动态路径段统一 `encodeURIComponent`，
   避免特殊字符改变路由或截断查询参数；补路径编码回归单测
 - 系统视图与告警规则在途一致性：`MaskStrategyView` / `MenuView` 加载补请求代次与卸载守卫；

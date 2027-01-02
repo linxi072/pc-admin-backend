@@ -1,9 +1,8 @@
 package com.acme.scaffold.system.export.application;
 
-import com.acme.scaffold.common.api.dto.PageResult;
+import com.acme.scaffold.common.api.dto.KeysetPageResult;
 import com.acme.scaffold.common.export.ExportTask;
 import com.acme.scaffold.system.user.application.UserService;
-import com.acme.scaffold.system.user.dto.UserQuery;
 import com.acme.scaffold.system.user.dto.UserView;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,11 +19,11 @@ import org.springframework.stereotype.Component;
  * <b>无需新增接口、迁移或前端页面</b>。筛选参数（username/status/orgId/roleId）由导出中心透传，
  * 缺省导出全部（与用户管理列表页默认口径一致）；角色 / 部门 / 岗位为多值，以「、」拼接为单格。</p>
  *
- * <p><b>数据权限</b>：复用 {@link UserService#list(UserQuery)}，其上的 {@code @DataScope} 切面
- * 在导出请求线程内同样生效——导出结果与调用者在列表页可见范围严格一致，不会因导出通道越权。</p>
+ * <p><b>数据权限</b>：复用 {@link UserService#listKeyset}，其上的 {@code @DataScope} 与
+ * {@code @ColumnPermission} 切面在导出请求线程内同样生效——导出结果与调用者在列表页可见范围严格一致。</p>
  *
- * <p><b>翻页取数</b>：单页 200 行循环拉取，总行数超 {@value #MAX_ROWS} 时截断并告警
- * （与 {@link #PAGE_SIZE} 一起约束内存与导出耗时）。</p>
+ * <p><b>游标取数</b>：单页 200 行循环拉取，不走 OFFSET 深翻页护栏（5000 行上限），
+ * 总行数超 {@value #MAX_ROWS} 时截断并告警（与 {@link #PAGE_SIZE} 一起约束内存与导出耗时）。</p>
  */
 @Slf4j
 @Component
@@ -76,28 +75,33 @@ public class UserExportTask implements ExportTask {
         )).toList();
     }
 
-    /** 翻页拉取（首页定总量，超上限截断告警）。 */
+    /** 游标拉取（绕过 OFFSET 5000 行护栏，超上限截断告警）。 */
     private List<UserView> fetchAll(Map<String, String> params) {
-        PageResult<UserView> first = userService.list(query(params, 1));
-        if (first.total() > MAX_ROWS) {
-            log.warn("用户导出：匹配 {} 行超出单次上限 {} 行，已截断", first.total(), MAX_ROWS);
-        }
-        List<UserView> all = new ArrayList<>(first.records());
-        long expected = Math.min(first.total(), MAX_ROWS);
-        for (int page = 2; all.size() < expected; page++) {
-            PageResult<UserView> result = userService.list(query(params, page));
-            if (result.records().isEmpty()) {
-                break; // 防御：理论上不会发生（并发删除可致空洞），避免死循环
+        String username = params.get("username");
+        String status = params.get("status");
+        Long orgId = parseLong(params.get("orgId"));
+        Long roleId = parseLong(params.get("roleId"));
+        List<UserView> all = new ArrayList<>();
+        String cursor = null;
+        while (true) {
+            KeysetPageResult<UserView> page = userService.listKeyset(PAGE_SIZE, cursor, username, status, orgId, roleId);
+            List<UserView> records = page.records();
+            if (records.isEmpty()) {
+                break;
             }
-            all.addAll(result.records());
+            if (all.size() + records.size() >= MAX_ROWS) {
+                log.warn("用户导出：匹配行数超出单次上限 {} 行，已截断", MAX_ROWS);
+                int remain = MAX_ROWS - all.size();
+                all.addAll(records.subList(0, remain));
+                break;
+            }
+            all.addAll(records);
+            if (!page.hasNext()) {
+                break;
+            }
+            cursor = page.nextCursor();
         }
-        return all.size() > MAX_ROWS ? new ArrayList<>(all.subList(0, MAX_ROWS)) : all;
-    }
-
-    /** 构造查询：筛选参数透传，orgId / roleId 非法值忽略（视作不过滤）。 */
-    private static UserQuery query(Map<String, String> params, int page) {
-        return new UserQuery(page, PAGE_SIZE, params.get("username"), params.get("status"),
-                parseLong(params.get("orgId")), parseLong(params.get("roleId")), null, null);
+        return all;
     }
 
     private static Long parseLong(String value) {
