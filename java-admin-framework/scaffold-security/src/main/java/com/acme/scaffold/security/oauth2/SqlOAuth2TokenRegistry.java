@@ -9,8 +9,6 @@ import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import com.acme.scaffold.security.oauth2.domain.OAuth2TokenDO;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
-import java.util.List;
-
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -85,13 +83,9 @@ public class SqlOAuth2TokenRegistry implements OAuth2TokenRegistry {
         if (userId != null) {
             cond = cond.and(OT.field("user_id", Long.class).eq(userId));
         }
-        List<OAuth2TokenDO> records = SqlWriters.fetchList(dsl, OT, OAuth2TokenDO.class,
-                cond, OT.field("expires_at", LocalDateTime.class).desc());
-        long total = SqlWriters.count(dsl, OT, cond);
-        int from = (int) Math.min(query.offset(), records.size());
-        int to = (int) Math.min(from + query.limit(), records.size());
-        List<OAuth2TokenDO> pageRecords = records.subList(from, to);
-        return new PageResult<>(query.page(), query.size(), total, pageRecords);
+        // LIMIT/OFFSET 下推 SQL：避免每次翻页都全量物化活动令牌再在堆内存切片
+        return SqlWriters.page(dsl, OT, OAuth2TokenDO.class, cond, query,
+                OT.field("expires_at", LocalDateTime.class).desc());
     }
 
     /** 活动（未吊销且未过期）且 jti 匹配的查询条件。 */

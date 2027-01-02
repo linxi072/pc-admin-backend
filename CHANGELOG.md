@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- OAuth2 活动令牌分页下推：`SqlOAuth2TokenRegistry.listActive` 改用 `SqlWriters.page`
+  将 `LIMIT/OFFSET` 下推至 SQL，避免每次翻页全量物化未过期令牌再在堆内存切片
 - 在线汇总与登录日志统计下推：`MonitorService.onlineSummary` 活跃会话/在线用户数、
   `LoginLogService.summary` 去重用户数改用 `count(distinct ...)` SQL 聚合，
   不再把全量去重值拉入堆内存再取 `size()`（在线汇总同时被定时采样周期性调用）
