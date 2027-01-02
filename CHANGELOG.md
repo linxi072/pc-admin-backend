@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 告警评估陈旧快照防护：`AlertRuleService.evaluateRule` 在触发前回查 `store.findById` 复核规则
+  启用状态与有效判定配置，阻断采样期间已落库禁用 / 改阈值 / 删除的在途评估误发告警；
+  同步修正 `AlertRuleServiceTest` 中「无启用规则不应采样」的调用次数断言
 - 后端单测编译与契约对齐：修复 `scaffold-common`、`scaffold-realtime`、`scaffold-security`、
   `scaffold-system`、`scaffold-admin` 中 12 个测试文件与现行 API 不一致的问题
   （`Result.code()`、`TabularData`、`DynamicStatement.getSql/getBinds`、`RateLimiter` 契约、

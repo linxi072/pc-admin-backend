@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
@@ -216,6 +217,19 @@ public class AlertRuleService {
         if (!outcome[0].fire()) {
             return false;
         }
+        // 投递前按持久化配置复核：stateEpoch 只能覆盖本进程的配置变更窗口，
+        // 若采样期间规则已落库禁用 / 改阈值 / 删除，持有旧快照的在途评估不得再发告警。
+        AlertRuleDO current = store.findById(rule.getId());
+        if (current == null || !Boolean.TRUE.equals(current.getEnabled())
+                || !sameEffectiveConfig(rule, current)) {
+            synchronized (stateLock) {
+                if (epoch == stateEpoch) {
+                    breachState.remove(rule.getId());
+                }
+            }
+            log.info("丢弃配置已变更的在途告警评估 ruleId={}", rule.getId());
+            return false;
+        }
         // 以「规则 + 本轮越限起点」派生确定性 ID：投递失败回退边沿后下轮重试沿用同一 ID，
         // 收件箱与事件流不会为同一次告警重复入库；恢复后再次越限起点变化则生成新条目
         String episodeId = java.util.UUID.nameUUIDFromBytes(
@@ -240,6 +254,17 @@ public class AlertRuleService {
         log.info("告警规则触发 name={} metric={} actual={} threshold={}",
                 rule.getRuleName(), mk, actual, rule.getThreshold());
         return true;
+    }
+
+    /** 比对会影响告警判定的有效配置项，防止旧规则快照在配置修改后继续投递。 */
+    private static boolean sameEffectiveConfig(AlertRuleDO a, AlertRuleDO b) {
+        return Objects.equals(a.getMetricKey(), b.getMetricKey())
+                && Objects.equals(a.getComparator(), b.getComparator())
+                && Objects.equals(a.getThreshold(), b.getThreshold())
+                && Objects.equals(a.getSeverity(), b.getSeverity())
+                && Objects.equals(a.getChannelType(), b.getChannelType())
+                && Objects.equals(a.getConsecutiveCount(), b.getConsecutiveCount())
+                && Objects.equals(a.getForDurationSec(), b.getForDurationSec());
     }
 
     private static Decision transition(BreachState prev, boolean breached, Instant now, int need, int forDur) {

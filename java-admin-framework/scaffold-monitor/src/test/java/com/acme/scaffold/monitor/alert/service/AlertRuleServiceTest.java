@@ -49,7 +49,7 @@ class AlertRuleServiceTest {
 
         store.rules.clear();
         assertEquals(0, service.evaluateTick(now.plusSeconds(240)));
-        assertEquals(5, sampler.calls, "无启用规则时不应采样");
+        assertEquals(4, sampler.calls, "无启用规则时不应采样");
     }
 
     @Test
