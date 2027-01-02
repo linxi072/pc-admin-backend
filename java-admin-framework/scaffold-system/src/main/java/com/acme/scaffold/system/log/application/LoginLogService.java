@@ -129,9 +129,10 @@ public class LoginLogService {
         Long success = dsl.selectCount().from(LL.table())
                 .where(DSL.and(cond, SqlTables.SYS_LOGIN_LOG.field("result", String.class)
                         .eq("SUCCESS"))).fetchOne(0, Long.class);
-        Integer distinctUsers = dsl.selectDistinct(
-                        SqlTables.SYS_LOGIN_LOG.field("username", String.class))
-                .from(LL.table()).where(cond).fetch().size();
+        // 去重用户数下推 SQL：避免大时间窗内把全部不同用户名拉入堆内存再取 size()
+        Integer distinctUsers = dsl.select(DSL.countDistinct(
+                        SqlTables.SYS_LOGIN_LOG.field("username", String.class)))
+                .from(LL.table()).where(cond).fetchOne(0, Integer.class);
         LocalDateTime lastLoginAt = dsl.select(
                         SqlTables.SYS_LOGIN_LOG.field("occurred_at", java.time.LocalDateTime.class).max())
                 .from(LL.table())

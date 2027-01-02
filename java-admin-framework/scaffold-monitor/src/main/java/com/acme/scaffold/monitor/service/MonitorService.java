@@ -266,12 +266,11 @@ public class MonitorService {
 
         Integer tokens = dsl.selectCount().from(RT.table())
                 .where(cond).fetchOne(0, Integer.class);
-        Integer sessions = dsl.selectDistinct(RT.field("session_id", String.class))
-                .from(RT.table()).where(cond)
-                .fetch().size();
-        Integer users = dsl.selectDistinct(RT.field("user_id", Long.class))
-                .from(RT.table()).where(cond)
-                .fetch().size();
+        // 去重计数下推 SQL：活跃会话/用户增长时不得把全量去重值拉入堆内存再取 size()
+        Integer sessions = dsl.select(DSL.countDistinct(RT.field("session_id", String.class)))
+                .from(RT.table()).where(cond).fetchOne(0, Integer.class);
+        Integer users = dsl.select(DSL.countDistinct(RT.field("user_id", Long.class)))
+                .from(RT.table()).where(cond).fetchOne(0, Integer.class);
 
         return Map.of(
                 "activeTokens", tokens == null ? 0 : tokens,

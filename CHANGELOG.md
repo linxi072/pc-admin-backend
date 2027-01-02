@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 在线汇总与登录日志统计下推：`MonitorService.onlineSummary` 活跃会话/在线用户数、
+  `LoginLogService.summary` 去重用户数改用 `count(distinct ...)` SQL 聚合，
+  不再把全量去重值拉入堆内存再取 `size()`（在线汇总同时被定时采样周期性调用）
 - 通知摘要入队跨实例 CAS：`NotificationDigestService.enqueue` 由无条件 `updateById` 改为以
   `id + item_count + last_at` 为条件的乐观更新与有限回读重试，冲突时回读最新行合并本次条目，
   `last_at` 单调前进不回拨刷新器认领标记，消除多实例并发计数/条目丢失；补单调时间戳单测
