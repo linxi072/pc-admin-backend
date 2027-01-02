@@ -13,13 +13,102 @@ export const VISIBILITY_OPS = ['eq', 'ne', 'in', 'gt', 'lt', 'gte', 'lte', 'trut
 
 const MAX_PATTERN_LENGTH = 200
 const MAX_PATTERN_INPUT_LENGTH = 2048
-// 常见灾难性回溯形态：嵌套量词（如 (a+)+）与连续量词（如 a++ / a*+）
-const NESTED_QUANTIFIER = /(\([^)]*[+*][^)]*\))[+*{]/
 
-/** 构造安全的字段正则：拒绝超长与嵌套量词模式（ReDoS），非法返回 null。 */
+/** 解析从 idx 起始的量词 token（+ * ? {m} {m,} {m,n}），返回结束下标；非量词返回 -1。 */
+function quantifierEnd(pattern, idx) {
+  const c = pattern[idx]
+  if (c === '+' || c === '*' || c === '?') return idx + 1
+  if (c !== '{') return -1
+  const m = /^\{(\d+)(?:,(\d*))?\}/.exec(pattern.slice(idx))
+  return m ? idx + m[0].length : -1
+}
+
+/** 可变量词（重复次数不固定）是歧义回溯的根源之一；固定 {n} 不是。 */
+function isVariableQuantifier(token) {
+  if (token === '+' || token === '*' || token === '?') return true
+  const m = /^\{(\d+)(?:,(\d*))?\}$/.exec(token)
+  if (!m) return false
+  const min = Number(m[1])
+  const max = m[2] === undefined ? min : m[2] === '' ? Infinity : Number(m[2])
+  return max !== min
+}
+
+/**
+ * 静态识别潜在灾难性回溯（ReDoS）模式，保守拒绝：
+ * 反向引用、环视/复杂断言、连续量词，以及作用在「变长分组」上的量词
+ * （含嵌套量词 (a+)+、歧义交替 (a|a?)+ / (a|aa)+）。
+ * @param {string} pattern
+ * @returns {boolean}
+ */
+export function hasReDoSRisk(pattern) {
+  if (typeof pattern !== 'string' || !pattern) return false
+  const frames = [{ variable: false, branchLen: 0, lengths: [] }]
+  let inClass = false
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]
+    if (c === '\\') {
+      const next = pattern[i + 1]
+      if (next === undefined) return true
+      // \1..\9 与 \k<name> 反向引用
+      if ((next >= '1' && next <= '9') || next === 'k') return true
+      i++
+      frames.at(-1).branchLen++
+      continue
+    }
+    if (inClass) {
+      if (c === ']') inClass = false
+      continue
+    }
+    if (c === '[') {
+      inClass = true
+      frames.at(-1).branchLen++
+      continue
+    }
+    if (c === '(') {
+      if (pattern[i + 1] === '?') return true // 环视等复杂断言一律拒绝
+      frames.push({ variable: false, branchLen: 0, lengths: [] })
+      continue
+    }
+    if (c === ')') {
+      if (frames.length === 1) return true
+      const group = frames.pop()
+      group.lengths.push(group.branchLen)
+      const variable = group.variable || new Set(group.lengths).size > 1
+      const parent = frames.at(-1)
+      parent.variable = parent.variable || variable
+      parent.branchLen++
+      const end = quantifierEnd(pattern, i + 1)
+      if (end !== -1) {
+        const token = pattern.slice(i + 1, end)
+        // 变长分组上的量词存在指数级拆分歧义：(a+)+ / (a|a?)+ / (a|aa)+
+        if (variable && token !== '{1}') return true
+        if (quantifierEnd(pattern, end) !== -1) return true // 连续量词
+        i = end - 1
+      }
+      continue
+    }
+    if (c === '|') {
+      const f = frames.at(-1)
+      f.lengths.push(f.branchLen)
+      f.branchLen = 0
+      continue
+    }
+    const end = quantifierEnd(pattern, i)
+    if (end !== -1) {
+      if (quantifierEnd(pattern, end) !== -1) return true // 连续量词 a++ / a{2}+
+      frames.at(-1).variable = frames.at(-1).variable || isVariableQuantifier(pattern.slice(i, end))
+      i = end - 1
+      continue
+    }
+    frames.at(-1).branchLen++
+  }
+  return inClass || frames.length !== 1
+}
+
+/** 构造安全的字段正则：拒绝超长与潜在回溯模式（ReDoS），非法返回 null。 */
 export function safeRegExp(pattern) {
   if (typeof pattern !== 'string' || !pattern || pattern.length > MAX_PATTERN_LENGTH) return null
-  if (NESTED_QUANTIFIER.test(pattern) || /[+*][+*]/.test(pattern)) return null
+  if (hasReDoSRisk(pattern)) return null
   try {
     return new RegExp(pattern)
   } catch (e) {

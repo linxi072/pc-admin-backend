@@ -163,8 +163,16 @@ describe('条件数值比较与正则复杂度护栏', () => {
   it('拒绝灾难性回溯正则与超长模式，允许常规模式', () => {
     expect(safeRegExp('^(a+)+$')).toBeNull()
     expect(safeRegExp('a++')).toBeNull()
+    expect(safeRegExp('^(a|a?)+$')).toBeNull()
+    expect(safeRegExp('^(a|aa)+$')).toBeNull()
+    expect(safeRegExp('^(a+){2,}$')).toBeNull()
+    expect(safeRegExp('(a)\\1+')).toBeNull()
+    expect(safeRegExp('(?=(a+))a+')).toBeNull()
     expect(safeRegExp('x'.repeat(201))).toBeNull()
     expect(safeRegExp('^[A-Za-z0-9_-]{3,20}$')).not.toBeNull()
+    expect(safeRegExp('^1[3-9]\\d{9}$')).not.toBeNull()
+    expect(safeRegExp('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$')).not.toBeNull()
+    expect(safeRegExp('^(\\d{3}-)?\\d{8}$')).not.toBeNull()
     const schema = { fields: [{ key: 'name', label: '名称', type: 'INPUT', pattern: '^(a+)+$' }] }
     expect(validateForm({ name: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaa!' }, schema).valid).toBe(true)
   })
