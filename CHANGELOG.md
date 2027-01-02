@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- IM 会话列表有界化与批量查询：`ImConversationService.listMyConversations` 成员行上限 500
+  并按 200 分片，会话 / 成员 / 未读数（CASE/SUM 分组下推）/ 最新消息（MAX(id) + 批量回读）
+  由「每会话 4 次查询」收敛为分片批量查询；`toView` 抽出共用视图映射，会话详情行为不变
 - 单测契约与桩实现对齐：修正 `SqlWritersPageTest`（count 经 `select` 取单行）、
   `SqlLikeAndNotInTest`（反斜杠转义预期）、`DataScopeConditionsTenantTest`（MyBatis `#{binds[n]}` 占位
   与主查询租户作用域）、`CsvExporterTest`（同行单元格前缀）、`AlertInboxRulesTest`（severity 小写归一）、
