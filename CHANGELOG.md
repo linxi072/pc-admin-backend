@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 审计批量写失败降级：`AuditLogService.doInsertBatch` 在批量 INSERT 或单条实体映射失败时
+  退化为逐条写入隔离坏数据，避免一条约束冲突导致整个业务事务的合规留痕全部丢失
 - 工作流历史列表有界化与委派反查分片：`WorkflowService.myDoneTasks`/`myInstances` 改用
   `fetchListBounded`（上限 500），`loadDelegators` 按 500 分片构造 IN 条件，
   避免长工龄账号一次请求物化数万行或触发超长 SQL

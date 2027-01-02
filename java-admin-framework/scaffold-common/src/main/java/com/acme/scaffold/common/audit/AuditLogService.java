@@ -190,6 +190,9 @@ public class AuditLogService {
     /**
      * 批量落库：多条记录合并为单次 INSERT（{@link SqlWriters#batchInsert}），
      * 单条记录退化为 {@link #doInsert} 与原行为一致。
+     *
+     * <p>批量 INSERT 或单条实体映射失败时退化为逐条 {@link #doInsert}：
+     * 仅丢弃触发布局/约束错误的坏记录，不因一条坏数据让整个业务事务的审计留痕全部丢失。</p>
      */
     private void doInsertBatch(List<AuditRecord> records) {
         if (records == null || records.isEmpty()) {
@@ -199,11 +202,26 @@ public class AuditLogService {
             doInsert(records.get(0));
             return;
         }
+        List<AuditRecord> convertible = new ArrayList<>(records.size());
+        List<SysOperationLogDO> entities = new ArrayList<>(records.size());
+        for (AuditRecord record : records) {
+            try {
+                entities.add(toEntity(record));
+                convertible.add(record);
+            } catch (Exception e) {
+                log.error("审计记录映射失败 module={} type={}", record.getModuleCode(), record.getOperationType(), e);
+            }
+        }
+        if (entities.isEmpty()) {
+            return;
+        }
         try {
-            List<SysOperationLogDO> entities = records.stream().map(this::toEntity).toList();
             SqlWriters.batchInsert(dsl, SqlTables.SYS_OPERATION_LOG, entities);
         } catch (Exception e) {
-            log.error("批量写入审计日志失败 size={}", records.size(), e);
+            log.warn("批量写入审计日志失败 size={}，退化为逐条写入以隔离坏数据", entities.size(), e);
+            for (AuditRecord record : convertible) {
+                doInsert(record);
+            }
         }
     }
 
