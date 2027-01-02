@@ -263,17 +263,18 @@ function openEditType(row) {
 async function onSubmitType() {
   if (saving.value || unmounted) return
   if (!(await validateOrWarn(typeFormRef.value))) return
-  if (unmounted) return
+  // 异步校验返回后复核在途锁与卸载状态，避免连点重复新增/更新字典类型
+  if (saving.value || unmounted) return
+  const editing = typeEditingId.value != null
   saving.value = true
   try {
-    if (typeEditingId.value != null) {
+    if (editing) {
       await updateDictType(typeEditingId.value, { ...typeForm })
-      ElMessage.success('更新成功')
     } else {
       await createDictType({ ...typeForm })
-      ElMessage.success('创建成功')
     }
     if (unmounted) return
+    ElMessage.success(editing ? '更新成功' : '创建成功')
     typeDialogVisible.value = false
     typeEditingId.value = null
     await loadTypes()
@@ -326,18 +327,19 @@ async function onSubmitData() {
   const dictTypeCode = selectedType.value?.dictCode
   if (!dictTypeCode) return
   if (!(await validateOrWarn(dataFormRef.value))) return
-  if (unmounted) return
+  // 异步校验返回后复核在途锁与卸载状态，避免连点重复新增/更新字典项
+  if (saving.value || unmounted) return
+  const editing = dataEditingId.value != null
   saving.value = true
   try {
     const payload = { ...dataForm, dictTypeCode }
-    if (dataEditingId.value != null) {
+    if (editing) {
       await updateDictData(dataEditingId.value, payload)
-      ElMessage.success('更新成功')
     } else {
       await createDictData(payload)
-      ElMessage.success('创建成功')
     }
     if (unmounted) return
+    ElMessage.success(editing ? '更新成功' : '创建成功')
     dataDialogVisible.value = false
     dataEditingId.value = null
     await loadData(dictTypeCode)

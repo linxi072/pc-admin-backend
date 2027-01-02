@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 用户、角色与字典弹窗提交补异步复核：`UserView`/`RoleView`/`DictView` 在异步表单校验返回后
+  复核 `saving` 在途锁与 `unmounted`，成功提示移至卸载复核之后；`UserView.ensureRoles`
+  串行加载选项每一步 await 后复核卸载状态，避免连点重复提交及销毁后写状态与弹提示
 - CMS 文章与栏目写操作补在途锁及卸载复核：`ArticleView` 新增 `acting` 在途锁覆盖发布/下线/删除，
   保存前复核 `submitting`/`unmounted`；`CategoryView.onSubmit` 异步校验返回后复核在途锁，
   成功提示改在 `unmounted` 复核之后，避免连点重复提交及销毁后弹提示

@@ -295,19 +295,29 @@ function resetQuery() {
 
 async function ensureRoles() {
   try {
-    if (roleOptions.value.length === 0) roleOptions.value = await listRoles()
+    if (roleOptions.value.length === 0) {
+      const roles = await listRoles()
+      if (unmounted) return
+      roleOptions.value = roles
+    }
   } catch (e) {
     logError('[UserView] load role options failed', e)
   }
   try {
     if (orgOptions.value.length === 0) {
-      orgOptions.value = flattenTree(await orgTree(), { nameKey: 'orgName', labelKey: 'orgName' })
+      const orgs = await orgTree()
+      if (unmounted) return
+      orgOptions.value = flattenTree(orgs, { nameKey: 'orgName', labelKey: 'orgName' })
     }
   } catch (e) {
     logError('[UserView] load org options failed', e)
   }
   try {
-    if (postOptions.value.length === 0) postOptions.value = await listPostOptions()
+    if (postOptions.value.length === 0) {
+      const posts = await listPostOptions()
+      if (unmounted) return
+      postOptions.value = posts
+    }
   } catch (e) {
     logError('[UserView] load post options failed', e)
   }
@@ -339,9 +349,11 @@ async function openEdit(row) {
 }
 
 async function onSubmit() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   // 校验失败必须给出可见提示：只让字段变红时，用户在弹窗底部点「保存」看不到任何反应（E2E F8）。
   if (!(await validateOrWarn(formRef))) return
+  // 异步校验返回后复核在途锁与卸载状态，避免连点保存重复创建/更新或销毁后弹提示
+  if (saving.value || unmounted) return
   saving.value = true
   try {
     if (isEdit.value) {
@@ -352,7 +364,6 @@ async function onSubmit() {
         deptIds: form.deptIds, primaryDeptId: form.primaryDeptId || undefined,
         postIds: form.postIds
       })
-      ElMessage.success('更新成功')
     } else {
       await createUser({
         username: form.username, password: form.password, displayName: form.displayName,
@@ -361,8 +372,9 @@ async function onSubmit() {
         deptIds: form.deptIds, primaryDeptId: form.primaryDeptId || undefined,
         postIds: form.postIds
       })
-      ElMessage.success('创建成功')
     }
+    if (unmounted) return
+    ElMessage.success(isEdit.value ? '更新成功' : '创建成功')
     dialogVisible.value = false
     load()
   } finally {
@@ -377,11 +389,13 @@ function openReset(row) {
 }
 
 async function submitReset() {
-  if (saving.value) return
+  if (saving.value || unmounted) return
   if (!(await validateOrWarn(resetRef.value))) return
+  if (saving.value || unmounted) return
   saving.value = true
   try {
     await resetPassword(resetForm.id, resetForm.password)
+    if (unmounted) return
     ElMessage.success('密码已重置')
     resetVisible.value = false
   } finally {

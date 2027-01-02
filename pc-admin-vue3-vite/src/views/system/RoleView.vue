@@ -577,6 +577,8 @@ async function openEdit(row) {
 async function onSubmit() {
   if (saving.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  // 异步校验返回后复核在途锁与卸载状态，防止连点提交重复写入权限配置
+  if (saving.value || unmounted) return
   saving.value = true
   try {
     const checked = permTreeRef.value ? permTreeRef.value.getCheckedKeys() : []
@@ -592,12 +594,11 @@ async function onSubmit() {
     }
     if (isEdit.value) {
       await updateRole(form.id, payload)
-      ElMessage.success('更新成功')
     } else {
       await createRole(payload)
-      ElMessage.success('创建成功')
     }
     if (unmounted) return
+    ElMessage.success(isEdit.value ? '更新成功' : '创建成功')
     dialogVisible.value = false
     await load()
   } finally {
