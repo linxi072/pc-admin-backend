@@ -68,6 +68,9 @@ public class AuditLogService {
     /** 「最近动态」面板单次最多返回条数（与 WorkbenchController 的入参上限保持一致）。 */
     private static final int RECENT_ACTIVITIES_MAX = 50;
 
+    /** 单次 traceId 链路查询保护上限：防止异常复用的 traceId 把审计整表拉入堆内。 */
+    private static final int TRACE_LOGS_MAX = 500;
+
     private final DSLContext dsl;
 
     /** 审计专用线程池（{@code config.observability.ObservabilityConfig#auditExecutor}）。 */
@@ -309,7 +312,10 @@ public class AuditLogService {
     }
 
     /**
-     * 按 traceId 查询一次请求的完整操作链路（按发生时间正序）。
+     * 按 traceId 查询一次请求的操作链路（按发生时间正序，最多 {@value #TRACE_LOGS_MAX} 条）。
+     *
+     * <p>单次请求链路远小于上限；有界读取用于防止 traceId 被异常复用或历史数据堆积时
+     * 无界拉取整批审计行造成堆压力。</p>
      *
      * @throws com.acme.scaffold.common.exception.BusinessException traceId 为空时抛 400
      */
@@ -318,9 +324,10 @@ public class AuditLogService {
             throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, "traceId 不能为空");
         }
         // 链路追溯按时间正序，便于看完整调用顺序
-        List<SysOperationLogDO> logs = SqlWriters.fetchList(dsl, SqlTables.SYS_OPERATION_LOG,
+        List<SysOperationLogDO> logs = SqlWriters.fetchListBounded(dsl, SqlTables.SYS_OPERATION_LOG,
                 SysOperationLogDO.class,
                 SqlTables.SYS_OPERATION_LOG.field("trace_id", String.class).eq(traceId.trim()),
+                TRACE_LOGS_MAX,
                 SqlTables.SYS_OPERATION_LOG.field("occurred_at", LocalDateTime.class).asc(),
                 SqlTables.SYS_OPERATION_LOG.field("id", Long.class).asc());
         return logs.stream().map(l -> AuditLogView.of(l, sensitiveVisible)).toList();

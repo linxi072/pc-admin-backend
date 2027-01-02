@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 审计链路查询有界化：`AuditLogService.findByTraceId` 改用 `fetchListBounded`（上限 500，
+  按发生时间正序），防止异常复用 traceId 时无界拉取审计日志造成堆压力
 - 栏目更新改用窄列写入：`CmsCategoryService.update` 通过 `SqlWriters.updateColumns` 仅更新
   业务列并显式置空 `parent_id`，避免整行旧快照覆盖乐观锁 `version` 及并发变更
 - IM 成员复活与群主交接窄列化并限制成员读取：`reviveOrReject` / `quitConversation` 改走
