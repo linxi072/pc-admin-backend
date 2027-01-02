@@ -21,6 +21,7 @@ import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,10 @@ public class ImMessageService {
 
     /** 内容预览截断长度（实时推送气泡与通知摘要用）。 */
     private static final int PREVIEW_MAX = 50;
+
+    /** 未读总数允许覆盖的会话成员上限与单批 SQL 分片大小，防止无界物化与超长 IN。 */
+    private static final int UNREAD_MEMBER_LIMIT = 2000;
+    private static final int UNREAD_CHUNK = 200;
 
     /** 用户可发送的消息类型白名单（SYSTEM 仅由服务端生成，禁止客户端伪造）。 */
     private static final Set<String> SENDABLE_MSG_TYPES = Set.of(
@@ -199,19 +204,46 @@ public class ImMessageService {
                 .execute();
     }
 
-    /** 当前用户在所有会话中的未读消息总数。 */
+    /**
+     * 当前用户在所有会话中的未读消息总数。
+     *
+     * <p>成员行有界读取并按 {@link #UNREAD_CHUNK} 分片，每片以单条 COUNT 聚合求未读，
+     * 各会话的已读游标经 OR 分支下推到 SQL，避免「全量成员 + 每会话一次 count」的线性放大。</p>
+     */
     @Transactional(readOnly = true)
     public long unreadCount() {
         Long userId = currentUserId();
-        List<ImConversationMemberDO> myMembers = SqlWriters.fetchList(dsl, MEMBER, ImConversationMemberDO.class,
-                MEMBER.field("user_id", Long.class).eq(userId)
-                        .and(SqlWriters.notDeleted(MEMBER))
-                        .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE)));
+        Condition memberCond = SqlWriters.notDeleted(MEMBER)
+                .and(MEMBER.field("user_id", Long.class).eq(userId))
+                .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE));
+        List<ImConversationMemberDO> myMembers = SqlWriters.fetchListBounded(dsl, MEMBER,
+                ImConversationMemberDO.class, memberCond, UNREAD_MEMBER_LIMIT);
         long total = 0;
-        for (ImConversationMemberDO m : myMembers) {
-            total += computeUnread(m.getConversationId(), userId, m.getLastReadMessageId());
+        for (int from = 0; from < myMembers.size(); from += UNREAD_CHUNK) {
+            total += countUnreadChunk(myMembers.subList(from,
+                    Math.min(from + UNREAD_CHUNK, myMembers.size())), userId);
         }
         return total;
+    }
+
+    private long countUnreadChunk(List<ImConversationMemberDO> members, Long userId) {
+        List<Condition> branches = new ArrayList<>(members.size());
+        List<Long> conversationIds = new ArrayList<>(members.size());
+        for (ImConversationMemberDO m : members) {
+            Condition branch = MESSAGE.field("conversation_id", Long.class).eq(m.getConversationId());
+            if (m.getLastReadMessageId() != null) {
+                branch = branch.and(MESSAGE.field("id", Long.class).gt(m.getLastReadMessageId()));
+            }
+            branches.add(branch);
+            conversationIds.add(m.getConversationId());
+        }
+        Condition cond = SqlWriters.notDeleted(MESSAGE)
+                .and(MESSAGE.field("sender_id", Long.class).ne(userId))
+                // 与 computeUnread 同口径：已撤回消息不计入未读总数
+                .and(MESSAGE.field("status", String.class).ne(ImStatus.MSG_STATUS_RECALLED))
+                .and(MESSAGE.field("conversation_id", Long.class).in(conversationIds))
+                .and(DSL.or(branches));
+        return SqlWriters.count(dsl, MESSAGE, cond);
     }
 
     // ---------------- 内部辅助 ----------------

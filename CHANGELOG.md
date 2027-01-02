@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- IM 未读总数下推 SQL 聚合：`ImMessageService.unreadCount` 有界读取成员行并按 200 分片，
+  每片以单条 COUNT + 已读游标 OR 分支聚合求未读，替代「全量成员 + 逐会话 count」的 N+1 放大
 - IM 会话删除与创建边界：`ImConversationService.deleteConversationInternal` 改为集合式条件更新，
   不再全量物化成员与消息正文逐行删除；`ConversationCreateRequest.memberIds` 补 `@Size(max = 200)`
   并在服务层同步校验，阻断无界单行 INSERT
