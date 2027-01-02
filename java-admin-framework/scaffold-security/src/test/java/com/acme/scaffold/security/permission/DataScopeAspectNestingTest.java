@@ -16,11 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class DataScopeAspectNestingTest {
 
-    @DataScope("outer")
+    @DataScope(resourceCode = "outer")
     static void outerMethod() {
     }
 
-    @DataScope("inner")
+    @DataScope(resourceCode = "inner")
     static void innerMethod() {
     }
 
@@ -32,7 +32,12 @@ class DataScopeAspectNestingTest {
                 (proxy, invoked, args) -> "getMethod".equals(invoked.getName()) ? method : null);
     }
 
-    private static ProceedingJoinPoint joinPoint(MethodSignature sig, java.util.concurrent.Callable<Object> body) {
+    @FunctionalInterface
+    private interface ThrowingBody {
+        Object call() throws Throwable;
+    }
+
+    private static ProceedingJoinPoint joinPoint(MethodSignature sig, ThrowingBody body) {
         return (ProceedingJoinPoint) Proxy.newProxyInstance(
                 DataScopeAspectNestingTest.class.getClassLoader(),
                 new Class<?>[]{ProceedingJoinPoint.class},

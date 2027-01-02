@@ -11,7 +11,7 @@ class FrameCodecTest {
 
     @Test
     void invalidEnvelopeFieldsThrowCorruptFrameException() {
-        assertThrows(CorruptFrameException.class, () -> FrameCodec.decode(null));
+        assertThrows(CorruptFrameException.class, () -> FrameCodec.decode((byte[]) null));
         assertThrows(CorruptFrameException.class, () -> FrameCodec.decode(rawFrame("m1", "k1", 0)));
         assertThrows(CorruptFrameException.class, () -> FrameCodec.decode(rawFrame("", "k1", 123L)));
         assertThrows(CorruptFrameException.class, () -> FrameCodec.decode(rawFrame("m1", " ", 123L)));

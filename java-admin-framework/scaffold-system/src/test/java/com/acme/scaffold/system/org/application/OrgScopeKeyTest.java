@@ -22,14 +22,18 @@ class OrgScopeKeyTest {
     @Test
     void cacheKeyShouldIncludeTenantScopeAndBypassMarker() {
         DataScopeContext.set(new DataScopeContext.Scope(7L, DataScopeResult.all()));
-        String key1 = TenantContext.runWith(new TenantContext.TenantScope(1L, false), () -> {
-            String k = service.orgScopeKey();
+        String[] captured = new String[1];
+        TenantContext.runWith(new TenantContext.TenantScope(1L, false), () -> {
+            captured[0] = service.orgScopeKey();
             String bypass = TenantContext.runWithBypass(service::orgScopeKey);
-            assertNotEquals(k, bypass);
+            assertNotEquals(captured[0], bypass);
             assertEquals("BYPASS:ALL", bypass);
-            return k;
         });
-        String key2 = TenantContext.runWith(new TenantContext.TenantScope(2L, false), service::orgScopeKey);
+        String key1 = captured[0];
+        String[] captured2 = new String[1];
+        TenantContext.runWith(new TenantContext.TenantScope(2L, false),
+                () -> captured2[0] = service.orgScopeKey());
+        String key2 = captured2[0];
         assertEquals("T1:ALL", key1);
         assertEquals("T2:ALL", key2);
         assertNotEquals(key1, key2);

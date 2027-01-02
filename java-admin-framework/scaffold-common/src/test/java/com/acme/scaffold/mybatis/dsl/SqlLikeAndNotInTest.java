@@ -33,7 +33,7 @@ class SqlLikeAndNotInTest {
     void notInEmptyOrNullOnlyShouldBeAlwaysTrue() {
         Field<Long> f = DSL.field("user_id", Long.class);
         assertEquals(Condition.TRUE, f.notIn(List.of()));
-        assertEquals(Condition.TRUE, f.notIn(null));
+        assertEquals(Condition.TRUE, f.notIn((java.util.Collection<?>) null));
         assertEquals(Condition.TRUE, f.notIn(Arrays.asList(null, null)));
     }
 

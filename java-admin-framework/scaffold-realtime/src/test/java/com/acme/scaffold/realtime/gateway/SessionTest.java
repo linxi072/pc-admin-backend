@@ -20,11 +20,8 @@ class SessionTest {
             @Override public void markDroppedOldest() { }
             @Override public int closeCode() { return -1; }
         };
-        Session session = new Session("c1", "u1", 1L, 1_000L, channel, new RateLimiter() {
-            @Override public boolean tryAcquire(String key, int max, int windowSeconds) { return true; }
-            @Override public boolean tryAcquire(String key, int max, int windowSeconds, long nowMillis) { return true; }
-            @Override public int currentCount(String key) { return 0; }
-        });
+        RateLimiter limiter = new RateLimiter(1_000.0, 1_000.0, java.lang.System::currentTimeMillis);
+        Session session = new Session("c1", "u1", 1L, 1_000L, channel, limiter);
 
         assertEquals(1L, session.nextUplinkSeq());
         assertEquals(2L, session.nextUplinkSeq());

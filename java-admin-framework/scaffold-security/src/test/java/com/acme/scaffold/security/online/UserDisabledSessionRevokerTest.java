@@ -13,7 +13,7 @@ class UserDisabledSessionRevokerTest {
     @Test
     void retriesTransientFailureAndMarksOffline() {
         AtomicInteger calls = new AtomicInteger();
-        OnlineSessionDataPort port = new StubPort(() -> {
+        StubPort port = new StubPort(() -> {
             if (calls.incrementAndGet() < 3) {
                 throw new IllegalStateException("transient db error");
             }

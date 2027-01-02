@@ -25,8 +25,8 @@ class DataScopeConditionsTenantTest {
 
         @Override
         public List<Map<String, Object>> select(DynamicStatement statement) {
-            sql = statement.sql();
-            binds = statement.binds();
+            sql = statement.getSql();
+            binds = statement.getBinds();
             return List.of();
         }
 

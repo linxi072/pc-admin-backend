@@ -24,6 +24,11 @@
 
 ### Fixed
 
+- 后端单测编译与契约对齐：修复 `scaffold-common`、`scaffold-realtime`、`scaffold-security`、
+  `scaffold-system`、`scaffold-admin` 中 12 个测试文件与现行 API 不一致的问题
+  （`Result.code()`、`TabularData`、`DynamicStatement.getSql/getBinds`、`RateLimiter` 契约、
+  `@DataScope(resourceCode=...)`、`JwtTimestampValidator` 时钟偏移、日志事件 setter 等），
+  全框架 `mvn -o test-compile` 16 模块全部通过
 - Kafka 投递失败计数编译修复：`OrderedKafkaConsumer` 将 `increment` 从泛型 `BoundedLruMap<K,V>`
   下移至 `deliveryAttempts` 专用的类型安全方法，消除 `int` 无法转换为 `V` 的编译错误
 - 表单 Schema 可选 `title` 校验修正：`FormSchemaRules.validateSchema` 先判断键存在再校验类型，

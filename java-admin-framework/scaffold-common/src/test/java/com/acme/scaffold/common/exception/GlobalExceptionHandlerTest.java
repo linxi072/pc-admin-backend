@@ -21,7 +21,7 @@ class GlobalExceptionHandlerTest {
         NoResourceFoundException ex = new NoResourceFoundException(HttpMethod.GET, "/ctx/api/system/chaos/faults");
 
         assertEquals(CommonErrorCode.FEATURE_DISABLED.code(),
-                handler.handleNotFound(ex, request).getBody().getCode());
+                handler.handleNotFound(ex, request).getBody().code());
     }
 
     @Test
@@ -32,6 +32,6 @@ class GlobalExceptionHandlerTest {
         NoResourceFoundException ex = new NoResourceFoundException(HttpMethod.GET, "/ctx/api/system/unknown");
 
         assertEquals(CommonErrorCode.NOT_FOUND.code(),
-                handler.handleNotFound(ex, request).getBody().getCode());
+                handler.handleNotFound(ex, request).getBody().code());
     }
 }

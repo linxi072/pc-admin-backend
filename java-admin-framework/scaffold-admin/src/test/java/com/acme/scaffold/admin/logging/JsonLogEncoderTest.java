@@ -19,7 +19,7 @@ class JsonLogEncoderTest {
         event.setLevel(Level.WARN);
         event.setLoggerName("com.acme.test");
         event.setThreadName("main");
-        event.setFormattedMessage("quote \" slash \\ newline \n tab \t ctrl \u0001");
+        event.setMessage("quote \" slash \\ newline \n tab \t ctrl \u0001");
         event.setMDCPropertyMap(java.util.Map.of("traceId", "abc123"));
 
         byte[] encoded = new JsonLogEncoder().encode(event);

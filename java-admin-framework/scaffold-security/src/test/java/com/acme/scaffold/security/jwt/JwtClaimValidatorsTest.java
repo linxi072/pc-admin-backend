@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JwtClaimValidatorsTest {
@@ -33,7 +34,7 @@ class JwtClaimValidatorsTest {
     @Test
     void shouldAcceptMatchingIssuerAndAudience() {
         OAuth2TokenValidator<Jwt> validator = JwtClaimValidators.issuerAndAudience(ISSUER, AUDIENCE);
-        assertTrue(validator.validate(token(ISSUER, AUDIENCE, Instant.now().plusSeconds(60))).hasNoErrors());
+        assertFalse(validator.validate(token(ISSUER, AUDIENCE, Instant.now().plusSeconds(60))).hasErrors());
     }
 
     @Test
@@ -61,8 +62,9 @@ class JwtClaimValidatorsTest {
                 .claim("aud", AUDIENCE)
                 .expiresAt(Instant.now().plusSeconds(60))
                 .build();
-        assertTrue(validator.validate(stringAud).hasNoErrors());
+        assertFalse(validator.validate(stringAud).hasErrors());
 
-        assertTrue(validator.validate(token(ISSUER, AUDIENCE, Instant.now().minusSeconds(60))).hasErrors());
+        // JwtTimestampValidator 默认允许 60s 时钟偏移，需超出容差才能稳定判定过期
+        assertTrue(validator.validate(token(ISSUER, AUDIENCE, Instant.now().minusSeconds(300))).hasErrors());
     }
 }

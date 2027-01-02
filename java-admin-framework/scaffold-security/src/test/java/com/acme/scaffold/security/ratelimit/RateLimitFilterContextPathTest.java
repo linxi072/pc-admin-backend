@@ -26,6 +26,11 @@ class RateLimitFilterContextPathTest {
             public boolean tryAcquire(String key, int max, int windowSeconds, long nowMillis) {
                 return tryAcquire(key, max, windowSeconds);
             }
+
+            @Override
+            public int currentCount(String key) {
+                return 0;
+            }
         };
         RateLimitFilter filter = new RateLimitFilter(limiter, new ClientIpResolver(0));
 

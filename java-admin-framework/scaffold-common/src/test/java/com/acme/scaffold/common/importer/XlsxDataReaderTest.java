@@ -27,7 +27,7 @@ class XlsxDataReaderTest {
                 + "</is></c></row></sheetData></worksheet>";
         byte[] xlsx = zipOf("xl/worksheets/sheet1.xml", sheet.getBytes(StandardCharsets.UTF_8));
 
-        XlsxDataReader.TabularData data = XlsxDataReader.read(xlsx);
+        TabularData data = XlsxDataReader.read(xlsx);
         assertEquals("head", data.headers().get(0));
         assertEquals("foobarbaz", data.rows().get(0).get(0));
     }

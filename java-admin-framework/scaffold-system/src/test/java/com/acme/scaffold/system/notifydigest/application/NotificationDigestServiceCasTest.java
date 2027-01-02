@@ -19,7 +19,8 @@ class NotificationDigestServiceCasTest {
                 NotificationDigestService.monotonicLastAt(now, null));
         assertEquals(now.truncatedTo(java.time.temporal.ChronoUnit.MILLIS),
                 NotificationDigestService.monotonicLastAt(now, earlier));
-        assertEquals(later.plusMillis(1), NotificationDigestService.monotonicLastAt(now, later));
+        assertEquals(later.plus(1, java.time.temporal.ChronoUnit.MILLIS),
+                NotificationDigestService.monotonicLastAt(now, later));
         assertTrue(NotificationDigestService.monotonicLastAt(now, later).isAfter(later));
     }
 }
