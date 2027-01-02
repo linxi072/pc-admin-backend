@@ -13,6 +13,7 @@ import com.acme.scaffold.mybatis.dsl.Field;
 import com.acme.scaffold.mybatis.dsl.OrderField;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
+import com.acme.scaffold.common.tenant.TenantEnforcement;
 import com.acme.scaffold.mybatis.dsl.SqlLike;
 import com.acme.scaffold.system.announcement.domain.model.SysAnnouncementDO;
 import com.acme.scaffold.system.announcement.domain.model.SysAnnouncementReadDO;
@@ -310,7 +311,8 @@ public class AnnouncementReadService {
                 dsl.selectOne().from(rd.table())
                         .where(qualified(rd.name(), "announcement_id")
                                         .eq(qualified(ann.name(), "id")),
-                                qualified(rd.name(), "user_id").eq(userId))));
+                                qualified(rd.name(), "user_id").eq(userId),
+                                qualifiedTenant(rd))));
         return conds;
     }
 
@@ -325,9 +327,10 @@ public class AnnouncementReadService {
                 DSL.and(SqlWriters.notDeleted(usr),
                         usr.field("status", String.class).eq(ACTIVE),
                         DSL.notExists(dsl.selectOne().from(rd.table())
-                                .where(qualified(rd.name(), "announcement_id").eq(announcementId))
-                                .and(qualified(rd.name(), "user_id")
-                                        .eq(qualified(usr.name(), "id"))))),
+                                .where(qualified(rd.name(), "announcement_id").eq(announcementId),
+                                        qualified(rd.name(), "user_id")
+                                                .eq(qualified(usr.name(), "id")),
+                                        qualifiedTenant(rd)))),
                 limit,
                 usr.field("id", Long.class).asc()).stream()
                 .map(SysUserDO::getId).collect(Collectors.toList());
@@ -345,6 +348,17 @@ public class AnnouncementReadService {
      */
     private static Field<Long> qualified(String table, String column) {
         return DSL.field(DSL.name(table, column), Long.class);
+    }
+
+    /**
+     * 子查询内显式限定回执表的租户作用域：{@code SqlWriters.withTenant} 产出无限定列名，
+     * 在 NOT EXISTS 中会与外层表同名 {@code tenant_id} 冲突，故按表名限定。
+     */
+    private static Condition qualifiedTenant(SqlTables.TableRef table) {
+        if (!TenantEnforcement.shouldEnforce(table.name()) || !table.has("tenant_id")) {
+            return DSL.trueCondition();
+        }
+        return qualified(table.name(), "tenant_id").eq(TenantEnforcement.currentTenantId());
     }
 
     private Long requireCurrentUserId() {

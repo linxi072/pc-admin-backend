@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 公告已读反连接租户隔离：`AnnouncementReadService.myUnreadConditions` / `unreadUserIds` 的
+  `NOT EXISTS` 子查询补齐表名限定的 `tenant_id` 条件，避免跨租户回执串扰（复用
+  `TenantEnforcement` 开关口径，关闭时保持兼容）
 - 审计链路查询有界化：`AuditLogService.findByTraceId` 改用 `fetchListBounded`（上限 500，
   按发生时间正序），防止异常复用 traceId 时无界拉取审计日志造成堆压力
 - 栏目更新改用窄列写入：`CmsCategoryService.update` 通过 `SqlWriters.updateColumns` 仅更新
