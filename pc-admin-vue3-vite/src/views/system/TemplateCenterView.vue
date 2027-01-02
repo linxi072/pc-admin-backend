@@ -148,7 +148,14 @@
     </el-tabs>
 
     <!-- 导入对话框（跨 Tab 复用，仅导入面板触发） -->
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="780px" @closed="resetDialog">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="780px"
+      :close-on-press-escape="!submitting"
+      :show-close="!submitting"
+      @closed="resetDialog"
+    >
       <el-alert type="info" :closable="false" show-icon class="dialog-tip">
         <template #title>
           请先下载模板，严格按模板表头填写后上传（支持 CSV / XLSX）。建议先「预检」确认数据无误，再「确认导入」。
@@ -168,6 +175,7 @@
         :on-change="onFileChange"
         :on-remove="onFileRemove"
         :on-exceed="onExceed"
+        :disabled="!!submitting"
       >
         <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
         <div class="el-upload__text">{{ '将文件拖到此处，或' }}<em>{{ '点击选择' }}</em></div>
@@ -219,7 +227,7 @@
       </div>
 
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ '关闭' }}</el-button>
+        <el-button :disabled="!!submitting" @click="dialogVisible = false">{{ '关闭' }}</el-button>
         <el-button
           :icon="View"
           :loading="submitting === 'dry'"
@@ -381,6 +389,7 @@ const selectedFile = ref(null)
 const submitting = ref(null)
 const result = ref(null)
 const withReport = ref(true)
+let dialogSeq = 0
 
 const dialogTitle = computed(() =>
   current.value ? `导入数据 - ${current.value.displayName}` : '导入数据'
@@ -427,11 +436,13 @@ async function onDownloadTemplate(row, format) {
 }
 
 function openImport(row) {
+  dialogSeq++
   current.value = row
   dialogVisible.value = true
 }
 
 function resetDialog() {
+  dialogSeq++
   current.value = null
   fileList.value = []
   selectedFile.value = null
@@ -440,6 +451,7 @@ function resetDialog() {
 }
 
 function onFileChange(uploadFile) {
+  if (submitting.value || unmounted) return
   // limit=1 下仅保留最新选择的文件
   fileList.value = [uploadFile]
   selectedFile.value = uploadFile.raw
@@ -447,12 +459,14 @@ function onFileChange(uploadFile) {
 }
 
 function onFileRemove() {
+  if (submitting.value || unmounted) return
   fileList.value = []
   selectedFile.value = null
   result.value = null
 }
 
 function onExceed(files) {
+  if (submitting.value || unmounted) return
   // 超出 limit 时用新文件替换旧文件
   const file = files[0]
   fileList.value = [{ name: file.name, raw: file }]
@@ -462,20 +476,29 @@ function onExceed(files) {
 
 async function onSubmit(dryRun) {
   if (submitting.value || unmounted) return
-  if (!selectedFile.value) {
+  if (!selectedFile.value || !current.value) {
     ElMessage.warning('请先选择要导入的文件')
     return
   }
+  // 固定目标与文件快照：弹窗在途关闭/切换模板时不得让旧响应读取 null 或写错模板
+  const snapshot = {
+    code: current.value.code,
+    displayName: current.value.displayName,
+    file: selectedFile.value,
+    seq: dialogSeq,
+    withReport: withReport.value
+  }
+  const stale = () => unmounted || snapshot.seq !== dialogSeq
   const mode = dryRun ? 'dry' : 'real'
   submitting.value = mode
   try {
-    if (withReport.value) {
-      const handled = await submitWithReport(dryRun)
-      if (handled || unmounted) return
+    if (snapshot.withReport) {
+      const handled = await submitWithReport(snapshot, dryRun)
+      if (handled || stale()) return
     }
-    const res = await uploadImportFile(current.value.code, selectedFile.value, dryRun)
-    if (unmounted) return
-    handleResult(res, dryRun)
+    const res = await uploadImportFile(snapshot.code, snapshot.file, dryRun)
+    if (stale()) return
+    handleResult(res, dryRun, stale)
   } catch (e) {
     // 响应拦截器已弹错误提示（如表头不匹配、格式不支持）
   } finally {
@@ -484,8 +507,8 @@ async function onSubmit(dryRun) {
 }
 
 /** 展示导入/预检结果（统计 + 内联错误明细表）。 */
-function handleResult(res, dryRun) {
-  if (unmounted) return
+function handleResult(res, dryRun, stale = () => unmounted) {
+  if (stale()) return
   result.value = res
   if (res.failureCount > 0) {
     ElMessage.warning(`${dryRun ? '预检' : '导入'}完成：成功 ${res.successCount} 行，失败 ${res.failureCount} 行`)
@@ -500,12 +523,15 @@ function handleResult(res, dryRun) {
  * 无失败行 → 后端仍返回 JSON 统计（Blob 内为 Result 包装，需自行拆 data）。
  * 返回 true 表示本通道已处理完毕（含下载或错误提示），调用方无需再走常规通道。
  */
-async function submitWithReport(dryRun) {
-  const resp = await uploadImportFileRaw(current.value.code, selectedFile.value, dryRun, true)
+async function submitWithReport(snapshot, dryRun) {
+  const stale = () => unmounted || snapshot.seq !== dialogSeq
+  const resp = await uploadImportFileRaw(snapshot.code, snapshot.file, dryRun, true)
+  if (stale()) return true
   const data = resp?.data
   const blob = data instanceof Blob ? data : new Blob([data])
   if (blob.type && blob.type.includes('application/json')) {
     const text = await blob.text()
+    if (stale()) return true
     let payload = null
     let errMsg = ''
     try {
@@ -514,26 +540,27 @@ async function submitWithReport(dryRun) {
       errMsg = obj?.message || ''
     } catch (_) { /* ignore */ }
     if (payload) {
-      handleResult(payload, dryRun)
+      handleResult(payload, dryRun, stale)
       return true
     }
     if (errMsg) {
-      ElMessage.error(errMsg)
+      if (!stale()) ElMessage.error(errMsg)
       return true
     }
     // 无法识别的响应体：交由外层提示
-    ElMessage.error('导入响应格式异常')
+    if (!stale()) ElMessage.error('导入响应格式异常')
     return true
   }
   // CSV 失败报告附件：先校验内容确为预期报告，再触发下载并解析明细回填结果区——
   // 避免空响应体/HTML 错误页被误当成「0 条失败明细」的成功报告下载
   const text = await blob.text()
+  if (stale()) return true
   const { errors, validHeader } = parseImportErrorReport(text)
   if (!blob.size || !validHeader) {
-    ElMessage.error('导入失败报告格式异常，请重试或稍后再试')
+    if (!stale()) ElMessage.error('导入失败报告格式异常，请重试或稍后再试')
     return true
   }
-  const fileName = parseFileName(resp, `导入失败报告-${current.value.displayName}`, 'csv')
+  const fileName = parseFileName(resp, `导入失败报告-${snapshot.displayName}`, 'csv')
   saveBlob(blob, fileName)
   result.value = {
     dryRun,
@@ -543,7 +570,9 @@ async function submitWithReport(dryRun) {
     errors,
     reportDownloaded: true
   }
-  ElMessage.warning(`存在失败行（明细 ${errors.length} 条），错误报告已下载；请按报告修复后重新导入`)
+  if (!stale()) {
+    ElMessage.warning(`存在失败行（明细 ${errors.length} 条），错误报告已下载；请按报告修复后重新导入`)
+  }
   return true
 }
 

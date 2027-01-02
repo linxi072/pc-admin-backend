@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 模板中心导入弹窗在途一致性：`TemplateCenterView` 固定导入模板/文件/报告名快照并引入弹窗代次，
+  在途禁用关闭与文件选择，避免关闭弹窗后旧响应读取 `null` 报错或结果静默丢失
 - 审计日志导出补齐成功/失败筛选：前端 `OperationLogView.onExport` 透传 `success`，
   后端 `AuditLogExportTask` 解析 `success` 并写入 `AuditLogQuery`，使导出结果与页面筛选一致；补参数解析单测
 - 低代码表单正则 ReDoS 护栏加固：`formSchema.js` 新增 `hasReDoSRisk` 静态扫描，
