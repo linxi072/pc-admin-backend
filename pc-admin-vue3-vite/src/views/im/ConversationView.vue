@@ -170,17 +170,22 @@ function formatTime(value) {
 }
 
 let loadSeq = 0
+let acting = ''
+let unmounted = false
+
 async function load() {
+  if (unmounted) return
   const seq = ++loadSeq
+  const stale = () => seq !== loadSeq || unmounted
   loading.value = true
   try {
     const data = await listMyConversations()
-    if (seq !== loadSeq) return
+    if (stale()) return
     allRows.value = Array.isArray(data) ? data : []
   } catch (e) {
-    if (seq === loadSeq) logError('[ConversationView] load failed', e)
+    if (!stale()) logError('[ConversationView] load failed', e)
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (!stale()) loading.value = false
   }
 }
 
@@ -206,8 +211,9 @@ function parseMemberIds(text) {
 }
 
 async function onCreateSubmit() {
-  if (submitting.value) return
+  if (submitting.value || acting || unmounted) return
   if (!(await validateOrWarn(createFormRef.value))) return
+  if (submitting.value || acting || unmounted) return
   const memberIds = parseMemberIds(memberIdsText.value)
   if (memberIds.length === 0) {
     ElMessage.warning('请至少输入一个成员 ID')
@@ -217,13 +223,15 @@ async function onCreateSubmit() {
     ElMessage.warning('单聊仅允许 1 名对方成员')
     return
   }
+  const payload = {
+    conversationType: createForm.conversationType,
+    title: createForm.title,
+    memberIds
+  }
   submitting.value = true
   try {
-    await createConversation({
-      conversationType: createForm.conversationType,
-      title: createForm.title,
-      memberIds
-    })
+    await createConversation(payload)
+    if (unmounted) return
     ElMessage.success('创建成功')
     createVisible.value = false
     await load()
@@ -245,11 +253,15 @@ function openAddMember(row) {
 }
 
 async function onAddMemberSubmit() {
-  if (submitting.value) return
+  if (submitting.value || acting || unmounted) return
   if (!(await validateOrWarn(addMemberFormRef.value))) return
+  if (submitting.value || acting || unmounted) return
+  const conversationId = addMemberForm.conversationId
+  const userId = String(addMemberForm.userId).trim()
   submitting.value = true
   try {
-    await addMember(addMemberForm.conversationId, String(addMemberForm.userId).trim())
+    await addMember(conversationId, userId)
+    if (unmounted) return
     ElMessage.success('成员已添加')
     addMemberVisible.value = false
     await load()
@@ -261,39 +273,54 @@ async function onAddMemberSubmit() {
 }
 
 async function onQuit(row) {
-  const confirmed = await ElMessageBox.confirm('确认退出该会话吗？退出后将不再接收该会话消息。', '警告', {
-    type: 'warning',
-    confirmButtonText: '确认',
-    cancelButtonText: '取消'
-  }).catch(() => false)
-  if (!confirmed) return
+  if (acting || submitting.value || unmounted) return
+  const id = row.id
+  const key = 'quit:' + id
+  acting = key
   try {
-    await quitConversation(row.id)
+    const confirmed = await ElMessageBox.confirm('确认退出该会话吗？退出后将不再接收该会话消息。', '警告', {
+      type: 'warning',
+      confirmButtonText: '确认',
+      cancelButtonText: '取消'
+    }).catch(() => false)
+    if (!confirmed || unmounted || acting !== key || submitting.value) return
+    await quitConversation(id)
+    if (unmounted) return
     ElMessage.success('已退出会话')
     await load()
   } catch {
     /* 拦截器已统一提示 */
+  } finally {
+    if (acting === key) acting = ''
   }
 }
 
 async function onDelete(row) {
-  const confirmed = await ElMessageBox.confirm('确认删除该会话吗？仅群主可删除，删除后成员不可见。', '警告', {
-    type: 'warning',
-    confirmButtonText: '确认',
-    cancelButtonText: '取消'
-  }).catch(() => false)
-  if (!confirmed) return
+  if (acting || submitting.value || unmounted) return
+  const id = row.id
+  const key = 'delete:' + id
+  acting = key
   try {
-    await deleteConversation(row.id)
+    const confirmed = await ElMessageBox.confirm('确认删除该会话吗？仅群主可删除，删除后成员不可见。', '警告', {
+      type: 'warning',
+      confirmButtonText: '确认',
+      cancelButtonText: '取消'
+    }).catch(() => false)
+    if (!confirmed || unmounted || acting !== key || submitting.value) return
+    await deleteConversation(id)
+    if (unmounted) return
     ElMessage.success('删除成功')
     await load()
   } catch {
     /* 拦截器已统一提示（如非群主无权删除） */
+  } finally {
+    if (acting === key) acting = ''
   }
 }
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>

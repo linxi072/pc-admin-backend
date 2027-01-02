@@ -155,21 +155,30 @@ const toClassName = (tableName) => {
   return field.split(' ').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join('')
 }
 
+let unmounted = false
+let tablesSeq = 0
+let metaSeq = 0
+
 async function loadTables() {
+  if (unmounted) return
+  const seq = ++tablesSeq
+  const stale = () => seq !== tablesSeq || unmounted
   tablesLoading.value = true
   try {
-    tables.value = await codegenTables()
+    const data = await codegenTables()
+    if (stale()) return
+    tables.value = data
   } catch (e) {
     // 响应拦截器已统一提示
   } finally {
-    tablesLoading.value = false
+    if (!stale()) tablesLoading.value = false
   }
 }
 
-let metaSeq = 0
-
 async function onTableChange(tableName) {
+  if (unmounted) return
   const seq = ++metaSeq
+  const stale = () => seq !== metaSeq || form.tableName !== tableName || unmounted
   meta.value = null
   if (!tableName) {
     form.moduleName = ''
@@ -179,7 +188,7 @@ async function onTableChange(tableName) {
   }
   try {
     const m = await codegenTableMeta(tableName)
-    if (seq !== metaSeq || form.tableName !== tableName) return
+    if (stale()) return
     meta.value = m
     // 自动带出：模块名 / 功能名（表注释）/ 类名（可覆盖）
     form.moduleName = toModuleName(tableName)
@@ -202,26 +211,31 @@ function currentOption() {
 let previewSeq = 0
 
 async function onPreview() {
+  if (unmounted) return
   const seq = ++previewSeq
+  const stale = () => seq !== previewSeq || unmounted
   previewing.value = true
   try {
     const list = await codegenPreview(currentOption())
-    if (seq !== previewSeq) return
+    if (stale()) return
     files.value = list || []
     activeTab.value = list && list.length ? list[0].path : ''
     if (!list || !list.length) ElMessage.warning('未生成任何文件')
   } catch (e) { /* 已提示 */ } finally {
-    if (seq === previewSeq) previewing.value = false
+    if (!stale()) previewing.value = false
   }
 }
 
 async function onDownload() {
-  if (downloading.value) return
+  if (downloading.value || unmounted) return
+  const option = currentOption()
+  const downloadName = 'codegen-' + option.tableName
   downloading.value = true
   try {
-    const resp = await codegenDownload(currentOption())
-    const ok = await saveBlobFromResponse(resp, 'codegen-' + form.tableName, 'zip', '代码生成下载失败')
-    if (ok) ElMessage.success('已开始下载')
+    const resp = await codegenDownload(option)
+    if (unmounted) return
+    const ok = await saveBlobFromResponse(resp, downloadName, 'zip', '代码生成下载失败')
+    if (ok && !unmounted) ElMessage.success('已开始下载')
   } catch (e) { /* 已提示 */ } finally {
     downloading.value = false
   }
@@ -250,6 +264,9 @@ const langType = (lang) => ({ JAVA: 'primary', VUE: 'success', JS: 'warning', SQ
 
 onMounted(loadTables)
 onBeforeUnmount(() => {
+  unmounted = true
+  tablesSeq++
+  metaSeq++
   previewSeq++
 })
 </script>
