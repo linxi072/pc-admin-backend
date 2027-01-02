@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 流程发起基础必填校验：`InstanceView` 将 `processKey/businessType/businessId/title` 纳入
+  `missingFields` 统一校验并展示内联错误，与后端 `StartProcessRequest` 的 `@NotBlank` 对齐，
+  避免无动态字段时空表单直达后端才报 400
 - 监控清空与毒消息操作防重：`AlertTab.onClear` 补确认后在途复核、卸载守卫与空结果提示口径；
   `KafkaTab` 重试/丢弃固定消息快照并在确认后复核统一在途锁，防止状态机并发覆盖与假成功
 - 确认弹窗返回后在途复核：`ApiResourceView` 同步与 `IdempotencyRecordView` 清理补入口锁、确认后复核与卸载守卫；

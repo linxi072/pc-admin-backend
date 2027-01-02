@@ -37,15 +37,19 @@
               :value="p.processKey"
             />
           </el-select>
+          <div v-if="showErrors && missingFields.has('processKey')" class="field-error">{{ '该字段为必填项，请填写后提交' }}</div>
         </el-form-item>
         <el-form-item :label="'业务类型'">
           <el-input v-model="startForm.businessType" :placeholder="'如 LEAVE'" />
+          <div v-if="showErrors && missingFields.has('businessType')" class="field-error">{{ '该字段为必填项，请填写后提交' }}</div>
         </el-form-item>
         <el-form-item :label="'业务单号'">
           <el-input v-model="startForm.businessId" :placeholder="'如 L001'" />
+          <div v-if="showErrors && missingFields.has('businessId')" class="field-error">{{ '该字段为必填项，请填写后提交' }}</div>
         </el-form-item>
         <el-form-item :label="'标题'">
           <el-input v-model="startForm.title" />
+          <div v-if="showErrors && missingFields.has('title')" class="field-error">{{ '该字段为必填项，请填写后提交' }}</div>
         </el-form-item>
 
         <template v-if="hasDynamicFields">
@@ -124,8 +128,26 @@ const hasDynamicFields = computed(() => designPublished.value && formSchemaField
 
 // 必填校验状态：提交前若必填字段为空则拦截；showErrors 控制内联错误展示
 const showErrors = ref(false)
+const BASE_REQUIRED_FIELDS = {
+  processKey: '流程定义',
+  businessType: '业务类型',
+  businessId: '业务单号',
+  title: '标题'
+}
+
+const startVisible = ref(false)
+const starting = ref(false)
+const startForm = reactive({
+  processKey: '', businessType: '', businessId: '', title: '', assigneeUserIds: [], managerUserId: null
+})
+
 const missingFields = computed(() => {
   const s = new Set()
+  // 基础必填项与后端 StartProcessRequest 的 @NotBlank 对齐，避免无动态字段时空表单直达后端
+  for (const key of Object.keys(BASE_REQUIRED_FIELDS)) {
+    const v = startForm[key]
+    if (v === undefined || v === null || String(v).trim() === '') s.add(key)
+  }
   for (const f of formSchemaFields.value) {
     if (!f.required) continue
     const v = formValues[f.field]
@@ -135,14 +157,10 @@ const missingFields = computed(() => {
   return s
 })
 function fieldLabelOf(field) {
-  return formSchemaFields.value.find((f) => f.field === field)?.label || field
+  return BASE_REQUIRED_FIELDS[field]
+    || formSchemaFields.value.find((f) => f.field === field)?.label
+    || field
 }
-
-const startVisible = ref(false)
-const starting = ref(false)
-const startForm = reactive({
-  processKey: '', businessType: '', businessId: '', title: '', assigneeUserIds: [], managerUserId: null
-})
 
 const recordsVisible = ref(false)
 const recordsLoading = ref(false)
