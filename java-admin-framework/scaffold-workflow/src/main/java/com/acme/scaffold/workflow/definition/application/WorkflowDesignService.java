@@ -4,6 +4,7 @@ import com.acme.scaffold.common.context.CurrentPrincipal;
 import com.acme.scaffold.common.context.SecurityContextFacade;
 import com.acme.scaffold.common.error.CommonErrorCode;
 import com.acme.scaffold.common.exception.BusinessException;
+import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
@@ -89,13 +90,21 @@ public class WorkflowDesignService {
 
     @Transactional
     public WorkflowDesignView save(Long id, SaveDesignRequest req) {
-        WfWorkflowDesignDO e = requireDraft(id);
-        e.setProcessName(req.processName());
-        e.setDescription(req.description());
-        e.setFormSchema(req.formSchema());
-        e.setNodesJson(toJson(req.nodes()));
-        e.setEdgesJson(toJson(req.edges()));
-        SqlWriters.updateById(dsl, WF_WORKFLOW_DESIGN, id, e);
+        requireDraft(id);
+        int updated = dsl.update(WF_WORKFLOW_DESIGN.table())
+                .set(WF_WORKFLOW_DESIGN.field("process_name", String.class), req.processName())
+                .set(WF_WORKFLOW_DESIGN.field("description", String.class), req.description())
+                .set(WF_WORKFLOW_DESIGN.field("form_schema", String.class), req.formSchema())
+                .set(WF_WORKFLOW_DESIGN.field("nodes_json", String.class), toJson(req.nodes()))
+                .set(WF_WORKFLOW_DESIGN.field("edges_json", String.class), toJson(req.edges()))
+                .where(SqlWriters.withTenant(WF_WORKFLOW_DESIGN, DSL.and(
+                        SqlWriters.notDeleted(WF_WORKFLOW_DESIGN),
+                        WF_WORKFLOW_DESIGN.field("id", Long.class).eq(id),
+                        WF_WORKFLOW_DESIGN.field("status", String.class).eq("DRAFT"))))
+                .execute();
+        if (updated == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "草稿已被并发修改，请刷新后重试");
+        }
         return get(id);
     }
 
@@ -148,27 +157,55 @@ public class WorkflowDesignService {
             }
         }
         String bpmn = BpmnWorkflowBuilder.build(e.getProcessKey(), e.getProcessName(), nodes, edges);
+        int expectedVersion = e.getVersion() == null ? 0 : e.getVersion();
+        int nextVersion = expectedVersion + 1;
+        // 先以 version 作乐观 CAS 抢占发布代次，再调用外部引擎部署：
+        // 避免并发发布两次部署同一设计、或全实体回写覆盖草稿并发编辑
+        int claimed = dsl.update(WF_WORKFLOW_DESIGN.table())
+                .set(WF_WORKFLOW_DESIGN.field("version", Integer.class), nextVersion)
+                .where(SqlWriters.withTenant(WF_WORKFLOW_DESIGN, DSL.and(
+                        SqlWriters.notDeleted(WF_WORKFLOW_DESIGN),
+                        WF_WORKFLOW_DESIGN.field("id", Long.class).eq(id),
+                        WF_WORKFLOW_DESIGN.field("version", Integer.class).eq(expectedVersion))))
+                .execute();
+        if (claimed == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "工作流设计已被其他请求更新，请刷新后重试发布");
+        }
         String deploymentId = engine.deploy(e.getProcessKey(), e.getProcessName(), bpmn);
         String defId = engine.latestProcessDefinitionId(e.getProcessKey());
-
-        e.setVersion(e.getVersion() == null ? 1 : e.getVersion() + 1);
-        e.setStatus("PUBLISHED");
-        e.setBpmnXml(bpmn);
-        e.setDeploymentId(deploymentId);
-        e.setProcessDefinitionId(defId);
         CurrentPrincipal principal = securityContextFacade.getCurrentPrincipal().orElse(null);
-        e.setPublishedBy(principal == null ? null : principal.userId());
-        e.setPublishedAt(LocalDateTime.now());
-        SqlWriters.updateById(dsl, WF_WORKFLOW_DESIGN, id, e);
-        log.info("工作流发布成功 processKey={} version={} deploymentId={}", e.getProcessKey(), e.getVersion(), deploymentId);
+        int updated = dsl.update(WF_WORKFLOW_DESIGN.table())
+                .set(WF_WORKFLOW_DESIGN.field("status", String.class), "PUBLISHED")
+                .set(WF_WORKFLOW_DESIGN.field("bpmn_xml", String.class), bpmn)
+                .set(WF_WORKFLOW_DESIGN.field("deployment_id", String.class), deploymentId)
+                .set(WF_WORKFLOW_DESIGN.field("process_definition_id", String.class), defId)
+                .set(WF_WORKFLOW_DESIGN.field("published_by", Long.class), principal == null ? null : principal.userId())
+                .set(WF_WORKFLOW_DESIGN.field("published_at", LocalDateTime.class), LocalDateTime.now())
+                .where(SqlWriters.withTenant(WF_WORKFLOW_DESIGN, DSL.and(
+                        SqlWriters.notDeleted(WF_WORKFLOW_DESIGN),
+                        WF_WORKFLOW_DESIGN.field("id", Long.class).eq(id),
+                        WF_WORKFLOW_DESIGN.field("version", Integer.class).eq(nextVersion))))
+                .execute();
+        if (updated == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "工作流设计发布状态已被并发修改，请刷新后重试");
+        }
+        log.info("工作流发布成功 processKey={} version={} deploymentId={}", e.getProcessKey(), nextVersion, deploymentId);
         return get(id);
     }
 
     @Transactional
     public WorkflowDesignView unpublish(Long id) {
-        WfWorkflowDesignDO e = requirePublished(id);
-        e.setStatus("DRAFT");
-        SqlWriters.updateById(dsl, WF_WORKFLOW_DESIGN, id, e);
+        requirePublished(id);
+        int updated = dsl.update(WF_WORKFLOW_DESIGN.table())
+                .set(WF_WORKFLOW_DESIGN.field("status", String.class), "DRAFT")
+                .where(SqlWriters.withTenant(WF_WORKFLOW_DESIGN, DSL.and(
+                        SqlWriters.notDeleted(WF_WORKFLOW_DESIGN),
+                        WF_WORKFLOW_DESIGN.field("id", Long.class).eq(id),
+                        WF_WORKFLOW_DESIGN.field("status", String.class).eq("PUBLISHED"))))
+                .execute();
+        if (updated == 0) {
+            throw new BusinessException(CommonErrorCode.CONFLICT, "工作流设计状态已被并发修改，请刷新后重试");
+        }
         return get(id);
     }
 

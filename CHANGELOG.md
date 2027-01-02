@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 工作流设计并发发布 CAS：`WorkflowDesignService.publish` 在调用外部引擎部署前以
+  `version` 作乐观 CAS 抢占发布代次，再窄列回写发布结果，避免跨实例重复部署与整行覆盖草稿编辑；
+  `save`/`unpublish` 同步改为窄列条件更新
 - 看板模板浏览计数并发保护：`DashboardTemplateService.update` 改为窄列条件更新，
   不再把读取时的旧 `view_count` 整行回写，避免模板编辑与 `incrementViewCount` 并发时丢失计数
 - CMS 文章浏览计数并发保护：`CmsArticleService.update/publish/offline` 改为窄列条件更新，
