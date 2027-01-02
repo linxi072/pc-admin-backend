@@ -82,6 +82,29 @@ public class JobDagService {
         }
     }
 
+    /**
+     * 周期兜底：扫描 WAITING 且前置依赖已全部满足的任务并即时触发，
+     * 补齐「一次性上游成功但 afterCommit 事件丢失 / 连续重试仍失败」导致的下游永久挂起。
+     * 返回本轮实际触发的下游数量；单条异常隔离，不影响其余任务。
+     */
+    public int reconcileReadyWaiting() {
+        List<SysJobDO> waiting = dagPort.findWaiting();
+        int triggered = 0;
+        for (SysJobDO job : waiting) {
+            if (!JobStatus.WAITING.name().equals(job.getStatus()) || !isReady(job)) {
+                continue;
+            }
+            try {
+                if (triggerReady(job)) {
+                    triggered++;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("周期兜底驱动就绪下游任务失败 jobId={}", job.getId(), ex);
+            }
+        }
+        return triggered;
+    }
+
     /** 手动触发某任务的所有就绪下游（Admin 主动操作）。返回实际触发的下游数量。 */
     public int triggerDownstream(Long id) {
         List<SysJobDO> dependents = dagPort.findDependents(id);

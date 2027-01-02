@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- DAG 下游悬挂周期自愈：`JobDagPort.findWaiting` 有界读取 WAITING 任务，
+  `JobDagService.reconcileReadyWaiting` 按 CAS 补驱动依赖已满足的下游；
+  新增 `JobDagReconcileJob` 周期兜底（默认 60s、异常隔离），覆盖事件丢失或有限重试仍失败的场景
 - 在线会话业务唯一键与并发登记兜底：`db/init/ddl.sql` 为 `sys_online_session` 内联
   `uk_online_session_tenant_user_device (tenant_id, user_id, device_id)`，新增存量库升级脚本
   `db/upgrade/V1.1.0__online_session_unique_key.sql`（冲突预检 / 可选去重 / 幂等加键）；

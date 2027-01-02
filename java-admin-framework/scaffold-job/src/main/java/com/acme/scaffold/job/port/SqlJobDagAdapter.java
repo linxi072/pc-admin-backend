@@ -54,6 +54,14 @@ public class SqlJobDagAdapter implements JobDagPort {
     }
 
     @Override
+    public List<SysJobDO> findWaiting() {
+        return SqlWriters.fetchListBounded(dsl, SYS_JOB, SysJobDO.class,
+                SqlWriters.notDeleted(SYS_JOB)
+                        .and(SYS_JOB.field("status", String.class).eq(JobStatus.WAITING.name())),
+                500, SYS_JOB.field("id", Long.class).asc());
+    }
+
+    @Override
     public List<SysJobDO> findDependents(Long id) {
         List<Long> ids = dependentIds(id);
         Map<Long, SysJobDO> all = loadAll();

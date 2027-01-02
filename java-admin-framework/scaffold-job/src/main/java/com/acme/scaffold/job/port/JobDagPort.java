@@ -27,6 +27,14 @@ public interface JobDagPort {
     /** 按 ID 加载任务（已删除或不存在返回 empty）。 */
     Optional<SysJobDO> findById(Long id);
 
+    /**
+     * 有界读取处于 WAITING 挂起态的任务，供周期兜底扫描补齐事件驱动偶发丢失的下游触发。
+     * 默认空实现，避免历史测试桩被迫跟随接口变更。
+     */
+    default List<SysJobDO> findWaiting() {
+        return List.of();
+    }
+
     /** 返回依赖指定任务的所有任务（被依赖者 → 依赖者 的反向索引）。 */
     List<SysJobDO> findDependents(Long id);
 
