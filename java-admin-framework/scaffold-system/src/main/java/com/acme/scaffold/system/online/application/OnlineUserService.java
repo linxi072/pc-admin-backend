@@ -105,8 +105,29 @@ public class OnlineUserService implements OnlineSessionReleasePort {
             patch.setLastActiveAt(now);
             patch.setStatus(SysOnlineSessionDO.STATUS_ONLINE);
             patch.setDisplayName(displayName);
-            SqlWriters.updateByIdWithNulls(dsl, OS, exist.getId(), patch,
-                    Set.of("offline_reason"));
+            // CAS：以读取时的 offline_reason 为期望值；期间若被强制下线/限制登录写入原因，
+            // 则拒绝把 OFFLINE 行复活为 ONLINE（不抛异常，保留下线态由 OnlineSessionFilter 拦截）
+            String expectedReason = exist.getOfflineReason();
+            Condition cas = OS.field("id", Long.class).eq(exist.getId()).and(expectedReason == null
+                    ? DSL.coalesce(OS.field("offline_reason", String.class), "").eq("")
+                    : OS.field("offline_reason", String.class).eq(expectedReason));
+            int updated = dsl.update(OS.table())
+                    .set(OS.field("login_ip", String.class), ip)
+                    .set(OS.field("user_agent", String.class), TextUtils.truncate(userAgent, 500))
+                    .set(OS.field("client_id", String.class),
+                            StringUtils.hasText(clientId) ? clientId : "web")
+                    .set(OS.field("login_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
+                    .set(OS.field("last_active_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
+                    .set(OS.field("updated_at", java.sql.Timestamp.class), java.sql.Timestamp.valueOf(now))
+                    .set(OS.field("status", String.class), SysOnlineSessionDO.STATUS_ONLINE)
+                    .set(OS.field("display_name", String.class), displayName)
+                    .set(OS.field("offline_reason", String.class), (String) null)
+                    .where(SqlWriters.withTenant(OS, cas))
+                    .execute();
+            if (updated == 0) {
+                log.warn("在线会话登记期间被强制下线，拒绝复活 OFFLINE 行 userId={} deviceId={}",
+                        userId, deviceId);
+            }
         }
     }
 

@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 在线会话登记条件更新：`OnlineUserService.registerSession` 更新已有会话时以读取时的
+  `offline_reason` 作 CAS 条件并提交 `updated_at`，避免登录短事务与强制下线并发时把
+  `OFFLINE` 行复活为 `ONLINE`（不抛异常，保持下线态由 `OnlineSessionFilter` 拦截）
 - Vault 密钥引导 fail-fast：`VaultSecretProvider` 区分逻辑键不存在（404/缺值返回 empty）与
   Vault 不可用/鉴权失败/超时（抛 IllegalStateException），`SecretBootstrap` 在 vault 模式下
   校验已解析到真实 `jwt-secret` 否则拒绝启动，避免降级为随机临时密钥导致全站 401 与多实例密钥漂移；补 HTTP 回归单测
