@@ -215,7 +215,8 @@ function openEdit(row) {
 async function onSubmit() {
   if (submitting.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
-  if (unmounted) return
+  // 异步校验返回后复核在途锁与卸载状态，防止连点提交重复创建/更新
+  if (submitting.value || unmounted) return
   submitting.value = true
   try {
     const body = {
@@ -229,13 +230,12 @@ async function onSubmit() {
     }
     if (isEdit.value) {
       await updateCategory(body)
-      ElMessage.success('更新成功')
     } else {
       delete body.id
       await createCategory(body)
-      ElMessage.success('创建成功')
     }
     if (unmounted) return
+    ElMessage.success(isEdit.value ? '更新成功' : '创建成功')
     dialogVisible.value = false
     await load()
   } finally {

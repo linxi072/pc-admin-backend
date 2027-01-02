@@ -201,6 +201,7 @@ let listSeq = 0
 let editSeq = 0
 let detailSeq = 0
 let unmounted = false
+let acting = false
 
 async function load() {
   const seq = ++listSeq
@@ -296,18 +297,19 @@ async function openDetail(row) {
 async function onSubmit() {
   if (submitting.value || unmounted) return
   if (!(await validateOrWarn(formRef.value))) return
+  // 校验为异步过程：返回后复核在途锁与卸载状态，防止连点保存重复提交
+  if (submitting.value || unmounted) return
   submitting.value = true
   try {
     const body = { ...form }
     if (isEdit.value) {
       await updateArticle(body)
-      ElMessage.success('更新成功')
     } else {
       delete body.id
       await createArticle(body)
-      ElMessage.success('创建成功')
     }
     if (unmounted) return
+    ElMessage.success(isEdit.value ? '更新成功' : '创建成功')
     dialogVisible.value = false
     await load()
   } finally {
@@ -316,42 +318,61 @@ async function onSubmit() {
 }
 
 async function onPublish(row) {
+  if (acting || unmounted) return
   const confirmed = await ElMessageBox.confirm(`确认发布文章「${row.title}」吗？发布后前台可见。`, '警告', {
     type: 'warning',
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed || unmounted) return
-  await publishArticle(row.id)
-  if (unmounted) return
-  ElMessage.success('发布成功')
-  await load()
+  // 确认弹窗返回后复核在途锁与卸载状态，避免重复发布或销毁后弹提示
+  if (!confirmed || acting || unmounted) return
+  acting = true
+  try {
+    await publishArticle(row.id)
+    if (unmounted) return
+    ElMessage.success('发布成功')
+    await load()
+  } catch (e) { /* 拦截器已统一提示 */ } finally {
+    acting = false
+  }
 }
 
 async function onOffline(row) {
+  if (acting || unmounted) return
   const confirmed = await ElMessageBox.confirm(`确认下线文章「${row.title}」吗？下线后前台不可见。`, '警告', {
     type: 'warning',
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed || unmounted) return
-  await offlineArticle(row.id)
-  if (unmounted) return
-  ElMessage.success('下线成功')
-  await load()
+  if (!confirmed || acting || unmounted) return
+  acting = true
+  try {
+    await offlineArticle(row.id)
+    if (unmounted) return
+    ElMessage.success('下线成功')
+    await load()
+  } catch (e) { /* 拦截器已统一提示 */ } finally {
+    acting = false
+  }
 }
 
 async function onDelete(row) {
+  if (acting || unmounted) return
   const confirmed = await ElMessageBox.confirm(`确认删除文章「${row.title}」吗？`, '警告', {
     type: 'warning',
     confirmButtonText: '确认',
     cancelButtonText: '取消'
   }).catch(() => false)
-  if (!confirmed || unmounted) return
-  await deleteArticle(row.id)
-  if (unmounted) return
-  ElMessage.success('删除成功')
-  await load()
+  if (!confirmed || acting || unmounted) return
+  acting = true
+  try {
+    await deleteArticle(row.id)
+    if (unmounted) return
+    ElMessage.success('删除成功')
+    await load()
+  } catch (e) { /* 拦截器已统一提示 */ } finally {
+    acting = false
+  }
 }
 
 onMounted(async () => {

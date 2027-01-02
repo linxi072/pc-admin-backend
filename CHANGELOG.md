@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- CMS 文章与栏目写操作补在途锁及卸载复核：`ArticleView` 新增 `acting` 在途锁覆盖发布/下线/删除，
+  保存前复核 `submitting`/`unmounted`；`CategoryView.onSubmit` 异步校验返回后复核在途锁，
+  成功提示改在 `unmounted` 复核之后，避免连点重复提交及销毁后弹提示
 - 审批记录与消息接收者查询有界化：`WorkflowService.records` 倒序取最近 500 条再反转以保持
   时间正序语义；`ImMessageService.send` 接收者读取上限 2000（与会话成员上限一致），
   避免追加型日志表与大群成员在请求路径无界物化
