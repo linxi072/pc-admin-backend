@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- DAG 下游调度失败条件回滚：`JobDagPort` 新增 `rollbackToWaiting`，调度注册失败时仅在
+  `status=RUNNING` 且 `scheduler_ref` 仍为本次 `dag-pending-*` 占位时恢复 WAITING 并清空伪引用，
+  避免覆盖管理员的暂停/删除操作；补条件回滚单测
 - 幂等成功回写容错：`IdempotencyAspect` 对 `markSuccess` 有限重试 3 次，仍失败时调用
   `IdempotencyService.expireProcessing` 将卡在 PROCESSING 的记录置为立即过期，避免同键重试被 409 锁死 24h；补重试与兜底单测
 - 表单提交导出 SQL 层限流：`FormSubmissionService.exportList` 改用 `SqlWriters.fetchListBounded`

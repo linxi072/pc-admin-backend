@@ -127,4 +127,18 @@ public class SqlJobDagAdapter implements JobDagPort {
                 .where(SqlWriters.withTenant(t, t.field("id", Long.class).eq(id)))
                 .execute();
     }
+
+    @Override
+    public boolean rollbackToWaiting(Long id, String expectedSchedulerRef) {
+        var t = SYS_JOB;
+        return dsl.update(t.table())
+                .set(t.field("status", String.class), JobStatus.WAITING.name())
+                .set(t.field("scheduler_ref", String.class), (String) null)
+                .set(t.field("next_fire_time", LocalDateTime.class), (LocalDateTime) null)
+                .where(SqlWriters.withTenant(t, SqlWriters.notDeleted(t)
+                        .and(t.field("id", Long.class).eq(id))
+                        .and(t.field("status", String.class).eq(JobStatus.RUNNING.name()))
+                        .and(t.field("scheduler_ref", String.class).eq(expectedSchedulerRef))))
+                .execute() > 0;
+    }
 }

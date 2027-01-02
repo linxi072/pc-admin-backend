@@ -206,17 +206,18 @@ public class JobDagService {
                 default -> throw new IllegalStateException("unsupported trigger type: " + type);
             };
         } catch (RuntimeException ex) {
-            dagPort.setStatus(job.getId(), JobStatus.WAITING.name());
-            log.warn("依赖触发下游任务调度注册失败，已恢复 WAITING id={} type={}", job.getId(), type, ex);
+            boolean rolledBack = dagPort.rollbackToWaiting(job.getId(), pendingRef);
+            log.warn("依赖触发下游任务调度注册失败，条件回滚={} id={} type={}",
+                    rolledBack, job.getId(), type, ex);
             throw ex;
         }
         try {
             dagPort.setRunning(job.getId(), ref, LocalDateTime.ofInstant(nextFire, ZONE));
         } catch (RuntimeException ex) {
-            // 撤销刚注册的调度并恢复 WAITING，避免留下脱离 DAG 依赖约束、反复触发的孤儿触发器
+            // 撤销刚注册的调度并条件恢复 WAITING，避免留下脱离 DAG 依赖约束、反复触发的孤儿触发器
             try {
                 cancelRegisteredRef(type, ref);
-                dagPort.setStatus(job.getId(), JobStatus.WAITING.name());
+                dagPort.rollbackToWaiting(job.getId(), pendingRef);
             } catch (RuntimeException cleanup) {
                 ex.addSuppressed(cleanup);
             }

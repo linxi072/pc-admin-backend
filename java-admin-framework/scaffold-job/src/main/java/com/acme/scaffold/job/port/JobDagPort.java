@@ -48,4 +48,15 @@ public interface JobDagPort {
 
     /** 仅更新任务调度状态（精确写，不触碰其他列）。 */
     void setStatus(Long id, String status);
+
+    /**
+     * 条件回滚 DAG 占位：仅当状态仍为 RUNNING 且调度引用仍是本次 CAS 写入的临时占位时，
+     * 才恢复 WAITING 并清空 scheduler_ref / next_fire_time。
+     *
+     * <p>避免管理员在 CAS 之后执行 pause/delete 时被无条件回滚复活，
+     * 也避免 {@code dag-pending-*} 伪引用遗留到后续 cancelSchedule。</p>
+     *
+     * @return 是否由本调用方完成回滚（false 表示记录已被管理员接管或删除）
+     */
+    boolean rollbackToWaiting(Long id, String expectedSchedulerRef);
 }
