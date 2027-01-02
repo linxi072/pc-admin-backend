@@ -93,11 +93,14 @@ public class ImMessageService {
         SqlWriters.insert(dsl, MESSAGE, msg);
         Long messageId = msg.getId();
 
-        List<ImConversationMemberDO> receivers = SqlWriters.fetchList(dsl, MEMBER, ImConversationMemberDO.class,
+        // 有界读取接收者：与会话列表成员上限保持一致，避免活跃大群每次发送都全量物化成员行
+        List<ImConversationMemberDO> receivers = SqlWriters.fetchListBounded(dsl, MEMBER,
+                ImConversationMemberDO.class,
                 MEMBER.field("conversation_id", Long.class).eq(req.getConversationId())
                         .and(SqlWriters.notDeleted(MEMBER))
                         .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE))
-                        .and(MEMBER.field("user_id", Long.class).ne(senderId)));
+                        .and(MEMBER.field("user_id", Long.class).ne(senderId)),
+                UNREAD_MEMBER_LIMIT, MEMBER.field("id", Long.class).asc());
         List<Long> receiverIds = receivers.stream().map(ImConversationMemberDO::getUserId).toList();
 
         String preview = content.length() > PREVIEW_MAX ? content.substring(0, PREVIEW_MAX) + "…" : content;

@@ -413,13 +413,20 @@ public class WorkflowService {
 
     public List<ApprovalRecordView> records(String processInstanceId) {
         assertCanViewInstance(processInstanceId);
-        return SqlWriters.fetchList(dsl, WF_APPROVAL_RECORD, WfApprovalRecordDO.class,
+        // 倒序取最近 MAX_HISTORY_ROWS 条再反转，既保证响应仍按发生时间正序，
+        // 又避免追加型审批记录表在单实例高频操作下被无界全量物化
+        List<ApprovalRecordView> views = SqlWriters.fetchListBounded(dsl, WF_APPROVAL_RECORD,
+                        WfApprovalRecordDO.class,
                         WF_APPROVAL_RECORD.field("process_instance_id", String.class)
                                 .eq(processInstanceId),
-                        WF_APPROVAL_RECORD.field("occurred_at", LocalDateTime.class).asc())
+                        MAX_HISTORY_ROWS,
+                        WF_APPROVAL_RECORD.field("occurred_at", LocalDateTime.class).desc(),
+                        WF_APPROVAL_RECORD.field("id", Long.class).desc())
                 .stream().map(r -> new ApprovalRecordView(r.getOperationId(), r.getAction(), r.getOperatorUserId(),
                         r.getFromUserId(), r.getToUserId(), r.getOpinion(), r.getOccurredAt()))
                 .collect(Collectors.toList());
+        java.util.Collections.reverse(views);
+        return views;
     }
 
     /**

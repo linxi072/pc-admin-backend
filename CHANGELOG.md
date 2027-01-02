@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 审批记录与消息接收者查询有界化：`WorkflowService.records` 倒序取最近 500 条再反转以保持
+  时间正序语义；`ImMessageService.send` 接收者读取上限 2000（与会话成员上限一致），
+  避免追加型日志表与大群成员在请求路径无界物化
 - 个人中心窄列更新与设备列表有界化：`ProfileService` 资料 / 绑定 / 头像 / 偏好写入改走
   `SqlWriters.updateColumns`，避免默认值回退 `token_version` / `failed_login_count` / `tenant_id`；
   `ProfileDeviceService` 活跃会话读取统一有界（上限 500，按 id 倒序）
