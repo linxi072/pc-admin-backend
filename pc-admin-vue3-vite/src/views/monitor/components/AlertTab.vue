@@ -80,7 +80,7 @@
             <div class="action-buttons">
               <el-button type="primary" :icon="Search" @click="onSearch">{{ '查询' }}</el-button>
               <el-button :icon="RefreshLeft" @click="resetQuery">{{ '重置' }}</el-button>
-              <el-button type="danger" :icon="Delete" @click="onClear">{{ '清空收件箱' }}</el-button>
+              <el-button type="danger" :icon="Delete" :loading="clearing" :disabled="clearing" @click="onClear">{{ '清空收件箱' }}</el-button>
             </div>
           </div>
         </div>
@@ -144,6 +144,8 @@ const severityEntries = computed(() => {
 })
 
 let loadSeq = 0
+let unmounted = false
+const clearing = ref(false)
 
 async function load() {
   const seq = ++loadSeq
@@ -181,22 +183,33 @@ function resetQuery() {
 }
 
 async function onClear() {
+  if (clearing.value || unmounted) return
   try {
     await ElMessageBox.confirm('确认清空告警收件箱？将整体丢弃当前窗口（最多为容量条），已发布的事件不受影响。', '清空确认', { type: 'warning' })
   } catch {
     return
   }
+  if (clearing.value || unmounted) return
+  clearing.value = true
   try {
     const cleared = await clearAlerts()
-    ElMessage.success(`已清空 ${cleared ?? 0} 条`)
+    if (unmounted) return
+    if (cleared > 0) {
+      ElMessage.success(`已清空 ${cleared} 条`)
+    } else {
+      ElMessage.info('收件箱已无告警')
+    }
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    clearing.value = false
   }
 }
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>

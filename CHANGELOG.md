@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 监控清空与毒消息操作防重：`AlertTab.onClear` 补确认后在途复核、卸载守卫与空结果提示口径；
+  `KafkaTab` 重试/丢弃固定消息快照并在确认后复核统一在途锁，防止状态机并发覆盖与假成功
 - 确认弹窗返回后在途复核：`ApiResourceView` 同步与 `IdempotencyRecordView` 清理补入口锁、确认后复核与卸载守卫；
   `CategoryView` 删除在确认后复核在途锁并固定删除目标快照，防止重复写库、重复审计与卸载后提示
 - 导入超宽行显式报错：`ImportCenterService` 单段与多段导入均检测数据行列数超过模板表头，

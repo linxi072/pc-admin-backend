@@ -83,8 +83,8 @@
           <el-table-column prop="payloadPreview" :label="'负载预览'" min-width="200" show-overflow-tooltip />
           <el-table-column :label="'操作'" width="160" fixed="right">
             <template #default="{ row }">
-              <el-button type="primary" size="small" @click="onRetry(row)">{{ '重试' }}</el-button>
-              <el-button type="danger" size="small" @click="onDiscard(row)">{{ '丢弃' }}</el-button>
+              <el-button type="primary" size="small" :disabled="!!acting" @click="onRetry(row)">{{ '重试' }}</el-button>
+              <el-button type="danger" size="small" :disabled="!!acting" @click="onDiscard(row)">{{ '丢弃' }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -126,6 +126,8 @@ const page = ref(1)
 const size = ref(10)
 
 let loadSeq = 0
+let unmounted = false
+const acting = ref('')
 
 async function load() {
   const seq = ++loadSeq
@@ -172,45 +174,62 @@ function onSizeChange(sz) {
 }
 
 async function onRetry(row) {
+  if (acting.value || unmounted) return
+  const id = row.id
+  const label = `${row.topic}-${row.partition}@${row.offset}`
   try {
     await ElMessageBox.confirm(
-      `确认重试毒消息 ${row.topic}-${row.partition}@${row.offset}？将清除失败计数与版本表占位。`,
+      `确认重试毒消息 ${label}？将清除失败计数与版本表占位。`,
       '重试确认',
       { type: 'warning' }
     )
   } catch {
     return
   }
+  if (acting.value || unmounted) return
+  acting.value = id + ':retry'
   try {
-    await retryPoison(row.id)
+    await retryPoison(id)
+    if (unmounted) return
     ElMessage.success('已允许重投，待上游重发后重新处理')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting.value = ''
   }
 }
 
 async function onDiscard(row) {
+  if (acting.value || unmounted) return
+  const id = row.id
+  const label = `${row.topic}-${row.partition}@${row.offset}`
   try {
     await ElMessageBox.confirm(
-      `确认丢弃毒消息 ${row.topic}-${row.partition}@${row.offset}？丢弃后该消息不再参与补偿。`,
+      `确认丢弃毒消息 ${label}？丢弃后该消息不再参与补偿。`,
       '丢弃确认',
       { type: 'warning' }
     )
   } catch {
     return
   }
+  if (acting.value || unmounted) return
+  acting.value = id + ':discard'
   try {
-    await discardPoison(row.id)
+    await discardPoison(id)
+    if (unmounted) return
     ElMessage.success('已丢弃')
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting.value = ''
   }
 }
 
 onMounted(load)
 onBeforeUnmount(() => {
+  unmounted = true
   loadSeq++
 })
 </script>
