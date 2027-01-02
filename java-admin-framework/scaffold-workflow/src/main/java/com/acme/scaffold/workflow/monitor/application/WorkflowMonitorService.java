@@ -316,11 +316,11 @@ public class WorkflowMonitorService {
 
     /** 该任务最近一次催办时刻（无记录返回 null，表示从未催办）。 */
     private LocalDateTime lastRemindAt(String taskId) {
-        List<WfApprovalRecordDO> rows = SqlWriters.fetchList(dsl, WF_APPROVAL_RECORD,
+        List<WfApprovalRecordDO> rows = SqlWriters.fetchTop(dsl, WF_APPROVAL_RECORD,
                 WfApprovalRecordDO.class,
                 DSL.and(WF_APPROVAL_RECORD.field("task_id", String.class).eq(taskId),
                         WF_APPROVAL_RECORD.field("action", String.class).eq(ACTION_REMIND)),
-                WF_APPROVAL_RECORD.field("occurred_at", LocalDateTime.class).desc());
+                1, WF_APPROVAL_RECORD.field("occurred_at", LocalDateTime.class).desc());
         return rows.isEmpty() ? null : rows.get(0).getOccurredAt();
     }
 

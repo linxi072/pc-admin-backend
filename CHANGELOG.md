@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 工作流催办记录查询下推 LIMIT：`WorkflowMonitorService.lastRemindAt` 改用
+  `SqlWriters.fetchTop(..., 1, ...)`，避免为取最新一条而全量物化该任务的催办历史
 - IM 未读总数下推 SQL 聚合：`ImMessageService.unreadCount` 有界读取成员行并按 200 分片，
   每片以单条 COUNT + 已读游标 OR 分支聚合求未读，替代「全量成员 + 逐会话 count」的 N+1 放大
 - IM 会话删除与创建边界：`ImConversationService.deleteConversationInternal` 改为集合式条件更新，
