@@ -41,6 +41,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 认证应用服务：登录、刷新、登出，负责密码校验、账号锁定、令牌签发与轮换。
@@ -287,6 +289,7 @@ public class AuthService {
         int nextVersion = (user.tokenVersion() == null ? 1 : user.tokenVersion()) + 1;
         accountPort.updateById(user.id(), new UserAccountPatch(encoded, LocalDateTime.now(), 0, 0, null,
                 nextVersion, null, null));
+        invalidateTokenVersion(user.id());
 
         // 记录本次改密后的口令到密码历史，纳入「禁止复用最近 5 次」基线
         passwordHistoryService.record(user.id(), encoded);
@@ -337,6 +340,7 @@ public class AuthService {
         int nextVersion = (user.tokenVersion() == null ? 1 : user.tokenVersion()) + 1;
         accountPort.updateById(user.id(), new UserAccountPatch(encoded, LocalDateTime.now(), 0, 0, null,
                 nextVersion, null, null));
+        invalidateTokenVersion(user.id());
 
         // 记录本次重置后的口令到密码历史，纳入「禁止复用最近 5 次」基线
         passwordHistoryService.record(user.id(), encoded);
@@ -344,6 +348,23 @@ public class AuthService {
         refreshTokenService.revokeByUser(user.id());
         // V27：在线会话同步置离线，管理端「在线用户」列表即时反映
         onlineSessionPort.markOfflineByUser(user.id(), OnlineSessionDataPort.REASON_PASSWORD_CHANGED);
+    }
+
+    /**
+     * 失效进程内 token_version 缓存：改密 / 忘记密码直接经 accountPort 写库递增版本，
+     * 必须同步失效缓存，否则不带 X-Device-Id 的旧 access token 在 30s 窗口内仍可通过校验。
+     * 事务内写入时再挂一次 afterCommit 失效，封闭「提交前并发旧读回填」窗口。
+     */
+    private void invalidateTokenVersion(Long userId) {
+        tokenVersionService.invalidateUser(userId);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    tokenVersionService.invalidateUser(userId);
+                }
+            });
+        }
     }
 
     private CurrentPrincipal buildPrincipal(UserAccount user) {

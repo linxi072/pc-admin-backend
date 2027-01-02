@@ -36,11 +36,17 @@ public class TokenVersionService {
 
     private final DSLContext dsl;
     private final TokenVersionDataPort tokenVersionDataPort;
-    private final TokenVersionCache cache = new TokenVersionCache(CACHE_TTL_MILLIS);
+    private final TokenVersionCache cache;
 
     public TokenVersionService(DSLContext dsl, TokenVersionDataPort tokenVersionDataPort) {
+        this(dsl, tokenVersionDataPort, new TokenVersionCache(CACHE_TTL_MILLIS));
+    }
+
+    /** 包级注入缓存构造，供离线单测直接验证缓存失效与代次屏障。 */
+    TokenVersionService(DSLContext dsl, TokenVersionDataPort tokenVersionDataPort, TokenVersionCache cache) {
         this.dsl = dsl;
         this.tokenVersionDataPort = tokenVersionDataPort;
+        this.cache = cache;
     }
 
     /** 读取用户当前版本；用户不存在（或已逻辑删除）返回 null，调用方据此判定失效。 */
@@ -104,6 +110,21 @@ public class TokenVersionService {
     /** 单个用户递增的便捷方法。 */
     public void bumpUser(Long userId) {
         bumpUsers(userId == null ? List.of() : List.of(userId));
+    }
+
+    /**
+     * 仅失效指定用户的进程内版本缓存（不触碰数据库版本号）。
+     *
+     * <p>供直接写库递增 {@code token_version} 的改密 / 忘记密码链路使用：
+     * 避免重复调用 {@link #bumpUser} 造成版本号二次递增，同时推进缓存代次，
+     * 使失效前的旧读回填被 {@code putIfGeneration} 拒绝。</p>
+     */
+    public void invalidateUser(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        cache.invalidate(List.of(userId));
+        log.debug("Token 版本缓存已失效 userId={}", userId);
     }
 
     /**

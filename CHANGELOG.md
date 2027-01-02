@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 改密与忘记密码令牌版本缓存失效：`AuthService` 直写 `token_version` 后同步调用 `TokenVersionService.invalidateUser`
+  并挂 `afterCommit` 二次失效，封闭旧 access token 在 30s 缓存窗口内仍有效的风险；补缓存代次单测
 - XLSX 导入列号溢出防护：`XlsxDataReader.columnIndex` 改用 `long` 累加并按 Excel 列上限 XFD 拒绝超限引用，
   防止超长 `r` 属性经 `int` 溢出后导致 `putCell` 循环填充 OOM 或静默串列；补边界与 XML 端到端单测
 - 审计采样与 Redis 限流观测健壮性：`AuditAspect` 读采样改用 `ThreadLocalRandom` 消除共享随机源锁竞争，
