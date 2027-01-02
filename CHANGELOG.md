@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- XLSX 导入列号溢出防护：`XlsxDataReader.columnIndex` 改用 `long` 累加并按 Excel 列上限 XFD 拒绝超限引用，
+  防止超长 `r` 属性经 `int` 溢出后导致 `putCell` 循环填充 OOM 或静默串列；补边界与 XML 端到端单测
 - 审计采样与 Redis 限流观测健壮性：`AuditAspect` 读采样改用 `ThreadLocalRandom` 消除共享随机源锁竞争，
   抽出 `shouldSampleRead` 纯函数拒绝非有限/非正采样率并补边界单测；`RedisRateLimiter.currentCount`
   对非数字 Redis 值回落本地兜底计数，避免观测接口 500

@@ -45,6 +45,30 @@ class XlsxDataReaderTest {
         assertTrue(ex.getMessage().contains("安全上限"));
     }
 
+    @Test
+    void rejectsOverflowingColumnReferences() {
+        assertEquals(0, XlsxDataReader.columnIndex("A1", 0));
+        assertEquals(1, XlsxDataReader.columnIndex("B3", 0));
+        assertEquals(XlsxDataReader.MAX_COLUMN_INDEX, XlsxDataReader.columnIndex("XFD1", 0));
+        assertEquals(3, XlsxDataReader.columnIndex(null, 3));
+        assertEquals(XlsxDataReader.MAX_COLUMN_INDEX, XlsxDataReader.columnIndex(null, Integer.MAX_VALUE));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> XlsxDataReader.columnIndex("XFE1", 0), "超出 Excel 上限的列号必须拒绝");
+        assertThrows(IllegalArgumentException.class,
+                () -> XlsxDataReader.columnIndex("Z".repeat(7), 0), "int 溢出为负的引用必须拒绝");
+        assertThrows(IllegalArgumentException.class,
+                () -> XlsxDataReader.columnIndex("Z".repeat(29), 0), "int 溢出为 21 亿的引用必须拒绝");
+    }
+
+    @Test
+    void rejectsOverflowingCellReferenceInSheetXml() {
+        String sheet = SHEET_HEADER
+                + "<row r=\"1\"><c r=\"" + "Z".repeat(29) + "\"><v>1</v></c></row></sheetData></worksheet>";
+        byte[] xlsx = zipOf("xl/worksheets/sheet1.xml", sheet.getBytes(StandardCharsets.UTF_8));
+        assertThrows(IllegalArgumentException.class, () -> XlsxDataReader.read(xlsx));
+    }
+
     private static byte[] zipOf(String name, byte[] content) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(out)) {

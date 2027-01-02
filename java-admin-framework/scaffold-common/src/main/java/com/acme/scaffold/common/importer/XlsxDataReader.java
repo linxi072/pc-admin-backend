@@ -52,6 +52,9 @@ public final class XlsxDataReader {
     private static final int MAX_ZIP_ENTRIES = 2000;
     private static final int COPY_BUFFER_BYTES = 8192;
 
+    /** Excel 单表最大列数（XFD = 16384 列，0 基最大列号 16383），防止恶意 r 属性导致 int 溢出与 OOM。 */
+    public static final int MAX_COLUMN_INDEX = 16383;
+
     private XlsxDataReader() {
     }
 
@@ -378,7 +381,7 @@ public final class XlsxDataReader {
     }
 
     private static void putCell(List<String> row, int col, String value) {
-        int target = Math.max(col, 0);
+        int target = Math.min(Math.max(col, 0), MAX_COLUMN_INDEX);
         while (row.size() <= target) {
             row.add("");
         }
@@ -387,26 +390,33 @@ public final class XlsxDataReader {
 
     /**
      * 由单元格引用（如 {@code B3} → 1）计算 0 基列号；无引用时回退为顺序列号。
+     *
+     * <p>以 {@code long} 累加并在超过 Excel 列上限（XFD）时立即拒绝：恶意超长字母前缀在
+     * {@code int} 下会溢出为负或 21 亿级的列号，使 {@link #putCell} 循环填充造成 OOM 或静默串列。</p>
      */
-    private static int columnIndex(String ref, int fallback) {
+    static int columnIndex(String ref, int fallback) {
         if (ref == null || ref.isEmpty()) {
-            return Math.max(fallback, 0);
+            return Math.min(Math.max(fallback, 0), MAX_COLUMN_INDEX);
         }
-        int col = 0;
+        long col = 0L;
         boolean any = false;
         for (int i = 0; i < ref.length(); i++) {
             char c = ref.charAt(i);
+            int digit;
             if (c >= 'A' && c <= 'Z') {
-                col = col * 26 + (c - 'A' + 1);
-                any = true;
+                digit = c - 'A' + 1;
             } else if (c >= 'a' && c <= 'z') {
-                col = col * 26 + (c - 'a' + 1);
-                any = true;
+                digit = c - 'a' + 1;
             } else {
                 break;
             }
+            col = col * 26L + digit;
+            if (col > MAX_COLUMN_INDEX + 1L) {
+                throw new IllegalArgumentException("XLSX 单元格列号超出 Excel 上限：" + ref);
+            }
+            any = true;
         }
-        return any ? col - 1 : Math.max(fallback, 0);
+        return any ? (int) col - 1 : Math.min(Math.max(fallback, 0), MAX_COLUMN_INDEX);
     }
 
     private static String attr(XMLStreamReader r, String name) {
