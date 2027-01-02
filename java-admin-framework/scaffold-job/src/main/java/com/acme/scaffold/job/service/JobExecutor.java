@@ -17,7 +17,9 @@ import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 
 import java.util.Optional;
 import java.util.Set;
@@ -121,12 +123,12 @@ public class JobExecutor implements JobInvoker {
         boolean oneTime = type == JobTriggerType.ONE_TIME;
         boolean completed = oneTime && success;
 
-        SysJobDO patch = new SysJobDO();
-        patch.setLastFireTime(fireTime);
-        patch.setLastStatus(success ? "SUCCESS" : "FAILED");
-        patch.setLastDurationMs(cost);
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("last_fire_time", fireTime);
+        patch.put("last_status", success ? "SUCCESS" : "FAILED");
+        patch.put("last_duration_ms", cost);
         if (!success && error != null) {
-            patch.setLastError(error);
+            patch.put("last_error", error);
         }
 
         Set<String> nullColumns = new HashSet<>();
@@ -144,29 +146,27 @@ public class JobExecutor implements JobInvoker {
                 job.getIntervalValue(), JobService.intervalUnitOrNull(job.getIntervalUnit()),
                 toInstant(job.getOneTimeAt(), zone), fireInstant, fireInstant, zone);
         if (next != null) {
-            patch.setNextFireTime(LocalDateTime.ofInstant(next, zone));
+            patch.put("next_fire_time", LocalDateTime.ofInstant(next, zone));
         } else {
             nullColumns.add("next_fire_time");
         }
         if (completed) {
-            patch.setStatus(JobStatus.COMPLETED.name());
+            patch.put("status", JobStatus.COMPLETED.name());
         } else if (oneTime) {
             // 一次性任务执行失败：保持 PAUSED 终态，允许管理员重试（保持 RUNNING 会让
             // 「已调度但无后续触发」的任务看起来仍在运行）
-            patch.setStatus(JobStatus.PAUSED.name());
+            patch.put("status", JobStatus.PAUSED.name());
+        }
+        for (String column : nullColumns) {
+            patch.put(column, null);
         }
 
         // 计数自增 + 状态刷新 + 执行日志在同一短事务内原子提交，任一失败整体回滚
         resultTx.executeWithoutResult(status -> {
             // 统计计数用数据库侧自增（total_runs = total_runs + 1 等），避免并发执行时
-            // 基于同一旧快照覆盖写导致少计；last_* 等单值列仍按快照覆盖写。
+            // 基于同一旧快照覆盖写导致少计；其余仅按窄列更新，不覆盖未涉及的 job_group / tenant_id / version。
             incrementRunCounters(job.getId(), success);
-
-            if (nullColumns.isEmpty()) {
-                SqlWriters.updateById(dsl, SYS_JOB, job.getId(), patch);
-            } else {
-                SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, job.getId(), patch, nullColumns);
-            }
+            SqlWriters.updateColumns(dsl, SYS_JOB, job.getId(), patch);
 
             SysJobLogDO logRow = new SysJobLogDO();
             logRow.setJobId(job.getId());

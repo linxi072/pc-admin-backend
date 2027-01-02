@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 定时任务窄列更新防执行计数清零：`JobExecutor.recordResult` 与 `JobService.update/start/pause`
+  改走 `SqlWriters.updateColumns`，仅写调度/结果列，避免 `new SysJobDO()` 默认值回写把
+  `total_runs` / `success_runs` / `failure_runs` 确定性清零及污染 `status` / `tenant_id` / `version`
 - 公告已读反连接租户隔离：`AnnouncementReadService.myUnreadConditions` / `unreadUserIds` 的
   `NOT EXISTS` 子查询补齐表名限定的 `tenant_id` 条件，避免跨租户回执串扰（复用
   `TenantEnforcement` 开关口径，关闭时保持兼容）

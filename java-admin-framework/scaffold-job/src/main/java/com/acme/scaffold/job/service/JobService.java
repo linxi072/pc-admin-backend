@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -176,11 +177,11 @@ public class JobService {
         boolean wasScheduled = JobStatus.RUNNING.name().equals(existing.getStatus())
                 || JobStatus.WAITING.name().equals(existing.getStatus());
 
-        SysJobDO patch = new SysJobDO();
+        Map<String, Object> patch = new HashMap<>();
         applyEditableFields(patch, dto.jobName(), dto.jobGroup(), dto.taskKey(), type,
                 dto.cronExpression(), dto.intervalValue(), unit, dto.oneTimeAt(),
                 dto.jobParams(), dto.remark());
-        patch.setStatus(JobStatus.PAUSED.name());
+        patch.put("status", JobStatus.PAUSED.name());
 
         // 需显式置空的列：未使用的触发字段 + 调度引用 + 下次执行时间快照 + 被清空的文本字段
         Set<String> nullColumns = new HashSet<>(unusedTriggerColumns(type));
@@ -194,16 +195,19 @@ public class JobService {
         }
         // 依赖列：空依赖 → 显式置空；非空 → 写入 JSON 数组
         if (deps.isEmpty()) {
-            patch.setDependsOn(null);
             nullColumns.add("depends_on");
         } else {
-            patch.setDependsOn(JobDagRules.serializeDependsOn(deps));
+            patch.put("depends_on", JobDagRules.serializeDependsOn(deps));
+        }
+        for (String column : nullColumns) {
+            patch.put(column, null);
         }
         // 先落库中间态（PAUSED + 清空 scheduler_ref），再取消旧调度并按新配置重启：
-        // 避免 DB 写失败时 Quartz 已取消而库内仍为 RUNNING 的「假运行中」
-        SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch, nullColumns);
+        // 避免 DB 写失败时 Quartz 已取消而库内仍为 RUNNING 的「假运行中」；
+        // 仅写配置列，不覆盖执行器原子累加的 total_runs/success_runs/failure_runs。
+        SqlWriters.updateColumns(dsl, SYS_JOB, id, patch);
         log.info("更新定时任务 id={} name={} type={}（原已调度={}；依赖={}）",
-                id, dto.jobName(), type, wasScheduled, patch.getDependsOn());
+                id, dto.jobName(), type, wasScheduled, patch.get("depends_on"));
 
         if (wasScheduled) {
             cancelSchedule(existing);
@@ -269,16 +273,12 @@ public class JobService {
                 default -> throw BusinessException.badRequest("不支持的触发类型");
             }
 
-            SysJobDO patch = new SysJobDO();
-            patch.setStatus(JobStatus.RUNNING.name());
-            patch.setSchedulerRef(ref);
-            if (nextFire != null) {
-                patch.setNextFireTime(LocalDateTime.ofInstant(nextFire, ZONE));
-                SqlWriters.updateById(dsl, SYS_JOB, id, patch);
-            } else {
-                SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch,
-                        Set.of("next_fire_time"));
-            }
+            Map<String, Object> patch = new HashMap<>();
+            patch.put("status", JobStatus.RUNNING.name());
+            patch.put("scheduler_ref", ref);
+            patch.put("next_fire_time",
+                    nextFire == null ? null : LocalDateTime.ofInstant(nextFire, ZONE));
+            SqlWriters.updateColumns(dsl, SYS_JOB, id, patch);
             log.info("启动定时任务 id={} name={} type={} ref={} nextFire={}",
                     id, job.getJobName(), type, ref, nextFire);
         } catch (RuntimeException ex) {
@@ -293,10 +293,11 @@ public class JobService {
             // 旧调度已取消且新调度未生效：将数据库回落到 PAUSED，避免「假运行中」
             if (oldRef != null && !oldRef.isBlank()) {
                 try {
-                    SysJobDO paused = new SysJobDO();
-                    paused.setStatus(JobStatus.PAUSED.name());
-                    SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, paused,
-                            Set.of("scheduler_ref", "next_fire_time"));
+                    Map<String, Object> paused = new HashMap<>();
+                    paused.put("status", JobStatus.PAUSED.name());
+                    paused.put("scheduler_ref", null);
+                    paused.put("next_fire_time", null);
+                    SqlWriters.updateColumns(dsl, SYS_JOB, id, paused);
                 } catch (RuntimeException cleanup) {
                     ex.addSuppressed(cleanup);
                 }
@@ -309,10 +310,11 @@ public class JobService {
     public synchronized void pause(Long id) {
         SysJobDO job = require(id);
         cancelSchedule(job);
-        SysJobDO patch = new SysJobDO();
-        patch.setStatus(JobStatus.PAUSED.name());
-        SqlWriters.updateByIdWithNulls(dsl, SYS_JOB, id, patch,
-                Set.of("scheduler_ref", "next_fire_time"));
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("status", JobStatus.PAUSED.name());
+        patch.put("scheduler_ref", null);
+        patch.put("next_fire_time", null);
+        SqlWriters.updateColumns(dsl, SYS_JOB, id, patch);
         log.info("暂停定时任务 id={} name={}", id, job.getJobName());
     }
 
@@ -362,6 +364,27 @@ public class JobService {
         } else {
             schedulerPort.cancelRecurring(ref);
         }
+    }
+
+    /** 窄列补丁版本：仅将可编辑配置写入列映射，避免回写执行计数与 tenant_id / version。 */
+    private void applyEditableFields(Map<String, Object> target, String jobName, String jobGroup,
+                                     String taskKey, JobTriggerType type, String cron,
+                                     Integer intervalValue, JobIntervalUnit unit,
+                                     LocalDateTime oneTimeAt, String params, String remark) {
+        target.put("job_name", jobName.trim());
+        target.put("job_group", normalizeGroup(jobGroup));
+        target.put("task_key", taskKey.trim());
+        target.put("trigger_type", type.name());
+        switch (type) {
+            case CRON -> target.put("cron_expression", cron.trim());
+            case SIMPLE -> {
+                target.put("interval_value", intervalValue);
+                target.put("interval_unit", unit.name());
+            }
+            case ONE_TIME -> target.put("one_time_at", oneTimeAt);
+        }
+        target.put("job_params", blankToNull(params));
+        target.put("remark", blankToNull(remark));
     }
 
     private void applyEditableFields(SysJobDO target, String jobName, String jobGroup, String taskKey,
