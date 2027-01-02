@@ -129,14 +129,19 @@ public class ImportCenterService {
         for (int i = 0; i < data.rows().size(); i++) {
             // 行号从 1 起（不含表头），便于用户对照表格定位
             int rowNo = i + 1;
-            Map<String, String> values = toValues(taskHeaders, data.rows().get(i));
-            if (isBlankRow(values)) {
+            List<String> cells = data.rows().get(i);
+            String widthError = excessColumnsError(taskHeaders, cells);
+            Map<String, String> values = toValues(taskHeaders, cells);
+            if (widthError == null && isBlankRow(values)) {
                 // 跳过用户编辑后遗留的全空行（Excel 常见），不计入统计
                 continue;
             }
             processed++;
             ImportRow row = new ImportRow(rowNo, values);
-            List<String> rowErrors = new ArrayList<>(task.validate(row));
+            // 超宽行不得静默丢弃多余单元格：直接记行级失败，避免列错位被「成功」导入掩盖
+            List<String> rowErrors = widthError == null
+                    ? new ArrayList<>(task.validate(row))
+                    : new ArrayList<>(List.of(widthError));
             if (rowErrors.isEmpty()) {
                 if (dryRun) {
                     success++;
@@ -222,14 +227,18 @@ public class ImportCenterService {
             List<String> specHeaders = spec.headers();
             for (int i = 0; i < data.rows().size(); i++) {
                 int rowNo = i + 1;
-                Map<String, String> values = toValues(specHeaders, data.rows().get(i));
-                if (isBlankRow(values)) {
+                List<String> cells = data.rows().get(i);
+                String widthError = excessColumnsError(specHeaders, cells);
+                Map<String, String> values = toValues(specHeaders, cells);
+                if (widthError == null && isBlankRow(values)) {
                     continue;
                 }
                 segTotal++;
                 processed++;
                 ImportRow row = new ImportRow(rowNo, values);
-                List<String> rowErrors = new ArrayList<>(spec.validate(row));
+                List<String> rowErrors = widthError == null
+                        ? new ArrayList<>(spec.validate(row))
+                        : new ArrayList<>(List.of(widthError));
                 if (rowErrors.isEmpty()) {
                     if (dryRun) {
                         segOk++;
@@ -312,6 +321,15 @@ public class ImportCenterService {
                         + expected.get(c) + "」，文件为「" + a + "」。请先下载模板按格式填写");
             }
         }
+    }
+
+    /**
+     * 检测数据行是否超出模板列数：CSV 未转义逗号或表格多填列会产生多余单元格，
+     * 静默丢弃会掩盖列错位，故直接给出行级错误提示。
+     */
+    static String excessColumnsError(List<String> headers, List<String> cells) {
+        int excess = cells.size() - headers.size();
+        return excess > 0 ? "该行比表头多 " + excess + " 列，请检查是否漏加引号或错列" : null;
     }
 
     private static Map<String, String> toValues(List<String> headers, List<String> cells) {

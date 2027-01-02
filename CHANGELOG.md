@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 导入超宽行显式报错：`ImportCenterService` 单段与多段导入均检测数据行列数超过模板表头，
+  记为行级失败原因，避免 CSV 未转义逗号或多余单元格被静默丢弃、掩盖列错位；补纯函数单测
 - DAG 下游调度失败条件回滚：`JobDagPort` 新增 `rollbackToWaiting`，调度注册失败时仅在
   `status=RUNNING` 且 `scheduler_ref` 仍为本次 `dag-pending-*` 占位时恢复 WAITING 并清空伪引用，
   避免覆盖管理员的暂停/删除操作；补条件回滚单测
