@@ -24,6 +24,10 @@
 
 ### Fixed
 
+- 禁用用户会话吊销补偿：`TokenVersionService.currentVersion` 一次查询同时读取 `token_version`
+  与 `status`，禁用账号解析为 `DISABLED_VERSION` 哨兵并由 `TokenVersionRules.isValid` 同步拒绝旧凭证，
+  不再完全依赖事务提交后异步踢下线事件；`UserDisabledSessionRevoker` 增加 3 次有限重试，
+  补纯规则与重试单测
 - DAG 下游驱动异常隔离与重试：`JobDagService.onJobSuccess` 逐下游捕获调度异常，
   避免单个下游失败中断其余就绪依赖；`JobExecutor` 对提交后驱动增加 3 次有限重试，
   降低一次性上游成功后下游永久停在 WAITING 的风险，连续失败时输出可操作日志

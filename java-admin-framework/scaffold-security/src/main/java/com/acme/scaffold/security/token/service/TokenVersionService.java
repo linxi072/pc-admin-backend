@@ -2,7 +2,7 @@ package com.acme.scaffold.security.token.service;
 
 import com.acme.scaffold.mybatis.dsl.DSL;
 import com.acme.scaffold.mybatis.dsl.DSLContext;
-import com.acme.scaffold.mybatis.dsl.Record1;
+import com.acme.scaffold.mybatis.dsl.Record2;
 import com.acme.scaffold.mybatis.dsl.SqlTables;
 import com.acme.scaffold.mybatis.dsl.SqlWriters;
 import com.acme.scaffold.security.token.rules.TokenVersionRules;
@@ -49,7 +49,13 @@ public class TokenVersionService {
         this.cache = cache;
     }
 
-    /** 读取用户当前版本；用户不存在（或已逻辑删除）返回 null，调用方据此判定失效。 */
+    /**
+     * 读取用户当前有效版本；用户不存在（或已逻辑删除）返回 {@code null}，
+     * 账号被禁用返回 {@link TokenVersionRules#DISABLED_VERSION}，两者均使凭证失效。
+     *
+     * <p>状态与版本一次查询同取：禁用用户经事务提交后广播的踢下线事件可能因故障丢失，
+     * 同步校验账号状态可作为兜底，避免「禁用后仍能凭未过期 JWT 访问」。</p>
+     */
     public Integer currentVersion(Long userId) {
         if (userId == null) {
             return null;
@@ -59,12 +65,14 @@ public class TokenVersionService {
         if (cached != null) {
             return cached;
         }
-        Record1<Integer> row = dsl.select(USER.field("token_version", Integer.class))
+        Record2<Integer, String> row = dsl.select(USER.field("token_version", Integer.class),
+                        USER.field("status", String.class))
                 .from(USER.table())
                 .where(SqlWriters.withTenant(USER, DSL.and(SqlWriters.notDeleted(USER),
                         USER.field("id", Long.class).eq(userId))))
                 .fetchOne();
-        Integer version = row == null ? null : row.value1();
+        Integer version = row == null ? null
+                : TokenVersionRules.resolveVersion(row.value1(), row.value2());
         if (version != null) {
             // 仅当期间未发生 bump/clear 才回填，避免旧读覆盖新版本
             cache.putIfGeneration(userId, version, generation);

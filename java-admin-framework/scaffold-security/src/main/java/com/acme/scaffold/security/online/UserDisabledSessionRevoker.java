@@ -20,6 +20,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class UserDisabledSessionRevoker implements DomainEventListener<UserDisabledEvent> {
 
+    /** 有限重试次数：事件总线仅投递一次，短暂 DB 抖动不应让在线会话列表长期滞留在线态。 */
+    private static final int REVOKE_ATTEMPTS = 3;
+
     private final OnlineSessionDataPort onlineSessionPort;
 
     @Override
@@ -29,14 +32,30 @@ public class UserDisabledSessionRevoker implements DomainEventListener<UserDisab
 
     @Override
     public void onEvent(UserDisabledEvent event) {
-        try {
-            int affected = onlineSessionPort.markOfflineByUser(event.getUserId(),
-                    OnlineSessionDataPort.REASON_DISABLED);
-            log.info("用户被禁用，已触发踢下线 userId={} username={} 影响会话数={}",
-                    event.getUserId(), event.getUsername(), affected);
-        } catch (Exception ex) {
-            log.error("处理用户禁用事件失败 userId={} eventId={}",
-                    event.getUserId(), event.getEventId(), ex);
+        for (int attempt = 1; attempt <= REVOKE_ATTEMPTS; attempt++) {
+            try {
+                int affected = onlineSessionPort.markOfflineByUser(event.getUserId(),
+                        OnlineSessionDataPort.REASON_DISABLED);
+                log.info("用户被禁用，已触发踢下线 userId={} username={} 影响会话数={}",
+                        event.getUserId(), event.getUsername(), affected);
+                return;
+            } catch (Exception ex) {
+                if (attempt == REVOKE_ATTEMPTS) {
+                    log.error("处理用户禁用事件失败 userId={} eventId={}（已尝试 {} 次，"
+                                    + "TokenVersionService 将按账号状态同步阻断旧凭证）",
+                            event.getUserId(), event.getEventId(), attempt, ex);
+                    return;
+                }
+                log.warn("处理用户禁用事件第 {} 次失败 userId={} eventId={}",
+                        attempt, event.getUserId(), event.getEventId(), ex);
+                try {
+                    Thread.sleep(50L * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    log.error("用户禁用踢下线重试被中断 userId={}", event.getUserId(), ie);
+                    return;
+                }
+            }
         }
     }
 }
