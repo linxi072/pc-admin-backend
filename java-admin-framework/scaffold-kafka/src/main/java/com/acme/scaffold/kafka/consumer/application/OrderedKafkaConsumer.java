@@ -240,7 +240,7 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
         try {
             recordHandler.handle(record);
         } catch (RuntimeException ex) {
-            int attempts = deliveryAttempts.increment(site);
+            int attempts = incrementDeliveryAttempt(site);
             if (attempts >= MAX_DELIVERY_ATTEMPTS) {
                 poisonCount.increment();
                 String pid = UUID.randomUUID().toString();
@@ -390,6 +390,15 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
         return payload.length() <= 200 ? payload : payload.substring(0, 200) + "...(truncated)";
     }
 
+    /** 按站点原子累加投递失败次数（仅 deliveryAttempts 的 Integer 值域使用）。 */
+    private int incrementDeliveryAttempt(String site) {
+        synchronized (deliveryAttempts) {
+            int next = deliveryAttempts.getOrDefault(site, 0) + 1;
+            deliveryAttempts.put(site, next);
+            return next;
+        }
+    }
+
     /**
      * 有界 LRU 内存表：容量硬上限 + 访问序淘汰最久未用条目。
      *
@@ -434,12 +443,6 @@ public class OrderedKafkaConsumer implements SmartLifecycle, DisposableBean {
 
         synchronized V remove(K key) {
             return delegate.remove(key);
-        }
-
-        synchronized int increment(K key) {
-            int next = delegate.getOrDefault(key, 0) + 1;
-            delegate.put(key, next);
-            return next;
         }
 
         synchronized int size() {
