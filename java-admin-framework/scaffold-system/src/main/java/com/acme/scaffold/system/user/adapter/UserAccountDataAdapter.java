@@ -66,7 +66,6 @@ public class UserAccountDataAdapter implements UserAccountDataPort {
         p.setPasswordExpired(patch.passwordExpired());
         p.setFailedLoginCount(patch.failedLoginCount());
         p.setLockedUntil(patch.lockedUntil());
-        p.setTokenVersion(patch.tokenVersion());
         p.setLastLoginAt(patch.lastLoginAt());
         // 状态经 F1 通用归一器白名单校验（仅非空时；null 表示本次补丁不改状态，保持既有语义）。
         // 安全层仅产出 ACTIVE/DISABLED/LOCKED，归一为 no-op；异常值在此即被拦截（纵深防御）
@@ -74,6 +73,19 @@ public class UserAccountDataAdapter implements UserAccountDataPort {
             p.setStatus(RecordStatus.normalize(patch.status()));
         }
         SqlWriters.updateById(dsl, USER, id, p);
+        if (patch.tokenVersion() != null) {
+            // 单调递增：改密 / 重置传入的是基于读取快照计算的目标版本，若期间并发登出 / 禁用
+            // 已抬高 token_version，绝不能用旧值回写导致旧令牌复活
+            Integer minVersion = patch.tokenVersion();
+            var tv = USER.field("token_version", Integer.class);
+            dsl.update(USER.table())
+                    .set(tv, minVersion)
+                    .where(SqlWriters.withTenant(USER, DSL.and(
+                            USER.field("id", Long.class).eq(id),
+                            SqlWriters.notDeleted(USER),
+                            tv.isNull().or(tv.lt(minVersion)))))
+                    .execute();
+        }
     }
 
     @Override

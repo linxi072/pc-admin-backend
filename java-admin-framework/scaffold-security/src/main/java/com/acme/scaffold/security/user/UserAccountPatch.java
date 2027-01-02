@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  * @param passwordExpired   是否需改密（1=是；重置清零为 0）
  * @param failedLoginCount  连续登录失败计数（失败累加 / 成功清零）
  * @param lockedUntil       锁定解除时间（渐进式锁定时写入；清零时置 null）
- * @param tokenVersion      Token 版本号（改密 / 重置时递增）
+ * @param tokenVersion      Token 最低版本号（改密 / 重置时抬高，库内已有更高版本时不得回退）
  * @param lastLoginAt       最近登录时间（登录成功时写入）
  * @param status            账号状态（渐进式锁定置 LOCKED）
  */

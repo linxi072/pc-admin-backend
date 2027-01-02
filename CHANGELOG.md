@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 改密 / 重置凭证版本单调保护：`UserAccountPatch.tokenVersion` 改为「最低目标版本」语义，
+  `UserAccountDataAdapter.updateById` 以条件更新 `token_version < ? OR token_version IS NULL` 单调抬高，
+  避免基于读取快照计算的绝对版本覆盖并发登出 / 禁用已抬高的版本而复活旧令牌
 - DAG 下游悬挂周期自愈：`JobDagPort.findWaiting` 有界读取 WAITING 任务，
   `JobDagService.reconcileReadyWaiting` 按 CAS 补驱动依赖已满足的下游；
   新增 `JobDagReconcileJob` 周期兜底（默认 60s、异常隔离），覆盖事件丢失或有限重试仍失败的场景
