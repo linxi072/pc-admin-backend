@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- 通知摘要入队跨实例 CAS：`NotificationDigestService.enqueue` 由无条件 `updateById` 改为以
+  `id + item_count + last_at` 为条件的乐观更新与有限回读重试，冲突时回读最新行合并本次条目，
+  `last_at` 单调前进不回拨刷新器认领标记，消除多实例并发计数/条目丢失；补单调时间戳单测
 - 审批目标用户租户归属校验：`WorkflowService` 在发起兜底审批人/主管、转办与委派路径校验目标用户
   是否在当前租户可见（强制隔离开启时生效），阻断把待办派给其他租户用户的越权审批；补纯函数单测
 - 表单提交统计下推 SQL 聚合：`FormSubmissionService.stats` 改用两列 `groupBy` 查询并显式追加租户作用域，

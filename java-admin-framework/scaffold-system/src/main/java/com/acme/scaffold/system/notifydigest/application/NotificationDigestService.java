@@ -71,9 +71,9 @@ import org.springframework.stereotype.Service;
  * （摘要消息本身也走 dispatch 全链路留痕）。瞬时故障的恢复依赖 M16 的投递内重试，
  * 与直发路径同口径；重投增强（attempts 列 + 有界重投）属后续可选项。</p>
  *
- * <p><b>并发说明</b>：「查现存 → 更新」非原子，同一用户并发两条消息可能丢一次计数
- * （item_count  cosmetic、items_json 至多少一条）——与 M13/M14 同范式接受，
- * 唯一键仅兜底插入并发。</p>
+ * <p><b>并发说明</b>：进程内按聚合键分条锁 + 数据库行级 CAS（{@code id + item_count + last_at}）
+ * 共同保障跨实例「查现存 → 更新」不丢计数与条目；CAS 冲突时回读最新行有限重试，
+ * 唯一键兜底首条插入竞争。</p>
  */
 @Slf4j
 @Service
@@ -81,8 +81,10 @@ import org.springframework.stereotype.Service;
 public class NotificationDigestService {
     private static final SqlTables.TableRef USER = SqlTables.SYS_USER;
 
-    /** 同 JVM 内按聚合键分条的锁：避免「先查后插」并发重复建行；跨实例由 DB 唯一键兜底。 */
+    /** 同 JVM 内按聚合键分条的锁：降低同实例 CAS 竞争；跨实例由 DB 唯一键与 CAS 兜底。 */
     private static final int ENQUEUE_STRIPES = 64;
+    /** 跨实例 CAS 冲突时的有限回读重试次数（避免极端竞争下无限自旋）。 */
+    private static final int ENQUEUE_CAS_ATTEMPTS = 5;
     private static final Object[] ENQUEUE_LOCKS = new Object[ENQUEUE_STRIPES];
 
     static {
@@ -161,75 +163,100 @@ public class NotificationDigestService {
         Channel channel = message.channel();
         String msgType = NotificationDigestRules.normalizeMsgType(message.msgType());
         String item = NotificationDigestRules.summarizeItem(message.title(), message.content());
-        LocalDateTime now = LocalDateTime.now();
         int threshold = Math.max(1, properties.getThreshold());
         int maxItems = properties.getMaxItems();
         List<SysNotificationDigestDO> flushRows = new ArrayList<>(userIds.size());
         for (Long userId : userIds) {
             synchronized (enqueueLock(userId, channel, msgType)) {
-                SysNotificationDigestDO exist = fetchRow(userId, channel, msgType);
-                int newCount = (exist != null && exist.getItemCount() != null ? exist.getItemCount() : 0) + 1;
-                List<String> items = exist != null ? readItems(exist.getItemsJson()) : new ArrayList<>();
-                if (!item.isEmpty()) {
-                    items = NotificationDigestRules.appendItem(items, item, maxItems);
-                }
-                String itemsJson = writeItems(items);
-                if (exist != null) {
-                    SysNotificationDigestDO patch = new SysNotificationDigestDO();
-                    patch.setItemCount(newCount);
-                    patch.setItemsJson(itemsJson);
-                    patch.setLastAt(now);
-                    SqlWriters.updateById(dsl, DIGEST, exist.getId(), patch);
-                    exist.setItemCount(newCount);
-                    exist.setItemsJson(itemsJson);
-                    exist.setLastAt(now);
-                    if (newCount >= threshold) {
-                        flushRows.add(exist);
+                boolean merged = false;
+                for (int attempt = 1; attempt <= ENQUEUE_CAS_ATTEMPTS; attempt++) {
+                    LocalDateTime now = LocalDateTime.now();
+                    SysNotificationDigestDO exist = fetchRow(userId, channel, msgType);
+                    if (exist != null) {
+                        int newCount = (exist.getItemCount() == null ? 0 : exist.getItemCount()) + 1;
+                        List<String> items = readItems(exist.getItemsJson());
+                        if (!item.isEmpty()) {
+                            items = NotificationDigestRules.appendItem(items, item, maxItems);
+                        }
+                        String itemsJson = writeItems(items);
+                        LocalDateTime updatedAt = monotonicLastAt(now, exist.getLastAt());
+                        // CAS 条件更新：跨实例并发入队或刷新器认领导致条件失配时，回读最新行重试
+                        if (!updateRowCas(exist, newCount, itemsJson, updatedAt)) {
+                            continue;
+                        }
+                        exist.setItemCount(newCount);
+                        exist.setItemsJson(itemsJson);
+                        exist.setLastAt(updatedAt);
+                        if (newCount >= threshold) {
+                            flushRows.add(exist);
+                        }
+                        merged = true;
+                        break;
                     }
-                } else {
+                    List<String> initial = item.isEmpty()
+                            ? List.of() : NotificationDigestRules.appendItem(List.of(), item, maxItems);
                     SysNotificationDigestDO row = new SysNotificationDigestDO();
                     row.setUserId(userId);
                     row.setChannel(channel.name());
                     row.setMsgType(msgType);
-                    row.setItemCount(newCount);
-                    row.setItemsJson(itemsJson);
+                    row.setItemCount(1);
+                    row.setItemsJson(writeItems(initial));
                     row.setFirstAt(now);
                     row.setLastAt(now);
                     try {
                         SqlWriters.insert(dsl, DIGEST, row);
+                        if (1 >= threshold) {
+                            flushRows.add(row);
+                        }
+                        merged = true;
+                        break;
                     } catch (DuplicateKeyException dup) {
-                        // 多实例首条入队竞争：进程内 enqueueLock 仅覆盖单 JVM，
-                        // 跨实例由 uk_user_channel_type 裁决；回读胜者行并合并本次条目，避免消息丢失/500
-                        SysNotificationDigestDO winner = fetchRow(userId, channel, msgType);
-                        if (winner == null) {
+                        // 多实例首条入队竞争：唯一键 uk_user_channel_type 裁决；下一轮回读胜者行 CAS 合并
+                        if (attempt == ENQUEUE_CAS_ATTEMPTS) {
                             throw dup;
                         }
-                        int mergedCount = (winner.getItemCount() == null ? 0 : winner.getItemCount()) + 1;
-                        List<String> mergedItems = readItems(winner.getItemsJson());
-                        if (!item.isEmpty()) {
-                            mergedItems = NotificationDigestRules.appendItem(mergedItems, item, maxItems);
-                        }
-                        String mergedJson = writeItems(mergedItems);
-                        SysNotificationDigestDO patch = new SysNotificationDigestDO();
-                        patch.setItemCount(mergedCount);
-                        patch.setItemsJson(mergedJson);
-                        patch.setLastAt(now);
-                        SqlWriters.updateById(dsl, DIGEST, winner.getId(), patch);
-                        winner.setItemCount(mergedCount);
-                        winner.setItemsJson(mergedJson);
-                        winner.setLastAt(now);
-                        if (mergedCount >= threshold) {
-                            flushRows.add(winner);
-                        }
-                        continue;
                     }
-                    if (newCount >= threshold) {
-                        flushRows.add(row);
-                    }
+                }
+                if (!merged) {
+                    throw new IllegalStateException("通知摘要入队并发冲突超过重试上限 userId=" + userId);
                 }
             }
         }
         return new EnqueueResult(true, flushRows);
+    }
+
+    /**
+     * 以「id + item_count + last_at」为 CAS 条件更新聚合行，防止跨实例读-改-写覆盖丢条目。
+     *
+     * @return true 表示本次 CAS 成功；false 表示期间已被其它实例更新或认领，应回读重试
+     */
+    private boolean updateRowCas(SysNotificationDigestDO expected, int newCount,
+                                 String itemsJson, LocalDateTime updatedAt) {
+        LocalDateTime expectedLastAt = expected.getLastAt() == null ? null
+                : expected.getLastAt().truncatedTo(ChronoUnit.MILLIS);
+        Condition cond = DIGEST.field("id", Long.class).eq(expected.getId());
+        if (expected.getItemCount() != null) {
+            cond = DSL.and(cond, DIGEST.field("item_count", Integer.class).eq(expected.getItemCount()));
+        }
+        if (expectedLastAt != null) {
+            cond = DSL.and(cond, DIGEST.field("last_at", LocalDateTime.class).eq(expectedLastAt));
+        }
+        return dsl.update(DIGEST.table())
+                .set(DIGEST.field("item_count", Integer.class), newCount)
+                .set(DIGEST.field("items_json", String.class), itemsJson)
+                .set(DIGEST.field("last_at", LocalDateTime.class), updatedAt)
+                .where(SqlWriters.withTenant(DIGEST, cond))
+                .execute() > 0;
+    }
+
+    /** last_at 仅严格前进：避免并发入队把刷新器的认领标记或更晚时间戳回拨。 */
+    static LocalDateTime monotonicLastAt(LocalDateTime now, LocalDateTime previous) {
+        LocalDateTime current = now.truncatedTo(ChronoUnit.MILLIS);
+        if (previous == null) {
+            return current;
+        }
+        LocalDateTime aligned = previous.truncatedTo(ChronoUnit.MILLIS);
+        return current.isAfter(aligned) ? current : aligned.plusMillis(1);
     }
 
     // ------------------------------------------------------------------
