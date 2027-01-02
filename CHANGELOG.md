@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 工作流与审批路径段编码：`workflow.js` / `approvalActions.js` 对全部动态路径段统一 `encodeURIComponent`，
+  避免特殊字符改变路由或截断查询参数；补路径编码回归单测
 - 系统视图与告警规则在途一致性：`MaskStrategyView` / `MenuView` 加载补请求代次与卸载守卫；
   `RoleView` 修正数据权限默认策略文案与后端 fail-closed 语义一致；
   `UserView` 删除与 `AlertRuleTab` 启停/删除/评估补入口级在途防重与参数快照

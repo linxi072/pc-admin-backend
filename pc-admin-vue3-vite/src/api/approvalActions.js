@@ -37,4 +37,4 @@ export const approvalResolveDelegate = (body) =>
 
 // POST /{taskId}/claim -> void（认领池化任务，天然幂等，无需 Idempotency-Key）
 export const approvalClaim = (taskId) =>
-  request({ method: 'POST', url: `/api/approval/actions/${taskId}/claim` })
+  request({ method: 'POST', url: `/api/approval/actions/${encodeURIComponent(taskId)}/claim` })

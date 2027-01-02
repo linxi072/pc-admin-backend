@@ -26,7 +26,7 @@ export const myInstances = () =>
 
 // GET /api/workflow/instances/{pid}/records -> List<ApprovalRecordView>
 export const instanceRecords = (pid) =>
-  request({ method: 'GET', url: `/api/workflow/instances/${pid}/records` })
+  request({ method: 'GET', url: `/api/workflow/instances/${encodeURIComponent(pid)}/records` })
 
 // POST /api/workflow/instances/start -> String(processInstanceId)
 export const startProcess = (body) =>
@@ -40,7 +40,7 @@ export const createDefinition = (body) =>
 
 // PUT /api/workflow/definitions/{id} -> WorkflowDesignView（保存草稿，全量覆盖节点与连线）
 export const saveDefinition = (id, body) =>
-  request({ method: 'PUT', url: `/api/workflow/definitions/${id}`, data: body })
+  request({ method: 'PUT', url: `/api/workflow/definitions/${encodeURIComponent(id)}`, data: body })
 
 // GET /api/workflow/definitions -> List<WorkflowDesignView>
 export const listDefinitions = () =>
@@ -48,7 +48,7 @@ export const listDefinitions = () =>
 
 // GET /api/workflow/definitions/{id} -> WorkflowDesignView
 export const getDefinition = (id) =>
-  request({ method: 'GET', url: `/api/workflow/definitions/${id}` })
+  request({ method: 'GET', url: `/api/workflow/definitions/${encodeURIComponent(id)}` })
 
 // GET /api/workflow/definitions/published/{processKey} -> WorkflowDesignView | null
 // 用于前端发起表单联动：返回非 null 表示该 processKey 已发布设计（隐藏审批人/主管选择框）
@@ -57,19 +57,19 @@ export const getPublishedDefinition = (processKey) =>
 
 // DELETE /api/workflow/definitions/{id} -> void
 export const deleteDefinition = (id) =>
-  request({ method: 'DELETE', url: `/api/workflow/definitions/${id}` })
+  request({ method: 'DELETE', url: `/api/workflow/definitions/${encodeURIComponent(id)}` })
 
 // POST /api/workflow/definitions/{id}/publish -> WorkflowDesignView
 export const publishDefinition = (id) =>
-  request({ method: 'POST', url: `/api/workflow/definitions/${id}/publish` })
+  request({ method: 'POST', url: `/api/workflow/definitions/${encodeURIComponent(id)}/publish` })
 
 // POST /api/workflow/definitions/{id}/unpublish -> WorkflowDesignView
 export const unpublishDefinition = (id) =>
-  request({ method: 'POST', url: `/api/workflow/definitions/${id}/unpublish` })
+  request({ method: 'POST', url: `/api/workflow/definitions/${encodeURIComponent(id)}/unpublish` })
 
 // GET /api/workflow/definitions/{id}/bpmn -> { processKey, bpmnXml }
 export const getDefinitionBpmn = (id) =>
-  request({ method: 'GET', url: `/api/workflow/definitions/${id}/bpmn` })
+  request({ method: 'GET', url: `/api/workflow/definitions/${encodeURIComponent(id)}/bpmn` })
 
 // ---------------- 流程监控（M23） ----------------
 
@@ -91,7 +91,7 @@ export const monitorStats = () =>
 
 // POST /api/workflow/monitor/tasks/{taskId}/remind -> void
 export const remindTask = (taskId) =>
-  request({ method: 'POST', url: `/api/workflow/monitor/tasks/${taskId}/remind` })
+  request({ method: 'POST', url: `/api/workflow/monitor/tasks/${encodeURIComponent(taskId)}/remind` })
 
 // ---------------- 流程实例治理（M23 续 /api/workflow/admin） ----------------
 
@@ -100,7 +100,7 @@ export const remindTask = (taskId) =>
 export const reassignInstance = (processInstanceId, toUserId) =>
   request({
     method: 'POST',
-    url: `/api/workflow/admin/instances/${processInstanceId}/reassign`,
+    url: `/api/workflow/admin/instances/${encodeURIComponent(processInstanceId)}/reassign`,
     params: { toUserId }
   })
 
@@ -109,7 +109,7 @@ export const reassignInstance = (processInstanceId, toUserId) =>
 export const suspendInstance = (processInstanceId) =>
   request({
     method: 'POST',
-    url: `/api/workflow/admin/instances/${processInstanceId}/suspend`
+    url: `/api/workflow/admin/instances/${encodeURIComponent(processInstanceId)}/suspend`
   })
 
 // POST /api/workflow/admin/instances/{processInstanceId}/resume -> void
@@ -117,7 +117,7 @@ export const suspendInstance = (processInstanceId) =>
 export const resumeInstance = (processInstanceId) =>
   request({
     method: 'POST',
-    url: `/api/workflow/admin/instances/${processInstanceId}/resume`
+    url: `/api/workflow/admin/instances/${encodeURIComponent(processInstanceId)}/resume`
   })
 
 // POST /api/workflow/admin/instances/{processInstanceId}/migrate?toProcessDefinitionId= -> void
@@ -125,6 +125,6 @@ export const resumeInstance = (processInstanceId) =>
 export const migrateInstance = (processInstanceId, toProcessDefinitionId) =>
   request({
     method: 'POST',
-    url: `/api/workflow/admin/instances/${processInstanceId}/migrate`,
+    url: `/api/workflow/admin/instances/${encodeURIComponent(processInstanceId)}/migrate`,
     params: { toProcessDefinitionId }
   })
