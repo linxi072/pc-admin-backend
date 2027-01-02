@@ -125,9 +125,12 @@ public final class FormSchemaRules {
         if (version != SUPPORTED_VERSION) {
             errors.add("version 必填且当前仅支持 " + SUPPORTED_VERSION);
         }
-        JsonNode title = obj.path("title");
-        if (title != null && !title.isNull() && !title.isTextual()) {
-            errors.add("title 必须为字符串");
+        // title 为可选字段：path() 在键缺失时返回 MissingNode，须先判断键是否存在
+        if (obj.has("title")) {
+            JsonNode title = obj.get("title");
+            if (!title.isNull() && !title.isTextual()) {
+                errors.add("title 必须为字符串");
+            }
         }
 
         JsonNode fields = obj.path("fields");

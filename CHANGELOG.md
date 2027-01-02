@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 表单 Schema 可选 `title` 校验修正：`FormSchemaRules.validateSchema` 先判断键存在再校验类型，
+  修复缺失 `title` 被 `MissingNode` 误判为「title 必须为字符串」，导致合法 Schema 下发被拒
 - 审计批量写失败降级：`AuditLogService.doInsertBatch` 在批量 INSERT 或单条实体映射失败时
   退化为逐条写入隔离坏数据，避免一条约束冲突导致整个业务事务的合规留痕全部丢失
 - 工作流历史列表有界化与委派反查分片：`WorkflowService.myDoneTasks`/`myInstances` 改用
