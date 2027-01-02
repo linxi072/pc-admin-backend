@@ -178,14 +178,22 @@ public class FormSubmissionService {
     /**
      * 跨表单提交记录导出取数（M47 导出中心模板）。
      *
-     * @param q 查询入参（仅取过滤/排序语义，不分页，全量导出）
+     * <p>SQL 层下推 {@code LIMIT maxRows + 1}：多取一行用于判定是否超限，
+     * 避免先全表物化再被导出中心拒绝导致 OOM。超限时直接抛与导出中心同源的 400 文案。</p>
+     *
+     * @param q       查询入参（仅取过滤/排序语义，不分页）
+     * @param maxRows 导出允许的最大行数
      * @return 管理视图列表（含表单名称）
      */
-    public List<FormSubmissionManageView> exportList(FormSubmissionAdminQuery q) {
+    public List<FormSubmissionManageView> exportList(FormSubmissionAdminQuery q, int maxRows) {
         Condition cond = buildAdminCondition(q);
         OrderField<?> order = resolveAdminSort(q.sortField(), q.sortDir());
-        List<FormSubmissionDO> rows = SqlWriters.fetchList(dsl, SqlTables.FORM_SUBMISSION,
-                FormSubmissionDO.class, cond, order);
+        List<FormSubmissionDO> rows = SqlWriters.fetchListBounded(dsl, SqlTables.FORM_SUBMISSION,
+                FormSubmissionDO.class, cond, Math.max(maxRows, 1) + 1, order);
+        if (rows.size() > maxRows) {
+            throw BusinessException.badRequest(
+                    "导出行数超出上限(" + maxRows + ")，请缩小筛选范围后分批导出");
+        }
         Map<String, String> nameByCode = formNameByCode();
         return rows.stream()
                 .map(d -> FormSubmissionManageView.of(d, nameByCode.getOrDefault(d.getFormCode(), d.getFormCode())))

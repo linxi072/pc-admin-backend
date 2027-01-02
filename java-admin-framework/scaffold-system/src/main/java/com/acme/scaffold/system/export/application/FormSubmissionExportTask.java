@@ -1,6 +1,7 @@
 package com.acme.scaffold.system.export.application;
 
 import com.acme.scaffold.common.export.ExportTask;
+import com.acme.scaffold.system.export.config.ExportProperties;
 import com.acme.scaffold.system.form.application.FormSubmissionService;
 import com.acme.scaffold.system.form.dto.FormSubmissionAdminQuery;
 import com.acme.scaffold.system.form.dto.FormSubmissionManageView;
@@ -28,6 +29,7 @@ import org.springframework.stereotype.Component;
 public class FormSubmissionExportTask implements ExportTask {
 
     private final FormSubmissionService submissionService;
+    private final ExportProperties exportProperties;
 
     @Override
     public String code() {
@@ -57,8 +59,8 @@ public class FormSubmissionExportTask implements ExportTask {
                 params.get("keyword"),
                 params.get("sortField"),
                 params.get("sortDir"),
-                1, Integer.MAX_VALUE);
-        List<FormSubmissionManageView> list = submissionService.exportList(q);
+                1, exportProperties.getMaxRows());
+        List<FormSubmissionManageView> list = submissionService.exportList(q, exportProperties.getMaxRows());
         return list.stream().map(v -> List.of(
                 str(v.id()),
                 str(v.formCode()),

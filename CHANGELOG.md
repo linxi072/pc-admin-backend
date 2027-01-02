@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- 表单提交导出 SQL 层限流：`FormSubmissionService.exportList` 改用 `SqlWriters.fetchListBounded`
+  下推 `LIMIT maxRows + 1`，超限即在取数阶段拒绝，避免先全表物化再校验导致 OOM；补上限透传单测
 - 用户导出改用游标分页：`UserExportTask` 从 OFFSET 分页切至 `UserService.listKeyset`，
   消除匹配行数超过 5200 时必然触发 OFFSET 5000 护栏而导出失败的问题，并保留数据权限与列脱敏；补上限截断单测
 - 工作流与审批路径段编码：`workflow.js` / `approvalActions.js` 对全部动态路径段统一 `encodeURIComponent`，
