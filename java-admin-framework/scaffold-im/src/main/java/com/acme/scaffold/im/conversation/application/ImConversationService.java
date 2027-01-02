@@ -49,6 +49,8 @@ public class ImConversationService {
     /** 我的会话列表上限：避免大账号一次加载无界成员行与大批次 IN 查询。 */
     private static final int MAX_MY_CONVERSATIONS = 500;
     private static final int LIST_CHUNK = 200;
+    /** 单次成员列表读取上限，防止活跃大群成员无界物化。 */
+    private static final int MAX_MEMBER_ROWS = 2000;
 
     private final DSLContext dsl;
     private final SecurityContextFacade securityContextFacade;
@@ -187,8 +189,9 @@ public class ImConversationService {
                     Math.min(from + LIST_CHUNK, conversationIds.size()));
             Condition cond = SqlWriters.notDeleted(MEMBER)
                     .and(MEMBER.field("conversation_id", Long.class).in(chunk));
-            for (ImConversationMemberDO m : SqlWriters.fetchList(dsl, MEMBER,
-                    ImConversationMemberDO.class, cond)) {
+            for (ImConversationMemberDO m : SqlWriters.fetchListBounded(dsl, MEMBER,
+                    ImConversationMemberDO.class, cond, MAX_MEMBER_ROWS,
+                    MEMBER.field("id", Long.class).asc())) {
                 out.computeIfAbsent(m.getConversationId(), k -> new ArrayList<>()).add(m.getUserId());
             }
         }
@@ -320,11 +323,12 @@ public class ImConversationService {
         if (existing.getDeleted() == null || existing.getDeleted() == 0) {
             throw BusinessException.conflict("该用户已是会话成员");
         }
-        existing.setMemberRole(ImStatus.ROLE_MEMBER);
-        existing.setStatus(ImStatus.STATUS_ACTIVE);
-        existing.setDeleted(0);
-        existing.setUpdatedAt(LocalDateTime.now());
-        SqlWriters.updateById(dsl, MEMBER, existing.getId(), existing);
+        // 窄列更新：保留既有 last_read_message_id 与 version，避免旧快照覆盖并发已读游标
+        Map<String, Object> patch = new HashMap<>();
+        patch.put("member_role", ImStatus.ROLE_MEMBER);
+        patch.put("status", ImStatus.STATUS_ACTIVE);
+        patch.put("deleted", 0);
+        SqlWriters.updateColumns(dsl, MEMBER, existing.getId(), patch);
         log.info("会话成员已复活 conversationId={} userId={}", conversationId, userId);
     }
 
@@ -364,22 +368,20 @@ public class ImConversationService {
             return;
         }
         if (ImStatus.ROLE_OWNER.equals(me.getMemberRole())) {
-            List<ImConversationMemberDO> others = SqlWriters.fetchList(dsl, MEMBER, ImConversationMemberDO.class,
+            // 明确按成员行 id 升序取「最早剩余成员」，LIMIT 1 避免大群全量物化成员行
+            List<ImConversationMemberDO> others = SqlWriters.fetchTop(dsl, MEMBER, ImConversationMemberDO.class,
                     MEMBER.field("conversation_id", Long.class).eq(conversationId)
                             .and(SqlWriters.notDeleted(MEMBER))
                             .and(MEMBER.field("user_id", Long.class).ne(userId))
                             .and(MEMBER.field("status", String.class).eq(ImStatus.STATUS_ACTIVE)),
-                    // 明确按成员行 id 升序取「最早剩余成员」，避免无排序时数据库返回次序不定
-                    // 导致群主交接对象不可预期（注释与实现此前不一致）。
-                    MEMBER.field("id", Long.class).asc());
+                    1, MEMBER.field("id", Long.class).asc());
             if (!others.isEmpty()) {
                 ImConversationMemberDO newOwner = others.get(0);
-                newOwner.setMemberRole(ImStatus.ROLE_OWNER);
-                newOwner.setUpdatedAt(LocalDateTime.now());
-                SqlWriters.updateById(dsl, MEMBER, newOwner.getId(), newOwner);
-                conv.setOwnerId(newOwner.getUserId());
-                conv.setUpdatedBy(currentOperator());
-                SqlWriters.updateById(dsl, CONVERSATION, conv.getId(), conv);
+                // 窄列更新：不覆盖新群主的 last_read_message_id / version 及会话其他并发变更
+                SqlWriters.updateColumns(dsl, MEMBER, newOwner.getId(),
+                        Map.of("member_role", ImStatus.ROLE_OWNER));
+                SqlWriters.updateColumns(dsl, CONVERSATION, conv.getId(),
+                        Map.of("owner_id", newOwner.getUserId(), "updated_by", currentOperator()));
             }
         }
         SqlWriters.delete(dsl, MEMBER, me.getId(), true);
@@ -422,8 +424,10 @@ public class ImConversationService {
     }
 
     private ConversationView toView(ImConversationDO conv, ImConversationMemberDO myMember) {
-        List<ImConversationMemberDO> members = SqlWriters.fetchList(dsl, MEMBER, ImConversationMemberDO.class,
-                MEMBER.field("conversation_id", Long.class).eq(conv.getId()).and(SqlWriters.notDeleted(MEMBER)));
+        List<ImConversationMemberDO> members = SqlWriters.fetchListBounded(dsl, MEMBER,
+                ImConversationMemberDO.class,
+                MEMBER.field("conversation_id", Long.class).eq(conv.getId()).and(SqlWriters.notDeleted(MEMBER)),
+                MAX_MEMBER_ROWS, MEMBER.field("id", Long.class).asc());
         long unread = computeUnread(conv.getId(), currentUserId(), myMember.getLastReadMessageId());
         List<ImMessageDO> last = SqlWriters.fetchTop(dsl, MESSAGE, ImMessageDO.class,
                 MESSAGE.field("conversation_id", Long.class).eq(conv.getId()).and(SqlWriters.notDeleted(MESSAGE)),

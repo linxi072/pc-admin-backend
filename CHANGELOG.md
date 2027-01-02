@@ -24,6 +24,9 @@
 
 ### Fixed
 
+- IM 成员复活与群主交接窄列化并限制成员读取：`reviveOrReject` / `quitConversation` 改走
+  `SqlWriters.updateColumns`，避免整行旧快照回退 `last_read_message_id` 已读游标与 `version`；
+  成员列表统一有界读取（上限 2000），群主交接取最早剩余成员改为 `LIMIT 1` 避免大群全量物化
 - 用户更新与重置密码窄列化防并发回退：新增 `SqlWriters.updateColumns` 仅写入显式列并刷新
   `updated_at`；`UserService.update` / `resetPassword` 改走窄列更新，避免整行旧快照覆盖并发
   抬高的 `token_version`（旧令牌复活）与 `failed_login_count` / `version`
