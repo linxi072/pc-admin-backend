@@ -143,6 +143,8 @@
                 link
                 type="success"
                 size="small"
+                :loading="acting === row.id + ':start'"
+                :disabled="!!acting"
                 @click="onStart(row)"
               >{{ '启动' }}</el-button>
               <el-button
@@ -150,6 +152,8 @@
                 link
                 type="warning"
                 size="small"
+                :loading="acting === row.id + ':pause'"
+                :disabled="!!acting"
                 @click="onPause(row)"
               >{{ '暂停' }}</el-button>
               <el-button link type="primary" size="small" @click="openEdit(row)">{{ '编辑' }}</el-button>
@@ -158,12 +162,14 @@
                 link
                 type="warning"
                 size="small"
+                :loading="acting === row.id + ':downstream'"
+                :disabled="!!acting"
                 @click="onTriggerDownstream(row)"
               >{{ '触发下游' }}</el-button>
               <el-button link type="info" size="small" @click="openLogs(row)">{{ '日志' }}</el-button>
               <el-popconfirm :title="'确认删除该任务？'" @confirm="onDelete(row)">
                 <template #reference>
-                  <el-button link type="danger" size="small">{{ '删除' }}</el-button>
+                  <el-button link type="danger" size="small" :disabled="!!acting">{{ '删除' }}</el-button>
                 </template>
               </el-popconfirm>
             </template>
@@ -613,7 +619,7 @@ function validateForm() {
 }
 
 async function onSubmit() {
-  if (dialog.saving) return
+  if (dialog.saving || unmounted) return
   const err = validateForm()
   if (err) {
     ElMessage.warning(err)
@@ -632,13 +638,17 @@ async function onSubmit() {
     remark: form.remark || null,
     dependsOn: form.dependsOn && form.dependsOn.length ? form.dependsOn : null
   }
+  const mode = dialog.mode
+  const targetId = dialog.id
   dialog.saving = true
   try {
-    if (dialog.mode === 'create') {
+    if (mode === 'create') {
       await jobCreate(payload)
+      if (unmounted) return
       ElMessage.success('创建成功（默认暂停，请手动启动）')
     } else {
-      await jobUpdate(dialog.id, payload)
+      await jobUpdate(targetId, payload)
+      if (unmounted) return
       ElMessage.success('保存成功')
     }
     dialog.visible = false
@@ -651,50 +661,52 @@ async function onSubmit() {
 }
 
 // ---------------- 启动 / 暂停 / 删除 ----------------
-async function onStart(row) {
+const acting = ref('')
+
+/** 状态机操作统一入口锁：固定目标 ID 与载荷，防连点重复下发与卸载后回写。 */
+async function runAction(id, action, request, message) {
+  if (acting.value || unmounted || id == null) return
+  acting.value = id + ':' + action
   try {
-    await jobStart(row.id)
-    ElMessage.success('已启动，调度已即时生效')
+    const result = await request(id)
+    if (unmounted) return
+    if (message) message(result)
     load()
   } catch (e) {
     // 拦截器已提示
+  } finally {
+    acting.value = ''
   }
 }
 
-async function onPause(row) {
-  try {
-    await jobPause(row.id)
-    ElMessage.success('已暂停')
-    load()
-  } catch (e) {
-    // 拦截器已提示
-  }
+function onStart(row) {
+  const id = row.id
+  return runAction(id, 'start', jobStart, () => ElMessage.success('已启动，调度已即时生效'))
 }
 
-async function onDelete(row) {
-  try {
-    await jobDelete(row.id)
+function onPause(row) {
+  const id = row.id
+  return runAction(id, 'pause', jobPause, () => ElMessage.success('已暂停'))
+}
+
+function onDelete(row) {
+  const id = row.id
+  return runAction(id, 'delete', jobDelete, () => {
     ElMessage.success('已删除')
     if (rows.value.length === 1 && query.page > 1) query.page -= 1
-    load()
-  } catch (e) {
-    // 拦截器已提示
-  }
+  })
 }
 
 // 手动触发下游：立即驱动所有依赖本任务且已就绪的 WAITING 任务
-async function onTriggerDownstream(row) {
-  try {
-    const count = await jobTriggerDownstream(row.id)
+function onTriggerDownstream(row) {
+  const id = row.id
+  return runAction(id, 'downstream', jobTriggerDownstream, (count) => {
     if (count && count > 0) {
       ElMessage.success(`已触发 ${count} 个就绪下游任务`)
     } else {
       ElMessage.info('没有就绪的下游任务（需上游先成功执行且下游处于等待依赖态）')
     }
-    load()
-  } catch (e) {
-    // 拦截器已提示
-  }
+  })
 }
 
 // ---------------- 执行日志 ----------------
